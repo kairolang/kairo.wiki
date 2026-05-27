@@ -1,19 +1,21 @@
-**[Home](Home)**
+**Start here:** [Primitives](Primitives)
 
-**Fundamentals**
+---
+
+**1. Fundamentals**
 - [Primitives](Primitives)
 - [Variables](Variables)
 - [Pointers](Pointers)
 - [Type System](Type-system)
 - [Casting](Casting)
 
-**Functions & Control Flow**
+**2. Functions & Control Flow**
 - [Functions](Functions)
 - [Closures](Closures)
 - [Control Flow](Control-flow)
 - [Operators](Operators)
 
-**Types**
+**3. Types**
 - [Classes](Classes)
 - [Structures](Structures)
 - [Enums](Enums)
@@ -22,19 +24,19 @@
 - [Bounds](Bounds)
 - [Extends](Extends)
 
-**Modules & Metaprogramming**
+**4. Modules & Metaprogramming**
 - [Modules](Modules)
 - [Macros](Macros)
 - [Attributes](Attributes)
 - [Eval](Eval)
 
-**Memory & Safety**
+**5. Memory & Safety**
 - [Ownership](Ownership)
 - [AMT](Amt)
 - [Panic](Panic)
 - [Unsafe](Unsafe)
 
-**Interop & Concurrency**
+**6. Interop & Concurrency**
 - [Concurrency](Concurrency)
 - [C and C++](C-c++)
 
