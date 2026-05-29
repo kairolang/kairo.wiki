@@ -97,7 +97,7 @@ class Token {
     fn Token() = delete
 }
 
-var t: Token   // ⚠ warning: t is uninitialized (suppress with @no_warn(UNINIT))
+var t: Token   // warning: t is uninitialized (suppress with @no_warn(UNINIT))
 ```
 
 ---
