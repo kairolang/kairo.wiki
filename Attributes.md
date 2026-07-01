@@ -60,7 +60,7 @@ Attributes must preserve the node type. An attribute attached to a function decl
 class or a variable. This ensures the expansion process is deterministic and the AST remains
 structurally consistent.
 
-To add new nodes, create them with `std::create<AST::NodeType>()` and attach them to the existing
+To add new nodes, create them with `@create AST::NodeType()` and attach them to the existing
 node (e.g., appending statements to a function body, adding members to a class).
 
 ---
@@ -72,7 +72,7 @@ Attributes can take additional arguments beyond the implicit node parameter:
 ```kairo
 macro @repeat(block: *AST::Block, times: i32) {
     var original = block->clone()
-    var expanded = std::create<AST::Block>()
+    var expanded = @create AST::Block()
 
     for i in 0..times {
         expanded->body.append(original.clone())
@@ -236,7 +236,7 @@ Key operations available on AST nodes:
 | `node->body.prepend(stmt)` | Add a statement to the beginning |
 | `node->clone()` | Deep-copy the node |
 | `AST::parse!(code)` | Parse a code fragment into an AST node |
-| `std::create<AST::T>()` | Create a new AST node of type T |
+| `@create AST::T()` | Create a new AST node of type T |
 
 ---
 
