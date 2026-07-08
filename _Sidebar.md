@@ -21,7 +21,8 @@
 - [Enums](Enums)
 - [Unions](Unions)
 - [Interfaces](Interfaces)
-- [Bounds](Bounds)
+- [Where](Where)
+- [Requires](Requires)
 - [Extends](Extends)
 
 **4. Modules & Metaprogramming**
