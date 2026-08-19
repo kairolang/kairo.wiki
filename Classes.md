@@ -538,7 +538,7 @@ By default, methods are statically dispatched. To enable dynamic dispatch via a 
 
 ```kairo
 class Shape {
-    virtual fn area(self) const -> f64 {
+    virtual fn area(const self) -> f64 {
         return 0.0
     }
 }
@@ -550,7 +550,7 @@ class Circle derives Shape {
         self.radius = radius
     }
 
-    override fn area(self) const -> f64 {
+    override fn area(const self) -> f64 {
         return 3.14159 * self.radius * self.radius
     }
 }
@@ -569,8 +569,8 @@ A method declared with `= virtual` has no body and must be overridden by any non
 
 ```kairo
 class Shape {
-    fn area(self) const -> f64 = virtual
-    fn perimeter(self) const -> f64 = virtual
+    fn area(const self) -> f64 = virtual
+    fn perimeter(const self) -> f64 = virtual
 }
 
 class Circle derives Shape {
@@ -578,11 +578,11 @@ class Circle derives Shape {
 
     fn Circle(self, radius: f64) { self.radius = radius }
 
-    override fn area(self) const -> f64 {
+    override fn area(const self) -> f64 {
         return 3.14159 * self.radius * self.radius
     }
 
-    override fn perimeter(self) const -> f64 {
+    override fn perimeter(const self) -> f64 {
         return 2.0 * 3.14159 * self.radius
     }
 }
@@ -625,7 +625,7 @@ class satisfies all interface requirements:
 
 ```kairo
 interface Hashable {
-    fn hash(self) const -> u64
+    fn hash(const self) -> u64
 }
 
 class UserId impl Hashable {
@@ -635,7 +635,7 @@ class UserId impl Hashable {
         self.id = id
     }
 
-    fn hash(self) const -> u64 {
+    fn hash(const self) -> u64 {
         return self.id
     }
 }
@@ -650,7 +650,7 @@ class Point {
     var x: f64
     var y: f64
 
-    fn hash(self) const -> u64 { ... }
+    fn hash(const self) -> u64 { ... }
 }
 
 fn <T impl Hashable> insert(set: {T}, item: T) { ... }
@@ -879,7 +879,7 @@ class Parser {
 
     pub fn Parser(self, tokens: [Token])
     pub fn advance(self) -> Token
-    pub fn peek(self) const -> Token
+    pub fn peek(const self) -> Token
     priv fn error(self, msg: string) panic
 }
 
@@ -894,7 +894,7 @@ fn Parser::advance(self) -> Token {
     return t
 }
 
-fn Parser::peek(self) const -> Token = self.tokens[self.pos]
+fn Parser::peek(const self) -> Token = self.tokens[self.pos]
 
 fn Parser::error(self, msg: string) panic {
     panic std::Error::Parse(msg, self.pos)
@@ -927,7 +927,7 @@ class <T> Vec {
     var cap: usize
 
     pub fn push(self, value: T)
-    pub fn get(self, i: usize) const -> T
+    pub fn get(const self, i: usize) -> T
 }
 
 fn <T> Vec<T>::push(self, value: T) {
@@ -936,7 +936,7 @@ fn <T> Vec<T>::push(self, value: T) {
     self.len += 1
 }
 
-fn <T> Vec<T>::get(self, i: usize) const -> T = self.data[i]
+fn <T> Vec<T>::get(const self, i: usize) -> T = self.data[i]
 ```
 
 ### Operators, constructors, destructors
@@ -991,7 +991,7 @@ class Vec2 {
         return Vec2(self.x + other.x, self.y + other.y)
     }
 
-    fn op ==(self, other: Vec2) const -> bool {
+    fn op ==(const self, other: Vec2) -> bool {
         return self.x == other.x && self.y == other.y
     }
 }
@@ -1116,7 +1116,7 @@ class UniqueFile {
 
 // Inheritance with virtual dispatch
 class Shape {
-    fn area(self) const -> f64 = virtual
+    fn area(const self) -> f64 = virtual
 }
 
 class Circle derives Shape {
@@ -1124,7 +1124,7 @@ class Circle derives Shape {
 
     fn Circle(self, r: f64) { self.radius = r }
 
-    override fn area(self) const -> f64 {
+    override fn area(const self) -> f64 {
         return 3.14159 * self.radius * self.radius
     }
 }

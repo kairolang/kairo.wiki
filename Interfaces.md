@@ -15,8 +15,8 @@ and virtual dispatch solve different problems and can be used together on the sa
 
 ```kairo
 interface Serializable {
-    fn serialize(self) const -> [byte]
-    fn byte_size(self) const -> i32
+    fn serialize(const self) -> [byte]
+    fn byte_size(const self) -> i32
 }
 ```
 
@@ -41,11 +41,11 @@ class Document impl Serializable {
         self.content = content
     }
 
-    fn serialize(self) const -> [byte] {
+    fn serialize(const self) -> [byte] {
         return self.content.to_bytes()
     }
 
-    fn byte_size(self) const -> i32 {
+    fn byte_size(const self) -> i32 {
         return self.content.length()
     }
 }
@@ -63,11 +63,11 @@ struct Point {
 }
 
 extend Point impl Serializable {
-    fn serialize(self) const -> [byte] {
+    fn serialize(const self) -> [byte] {
         // serialization logic
     }
 
-    fn byte_size(self) const -> i32 {
+    fn byte_size(const self) -> i32 {
         return 16   // two f64s
     }
 }
@@ -82,8 +82,8 @@ satisfies the interface implicitly. The check happens at the point of use:
 
 ```kairo
 class Logger {
-    fn serialize(self) const -> [byte] { ... }
-    fn byte_size(self) const -> i32 { ... }
+    fn serialize(const self) -> [byte] { ... }
+    fn byte_size(const self) -> i32 { ... }
 }
 
 // Logger never mentions Serializable, but satisfies it structurally
@@ -105,8 +105,8 @@ Interfaces can declare type parameters:
 ```kairo
 interface <T> Container {
     fn add(self, item: T)
-    fn get(self, index: i32) const -> T
-    fn size(self) const -> i32
+    fn get(const self, index: i32) -> T
+    fn size(const self) -> i32
 }
 
 class IntBuffer impl Container<i32> {
@@ -118,11 +118,11 @@ class IntBuffer impl Container<i32> {
         self.data.push(item)
     }
 
-    fn get(self, index: i32) const -> i32 {
+    fn get(const self, index: i32) -> i32 {
         return self.data[index]
     }
 
-    fn size(self) const -> i32 {
+    fn size(const self) -> i32 {
         return self.data.length()
     }
 }
@@ -132,7 +132,7 @@ Type parameters on interfaces can have constraints:
 
 ```kairo
 interface <T impl Comparable, U derives Base> Registry {
-    fn lookup(self, key: T) const -> U
+    fn lookup(const self, key: T) -> U
     fn store(self, key: T, value: U)
 }
 ```
@@ -149,7 +149,7 @@ Interfaces can require operator overloads:
 
 ```kairo
 interface Equatable {
-    fn op ==(self, other: Self) const -> bool
+    fn op ==(const self, other: Self) -> bool
 }
 
 interface Convertible {
@@ -158,7 +158,7 @@ interface Convertible {
 ```
 
 `Self` in an interface signature refers to the conforming type. A class that `impl Equatable` must
-provide `fn op ==(self, other: Self) const -> bool` where `Self` resolves to that class.
+provide `fn op ==(const self, other: Self) -> bool` where `Self` resolves to that class.
 
 See [Operators](/docs/language/operators#operator-overloading) for the full list of overloadable
 operators.
@@ -299,7 +299,7 @@ interface Readable {
 
 interface Seekable {
     fn seek(self, position: i64)
-    fn tell(self) const -> i64
+    fn tell(const self) -> i64
 }
 
 interface Stream derives Readable, Seekable {
@@ -318,7 +318,7 @@ class FileStream impl Stream {
 
     fn read(self, buffer: [byte], count: i32) -> i32 { ... }
     fn seek(self, position: i64) { ... }
-    fn tell(self) const -> i64 { ... }
+    fn tell(const self) -> i64 { ... }
     fn close(self) { ... }
     fn flush(self) { ... }
 }
@@ -332,7 +332,7 @@ Multiple inheritance is permitted:
 
 ```kairo
 interface Loggable derives Serializable, Printable {
-    fn log_level(self) const -> i32
+    fn log_level(const self) -> i32
 }
 ```
 
@@ -367,7 +367,7 @@ other interfaces:
 
 ```kairo
 interface Valid {
-    fn check(self) const -> bool
+    fn check(const self) -> bool
 }
 
 class Outer {
@@ -385,8 +385,8 @@ Interface methods have no bodies. Every method is a requirement that the conform
 
 ```kairo
 interface Hashable {
-    fn hash(self) const -> u64
-    // fn hash(self) const -> u64 { return 0 }   // compile error: no default implementations
+    fn hash(const self) -> u64
+    // fn hash(const self) -> u64 { return 0 }   // compile error: no default implementations
 }
 ```
 
@@ -416,22 +416,22 @@ interface Invalid {
 ```kairo
 // Basic interface
 interface Drawable {
-    fn draw(self) const -> string
-    fn bounds(self) const -> (f64, f64, f64, f64)
+    fn draw(const self) -> string
+    fn bounds(const self) -> (f64, f64, f64, f64)
 }
 
 // Generic interface with constraints
 interface <T impl Comparable> SortedContainer {
     fn insert(self, item: T)
-    fn min(self) const -> T
-    fn max(self) const -> T
+    fn min(const self) -> T
+    fn max(const self) -> T
 }
 
 // Interface with operators
 interface Arithmetic {
     fn op +(self, other: Self) -> Self
     fn op -(self, other: Self) -> Self
-    fn op ==(self, other: Self) const -> bool
+    fn op ==(const self, other: Self) -> bool
 }
 
 // Interface inheritance
@@ -441,19 +441,19 @@ interface Flushable {
 
 interface BufferedWriter derives Flushable {
     fn write(self, data: [byte])
-    fn buffer_size(self) const -> i32
+    fn buffer_size(const self) -> i32
 }
 
 // Class conformance
 class Renderer impl Drawable {
-    fn draw(self) const -> string { return "rendering" }
-    fn bounds(self) const -> (f64, f64, f64, f64) { return (0.0, 0.0, 100.0, 100.0) }
+    fn draw(const self) -> string { return "rendering" }
+    fn bounds(const self) -> (f64, f64, f64, f64) { return (0.0, 0.0, 100.0, 100.0) }
 }
 
 // Struct conformance via extend
 extend Point impl Drawable {
-    fn draw(self) const -> string { return f"({self.x}, {self.y})" }
-    fn bounds(self) const -> (f64, f64, f64, f64) { return (self.x, self.y, self.x, self.y) }
+    fn draw(const self) -> string { return f"({self.x}, {self.y})" }
+    fn bounds(const self) -> (f64, f64, f64, f64) { return (self.x, self.y, self.x, self.y) }
 }
 
 // Generic bound
