@@ -158,24 +158,24 @@ gfx::RenderContext()
 
 ### C++ `std` Namespace
 
-If a C++ header defines names in the `std` namespace, those collide with Kairo's `std` module. The C++ standard library is accessible through `libcxx`:
+If a C++ header defines names in the `std` namespace, those collide with Kairo's `std` module. The C++ standard library is accessible through `cxx::std`:
 
 ```kairo
-import std                       // Kairo standard library
-import libcxx::vector            // C++ std::vector
-import libcxx::{cout, endl}      // C++ std output stream
+import std                         // Kairo standard library
+import cxx::std::vector            // C++ std::vector
+import cxx::std::{cout, endl}      // C++ std output stream
 
 std::println("Kairo")
 cout << "C++" << endl
 ```
 
-FFI imports of headers that define names in `std` are automatically redirected to `libcxx`:
+FFI imports of headers that define names in `std` are automatically redirected to `cxx::std`:
 
 ```kairo
-ffi "c++" import "iostream"  // imported into libcxx, not std
+ffi "c++" import "iostream"  // imported into cxx::std, not std
 ```
 
-See [C/C++ Interop](/docs/language/c-c++) for the full FFI model.
+See [C/C++ Interop](/docs/language/c-cpp) for the full FFI model.
 
 ## FFI Linkage Declarations
 
@@ -195,7 +195,7 @@ ffi "c++" {
 }
 ```
 
-Declarations inside an `ffi` block are parsed normally but stamped with C/C++ linkage. See [C/C++ Interop](/docs/language/c-c++) for details on FFI constraints and capabilities.
+Declarations inside an `ffi` block are parsed normally but stamped with C/C++ linkage. See [C/C++ Interop](/docs/language/c-cpp) for details on FFI constraints and capabilities.
 
 ## Import Reference
 

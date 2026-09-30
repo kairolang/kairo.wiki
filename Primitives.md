@@ -166,15 +166,29 @@ var result = b & mask   // ok: bitwise AND
 
 ## Strings
 
-| Type | Size | Encoding | C++ Equivalent |
-|---|---|---|---|
-| `string` | 32 bytes | UTF-8 | `std::string` |
+| Type | Size | Encoding |
+|---|---|---|
+| `string` | 4 words (32 bytes on 64-bit) | UTF-8 |
 
-Strings are UTF-8 encoded byte sequences. The `string` type uses small string optimization (SSO); short strings are stored inline without a heap allocation (exact threshold subject to change until the standard library is finalized). Longer strings are heap-allocated.
+A `string` is a UTF-8 byte sequence. Its fields are public:
 
 ```kairo
-var greeting = "Hello, Kairo! 📣"   // 18 UTF-8 bytes fits in SSO
-var name     = "Name"               // 7 bytes SSO
+struct string {
+    var data:   *const u8   // the bytes
+    var len:    usize       // length in bytes
+    var cp_len: usize       // number of codepoints the bytes encode
+    var cap:    usize       // heap capacity in bytes; 0 for a borrowed string
+}
+```
+
+`len` counts bytes, not characters; `cp_len` counts codepoints, and `len == cp_len` means the string is
+ASCII. A string literal is a borrowed view of static storage: it allocates nothing, and its `cap` is `0`. An
+owned string has `cap` bytes of heap memory behind `data`. Both kinds keep a NUL byte after the last byte, so
+`data` can be passed to C as a C string.
+
+```kairo
+var greeting = "Hello, Kairo! 📣"   // len 18, cp_len 15, no allocation
+var name     = "Name"               // len 4, cp_len 4
 ```
 
 Because UTF-8 is a variable-width encoding, indexing by codepoint (`s[i]`) complexity depends on how the string was constructed. For string literals, the compiler pre-populates a breadcrumb cache at codegen time mapping codepoint positions to byte offsets, making indexing O(1) with zero runtime cost. For strings constructed at runtime from a raw pointer, no cache is available and indexing is O(n). Indexing by byte (`s.bytes[i]`) is always O(1) but returns raw `u8` bytes, not characters.
@@ -222,11 +236,11 @@ var void_t: MyObj<void> = MyObj<void>()  // void is valid here
 | `*T` | 8 bytes | Safe pointer non-null, compiler-tracked |
 | `unsafe *T` | 8 bytes | Raw pointer nullable, no safety checks |
 
-`*T` is a thin pointer (8 bytes). It is non-null by construction and supports pointer arithmetic when the compiler can track its provenance via [AMT](/docs/language/amt). See [Pointers](/docs/language/pointers) for full details.
+`*T` is a thin pointer (8 bytes). It is non-null by construction and supports pointer arithmetic when the compiler can track its provenance via [Tether](/docs/language/tether). See [Pointers](/docs/language/pointers) for full details.
 
 `unsafe *T` is a raw C-style pointer with no compiler tracking. It can be null, and dereferencing a null
 
-`unsafe *T` is undefined behavior. Use `unsafe *T` for [C/C++ interop](/docs/language/c-c++), custom allocators, and other low-level scenarios. See [Pointers](/docs/language/pointers) and [Unsafe](/docs/language/unsafe) for full details.
+`unsafe *T` is undefined behavior. Use `unsafe *T` for [C/C++ interop](/docs/language/c-cpp), custom allocators, and other low-level scenarios. See [Pointers](/docs/language/pointers) and [Unsafe](/docs/language/unsafe) for full details.
 
 ```kairo
 var x = 42
@@ -238,11 +252,72 @@ var q: unsafe *i32 = unsafe &x  // raw pointer, no tracking
 
 ## Collections
 
-Collections are built-in generic types with literal syntax. All are heap-allocated except fixed-size arrays.
+Collections are built-in generic types with literal syntax. There are three sequence types, which differ in
+who owns the elements:
+
+| Type | Name | Owns its elements | Storage |
+|---|---|---|---|
+| `[T; N]` | Array | yes | `N` elements inline, where the array is |
+| `[T;]` | Slice | no | pointer + length over storage owned by something else |
+| `[T]` | Vector | yes | a heap copy of its elements |
+
+Maps and sets are heap-allocated.
+
+### Arrays `[T; N]`
+
+A contiguous block of `N` elements stored inline (in the local, the enclosing struct, or the enclosing array).
+`N` must be a compile-time constant.
+
+```kairo
+var rgb: [u8; 3] = [255, 128, 0]
+rgb[0] = 10
+// rgb.push(42)  // compile error: fixed size
+```
+
+An array is **not a value type**. It cannot be copied, assigned, passed by value, or returned. It can be a
+local, a field, or an element of another array; it can be viewed by a slice, pointed to, and passed as a
+`const` or `@inout` parameter. Each of the following is a compile error, and each diagnostic names the fix:
+
+```kairo
+var a = [1, 2, 3]              // [i32; 3]
+
+var b = a                      // compile error: an array is not copyable
+b = a                          // compile error: an array is not assignable
+fn f(xs: [i32; 3]) { }         // compile error: takes an array by value
+fn g() -> [i32; 3] { }         // compile error: returns an array
+```
+
+- To copy, copy the elements, or view the source through a slice or a pointer.
+- To assign, assign the elements, or go through a slice.
+- To take an array, write `const xs: [i32; 3]` or `@inout xs: [i32; 3]` (both pass by reference), or take a
+  slice `[i32;]`.
+- To produce one, return a `[T]`, or fill an `@inout` parameter.
+
+```kairo
+fn sum(const xs: [i32; 3]) -> i32 { return xs[0] + xs[1] + xs[2] }
+fn zero(@inout xs: [i32; 3]) { xs[0] = 0; xs[1] = 0; xs[2] = 0 }
+
+var a = [1, 2, 3]
+sum(a)       // 6
+zero(&a)     // a is now [0, 0, 0]
+```
+
+### Slices `[T;]`
+
+A view over contiguous elements: a pointer and a length. A slice does not own the storage it points into and
+never frees it.
+
+```kairo
+var s: [i32;] = [1, 2, 3]      // the storage lives as long as s
+s[0]                           // 1
+```
+
+An array variable does not convert to a slice implicitly yet. Build the slice explicitly from the array.
 
 ### Vectors `[T]`
 
-A growable, owning, contiguous array. Layout: `ptr + len + cap` (24 bytes).
+A growable, owning, contiguous array. Layout: `ptr + len + cap` (24 bytes). A vector owns a heap copy of
+its elements.
 
 ```kairo
 var nums: [i32] = [1, 2, 3]
@@ -250,17 +325,92 @@ nums.push(4)
 nums[0]    // 1 bounds-checked
 ```
 
-When borrowed as `const [T]`, a vector acts as a non-owning view with `cap` set to zero no growth permitted,
-no deallocation on drop. See [Ownership](/docs/language/ownership) for borrowing semantics.
-
-### Arrays `[T; N]`
-
-A fixed-size array allocated inline (stack or struct). `N` must be a compile-time constant.
+A slice never becomes a vector implicitly, because that allocates. Write the conversion:
 
 ```kairo
-var rgb: [u8; 3] = [255, 128, 0]
-// rgb.push(42)  // compile error: fixed size
+var s: [i32;] = [1, 2, 3]
+var v = s as [i32]             // copies the elements into a new vector
 ```
+
+### List literals
+
+`[a, b, c]` is an array, `[T; 3]`, unless the context asks for a slice or a vector:
+
+```kairo
+var a = [1, 2, 3]              // [i32; 3]
+var s: [i32;] = [1, 2, 3]      // slice over storage that lives as long as s
+var v: [i32]  = [1, 2, 3]      // vector, owns a copy
+f([1, 2, 3])                   // takes the parameter's type: array, slice, or vector
+```
+
+The element type is the target's element type. With no target, it is the join of the element types.
+
+An empty `[]` has no element type to infer. Annotate the target as `[T;]` or `[T]`:
+
+```kairo
+var e = []                     // compile error: cannot infer the type of an empty list here
+var f: [i32] = []              // ok
+```
+
+A literal whose element count does not match `[T; N]` is an error. It never falls back to a slice:
+
+```kairo
+var x: [i32; 4] = [1, 2, 3]    // compile error: array literal has 3 elements, but '[i32; 4]' needs 4
+```
+
+#### How long a slice literal's storage lives
+
+A list literal that becomes a slice is a view of a temporary array. That array lives:
+
+- for the **statement**, when the literal is a function argument;
+- for the **enclosing scope**, when the literal directly initializes a `var`.
+
+So a slice literal is an error anywhere the view would outlive its storage:
+
+```kairo
+fn make() -> [i32;] {
+    return [1, 2]              // compile error: returned from a function
+}
+
+var s: [i32;] = [1]
+s = [1, 2]                     // compile error: assigned to a slice
+
+struct S {
+    var xs: [i32;] = [1]       // compile error: used as a field default
+}
+
+var t = S{ xs: [1, 2] }        // compile error: stored in a field
+```
+
+The fix is the same in every case: use `[T]` so the elements are owned, or bind the literal to a `var` first
+and use that.
+
+> [!WARNING]
+> One case is not caught: passing a slice literal to a function that **stores** the slice. The literal's
+> storage ends with the statement, and the stored slice then points at nothing. Until [Tether](/docs/language/tether)
+> checks this, it is the programmer's responsibility.
+
+#### Slices in fields
+
+A `[T;]` field is a borrowed view; the type holding it does not own the data. A type that keeps its data
+declares `[T]` or `[T; N]`:
+
+```kairo
+struct Packet {
+    var header: [u8; 4]        // owned, inline
+    var payload: [u8]          // owned, heap
+    var source: [u8;]          // borrowed, must outlive the Packet
+}
+```
+
+#### Conversions between the three
+
+| From | To | How |
+|---|---|---|
+| list literal | `[T; N]`, `[T;]`, `[T]` | implicit, when the target asks for it |
+| slice `[T;]` | vector `[T]` | explicit only: `s as [T]` (allocates) |
+| array variable `[T; N]` | slice `[T;]` | not implicit yet; build the slice explicitly |
+| array `[T; N]` | array `[T; N]` | never: arrays are not copyable |
 
 ### Maps `{K: V}`
 
@@ -294,7 +444,7 @@ A pointer to a function with the given signature. Platform-dependent size.
 
 ```kairo
 fn add(a: i32, b: i32) -> i32 { return a + b }
-var operator: fn (i32, i32) -> i32 = add
+var #op: fn (i32, i32) -> i32 = add
 op(3, 4)  // 7
 ```
 
@@ -333,7 +483,7 @@ var g = 3.14f32         // f32
 // Bool, char, string
 var h = true            // bool
 var i = '📣'            // char (4 bytes, Unicode scalar)
-var j = "Hello, Kairo!" // string (UTF-8, SSO threshold TBD)
+var j = "Hello, Kairo!" // string (UTF-8)
 
 // Byte
 var k: byte = 0xFF      // raw byte, no arithmetic
@@ -345,6 +495,7 @@ var q: unsafe *i32 = unsafe &x
 
 // Collections
 var nums: [i32] = [1, 2, 3]                           // vector
+var view: [i32;] = [1, 2, 3]                          // slice
 var rgb: [u8; 3] = [255, 128, 0]                      // array
 var ages: {string: i32} = {"Alice": 30, "Bob": 25}    // map
 var primes: {i32} = {2, 3, 5, 7}                      // set
@@ -352,7 +503,7 @@ var point: (f64, f64) = (1.0, 2.0)                    // tuple
 
 // Function pointer
 fn add(a: i32, b: i32) -> i32 { return a + b }
-var operator: fn (i32, i32) -> i32 = add
+var #op: fn (i32, i32) -> i32 = add
 ```
 
 
@@ -504,7 +655,7 @@ are invalid scalar values) — decide whether that check traps or produces a
 **`bool`.** E in both directions. Your docs already say "no implicit conversion from
 integers"; this extends it to the reverse. `int → bool` is E with `!= 0` semantics.
 
-**Pointers.** `*T → unsafe *T` is **U**, not W — it is a safety downgrade and AMT loses
+**Pointers.** `*T → unsafe *T` is **U**, not W — it is a safety downgrade and Tether loses
 provenance at that point, so it should be visible. `unsafe *T → *T` is U and must be a
 checked or asserted construction, never a silent reinterpretation. `*T → unsafe *void`
 is U. Pointer↔integer is U in both directions. No pointer conversion is ever W.
@@ -598,6 +749,38 @@ Write that as a differential test: compile the whole suite both ways, diff the
 `--dump-type-info` output, and assert every difference is `resolved → error` and never
 `resolved(A) → resolved(B)`. If that assertion ever fires you have introduced a ranking
 somewhere, and you want to know the day it happens.
+
+### List literal arguments
+
+A list literal argument uses the same two ranks:
+
+- A `[T; N]` parameter, where `N` equals the literal's element count, is **Exact** when every element is
+  exact for `T`.
+- A `[T;]` or a `[T]` parameter is **Converted**. The two are unordered against each other, like any other
+  pair of rank-2 candidates.
+
+```kairo
+fn f(const xs: [i32; 3]) { }
+fn f(xs: [i32;]) { }
+fn f(xs: [i32]) { }
+
+f([1, 2, 3])            // picks [i32; 3]: Exact beats Converted
+```
+
+With only the slice and vector overloads, both are Converted and the call is ambiguous. Annotate the
+argument to choose:
+
+```kairo
+fn g(xs: [i32;]) { }
+fn g(xs: [i32]) { }
+
+g([1, 2, 3])            // compile error: call to 'g' is ambiguous
+g([1, 2, 3] as [i32])   // ok: vector overload
+var s: [i32;] = [1, 2, 3]
+g(s)                    // ok: slice overload
+```
+
+Literals other than list literals are unaffected.
 
 ---
 

@@ -131,6 +131,17 @@ separate mode for `const T&`.
 For a function declared in an imported C++ header, the compiler doesn't choose. The parameter is passed
 exactly as the header declares it.
 
+A fixed array `[T; N]` is the exception: it is not a value type, so a plain `xs: [T; N]` parameter is an
+error. Take it as `const` or `@inout`, both of which pass by reference, or take a slice:
+
+```kairo
+fn f(xs: [i32; 3]) { }          // compile error: parameter 'xs' takes an array by value;
+                                //   write 'const', '@inout', or take a slice
+fn f(const xs: [i32; 3]) { }    // ok: read-only, by reference
+fn f(@inout xs: [i32; 3]) { }   // ok: read-write, by reference
+fn f(xs: [i32;]) { }            // ok: a view of any length
+```
+
 #### Call-site syntax
 
 | Parameter     | Call     |
@@ -148,7 +159,7 @@ and it is rejected anywhere else:
 read(&n)           // compile error: parameter 'x' of 'read' is not @inout
 bump(n)            // compile error: '@inout' argument requires '&'
 
-const var k: i32 = 5
+const k: i32 = 5
 bump(&k)           // compile error: '@inout' requires a non-const lvalue
 bump(&10)          // compile error: '@inout' requires an lvalue
 ```
@@ -255,9 +266,21 @@ pointer, and the value category keeps the reference's meaning:
 Because a `T&&` return is an xvalue, `f(g())` where `g` returns `T&&` selects `f`'s `@move` overload, as it
 does in C++.
 
-Unlike `v[0]`, which dereferences implicitly because `[]` is a
-[place-returning operator](/docs/language/operators#subscript), a named method returning `T&` yields a `*T`
-that you dereference yourself.
+The call itself is usable as the referenced value, the same way `v[0]` is: as an operand, and as the target
+of an assignment or compound assignment.
+
+```kairo
+ffi "c++" import <vector>;
+
+var v: cxx::std::vector<i32>
+v.push_back(1)
+
+v.at(0) = 3                 // assigns through the returned int&
+v.at(0) += 2                // 5
+var x = v.at(0) + 1         // 6
+```
+
+The same holds for `*p` and for operators that return a reference, such as `cout << x`.
 
 #### `@move` is checked
 
@@ -309,6 +332,22 @@ fn log_explicit(msg: string) -> void {   // equivalent
     std::println(msg)
 }
 ```
+
+### Arrays are not returned
+
+A function cannot return a fixed array `[T; N]` by value. Return a vector `[T]`, or fill an `@inout`
+parameter:
+
+```kairo
+fn make() -> [i32; 3] { ... }           // compile error: 'make' returns an array
+fn make() -> [i32] { return [1, 2, 3] } // ok: the caller owns a vector
+fn make(@inout out: [i32; 3]) {         // ok: the caller owns the array
+    out[0] = 1; out[1] = 2; out[2] = 3
+}
+```
+
+Returning a slice literal is also an error, because the literal's storage ends with the function. See
+[Primitives](/docs/language/primitives#how-long-a-slice-literals-storage-lives).
 
 ### No-return `!`
 
@@ -429,6 +468,26 @@ fn add(a: string, b: string) -> string = a + b
 
 Parameter modes also participate in overloading. See [Overloading on mode](#overloading-on-mode).
 
+A candidate either matches an argument exactly or through a conversion, and there is no ordering among
+conversions: if two candidates both need one, the call is ambiguous (`call to 'f' is ambiguous: more than
+one candidate matches at the same rank`). For a list literal argument, a `[T; N]` parameter with the same
+element count is an exact match, while `[T;]` and `[T]` parameters both need a conversion:
+
+```kairo
+fn f(const xs: [i32; 3]) { }
+fn f(xs: [i32;]) { }
+fn f(xs: [i32]) { }
+f([1, 2, 3])                // [i32; 3]
+
+fn g(xs: [i32;]) { }
+fn g(xs: [i32]) { }
+g([1, 2, 3])                // compile error: call to 'g' is ambiguous
+g([1, 2, 3] as [i32])       // ok
+```
+
+See [Primitives](/docs/language/primitives#list-literal-arguments)
+for the ranking rules.
+
 ### Unsafe overloads
 
 The `unsafe` modifier creates a separate overload in its own namespace. Safe and unsafe versions of the same
@@ -448,13 +507,13 @@ var y = unsafe add(10, 20)   // calls the unsafe overload
 ```
 
 > [!NOTE]
-> `unsafe` overloads are not "unsafe memory" AMT still guarantees memory safety. The `unsafe` qualifier
+> `unsafe` overloads are not "unsafe memory" Tether still guarantees memory safety. The `unsafe` qualifier
 > signals that the function may not uphold other invariants that the safe version does. See
 > [Unsafe](/docs/language/unsafe) for the full unsafe model.
 
 ### Const overloading restriction
 
-`const` and non-`const` methods with the same name and parameter types cannot coexist, use distinct names like `get()` and `get_mut()`. This restriction applies to named methods declared in Kairo source. An imported C++ class may have such a pair, and both members can be defined out of line (see [Overloading on mode](#overloading-on-mode)). **Operators are exempt**, because they cannot be renamed: a place-returning operator may declare both a `self` overload (returning `*T`) and a `const self` overload (returning `*const T`), dispatched by receiver const-ness. See [Operators](/docs/language/operators#subscript).
+`const` and non-`const` methods with the same name and parameter types cannot coexist, use distinct names like `get()` and `get_mut()`. This restriction applies to named methods declared in Kairo source. An imported C++ class may have such a pair, and both members can be defined out of line (see [Overloading on mode](#overloading-on-mode)). **Place operators are exempt**, because they cannot be renamed: a place-returning operator (`[]`, `->`) may declare both a `self` overload (returning `*T`) and a `const self` overload (returning `*const T`), dispatched by receiver const-ness. See [Operators](/docs/language/operators#const-overloading-operators).
 
 ```kairo
 class Foo {
@@ -462,8 +521,11 @@ class Foo {
     fn bar(self) -> i32 { return 24 }               // compile error: cannot overload const
     fn bar(const self, a: i32) -> i32 { return a }  // ok: different parameter list ok
 
-    fn op [](const self, index: i32) -> i32 { return 42 }   // ok: operator overload
-    fn op [](self, index: i32) -> i32 { return 24 }         // ok: const-ness dispatch
+    fn op [](const self, index: i32) -> *const i32 { /* ... */ }   // ok: place operator
+    fn op [](self, index: i32) -> *i32 { /* ... */ }               // ok: const-ness dispatch
+
+    fn op +(self, o: Foo) -> Foo { /* ... */ }
+    fn op +(const self, o: Foo) -> Foo { /* ... */ }  // compile error: not a place operator
 }
 ```
 
@@ -611,20 +673,22 @@ Not all modifiers can be combined:
 
 ## Visibility
 
-| Keyword | Scope |
+A top-level function with no visibility written is `pub`.
+
+| Keyword | Scope of a top-level function |
 |---|---|
-| `pub` | Accessible from any module |
-| `priv` | Accessible only within the defining module (default) |
-| `prot` | Accessible within the defining module and by subclasses in other modules |
+| `pub` (default) | Any module that imports this module |
+| `priv` | Current file only |
+| `prot` | Current file and sibling files in the same library subtree |
 
 ```kairo
-pub fn public_api()       { /* ... */ }
+fn api()                  { /* ... */ }   // pub by default
 priv fn internal_helper() { /* ... */ }
-prot fn for_subclasses()  { /* ... */ }
+prot fn library_helper()  { /* ... */ }
 ```
 
-Visibility applies to both free functions and methods. See [Modules](/docs/language/modules) for how
-visibility interacts with imports.
+See [Modules](/docs/language/modules#visibility-on-top-level-declarations) for how visibility interacts
+with imports. Methods follow the member rules in [Classes](/docs/language/classes#default-visibility).
 
 ---
 
@@ -634,8 +698,8 @@ ABI modifiers control name mangling, dispatch mechanism, and symbol visibility a
 
 | Modifier | Description |
 |---|---|
-| `ffi "c"` | C linkage no name mangling. See [C/C++ Interop](/docs/language/c-c++) |
-| `ffi "c++"` | C++ linkage Itanium or MSVC mangling. See [C/C++ Interop](/docs/language/c-c++) |
+| `ffi "c"` | C linkage no name mangling. See [C/C++ Interop](/docs/language/c-cpp) |
+| `ffi "c++"` | C++ linkage Itanium or MSVC mangling. See [C/C++ Interop](/docs/language/c-cpp) |
 | `static` | Internal linkage; no vtable dispatch. Cannot be `virtual` or `override` |
 | `virtual` | Dynamic dispatch via vtable. See [Classes](/docs/language/classes) |
 | `override` | Overrides a `virtual` method from a base class; implies `virtual` |
@@ -648,7 +712,7 @@ class Shape {
     virtual fn area(const self) -> f64 { return 0.0 }
 }
 
-class Circle : Shape {
+class Circle derives Shape {
     var radius: f64
 
     override fn area(const self) -> f64 {
@@ -673,7 +737,7 @@ Functions are first-class values. The type of a function pointer is `fn(ParamTyp
 fn add(a: i32, b: i32) -> i32 = a + b
 fn sub(a: i32, b: i32) -> i32 = a - b
 
-var op: fn(i32, i32) -> i32 = add
+var #op: fn(i32, i32) -> i32 = add
 op(3, 4)   // 7
 
 op = sub
@@ -694,7 +758,7 @@ fn outer(x: i32) -> i32 {
 ## Closures
 
 Anonymous functions (lambdas) capture variables from the enclosing scope. Default capture is by copy; use
-`|&|` for capture-by-reference or specify per-variable:
+`|*|` to capture by pointer or specify per-variable:
 
 ```kairo
 var multiplier = 3
@@ -703,8 +767,8 @@ var scale = fn (x: i32) -> i32 { return x * multiplier }   // captures multiplie
 scale(10)   // 30
 ```
 
-See [Closures](/docs/language/closures) for capture modes (`|&|`, `|a, &b|`), lifetime rules, and how
-closures interact with [AMT](/docs/language/amt).
+See [Closures](/docs/language/closures) for capture modes (`|*|`, `|a, *b|`), lifetime rules, and how
+closures interact with [Tether](/docs/language/tether).
 
 ---
 
@@ -749,7 +813,7 @@ fn is_odd(n: u32) -> bool  = if n == 0 { false } else { is_even(n - 1) }
 Forward declarations are used when the definition lives elsewhere:
 
 - **FFI imports** the body is provided by a C or C++ library. See
-  [C/C++ Interop](/docs/language/c-c++).
+  [C/C++ Interop](/docs/language/c-cpp).
 - **Separate translation units** the declaration is visible to callers; the
   definition is linked in from another `.kro` file.
 - **Out-of-line class methods** declared in the class body, defined outside it using the `Class::method` qualified-name syntax:
@@ -770,7 +834,7 @@ Forward declarations are used when the definition lives elsewhere:
     fn Parser::peek(const self) -> Token = self.tokens[self.pos]
     ```
 
-    See [Classes](/docs/language/classes#out-of-line-definitions) for the full rules.
+    See [Classes](/docs/language/classes#forward-declarations-and-out-of-line-definitions) for the full rules.
 
 ### Signature matching
 

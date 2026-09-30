@@ -334,11 +334,13 @@ class Bad {
 }
 ```
 
+The one exception is both being `= delete`, which is the **NON_TRANSFER** form.
+
 ### The four categories
 
 | Category | Trigger | Semantics |
 |---|---|---|
-| **COPY** | `@copy` ctor (explicit or implicit) | Allows copy; AMT may silently elide a copy into a move when the source is unused after the transfer |
+| **COPY** | `@copy` ctor (explicit or implicit) | Allows copy; Tether may silently elide a copy into a move when the source is unused after the transfer |
 | **MOVE** | `@move` ctor | Allows move only; copying is a compile error |
 | **NON_TRANSFER** | both `@copy` and `@move` are `= delete`d | Stack-only; cannot be assigned, copied, or moved |
 | **DEFAULT** | no transfer ctor declared | Treated as COPY with compiler-generated members |
@@ -429,9 +431,9 @@ class UniqueFile {
 }
 ```
 
-### AMT copy elision
+### Tether copy elision
 
-For COPY classes, [AMT](/docs/language/amt) may emit a move instead of a copy when it proves the source is unused after the transfer. This is a pure optimization with no observable semantic difference the source is destroyed either way, just earlier when elided. AMT does not elide if the move constructor is
+For COPY classes, [Tether](/docs/language/tether) may emit a move instead of a copy when it proves the source is unused after the transfer. This is a pure optimization with no observable semantic difference the source is destroyed either way, just earlier when elided. Tether does not elide if the move constructor is
 deleted. Users do not opt into or out of this optimization.
 
 ---
@@ -507,6 +509,29 @@ class Derived derives Base {
     }
 }
 ```
+
+### Destructors and inheritance
+
+A class with a non-trivial destructor — its own `op delete`, or any field or base that has one — may only
+derive from a class whose destructor is `virtual`. Otherwise deleting the derived object through a `*Base`
+runs only the base's destructor and leaks the rest. This is a compile error at the derived class.
+
+```kairo
+class Base { fn op delete(self) { } }
+class Derived derives Base {          // error: 'Base' has no virtual destructor
+    fn op delete(self) { }
+}
+```
+
+```kairo
+class Base { virtual fn op delete(self) { } }
+class Derived derives Base {          // ok
+    override fn op delete(self) { }
+}
+```
+
+A destructor is virtual when declared `virtual` or `override`, or when any base's is — as with any other
+method, virtualness is inherited. A derived class with a trivial destructor is exempt.
 
 ### Diamond and virtual inheritance
 
@@ -701,7 +726,7 @@ fn <T impl Hashable> insert(set: {T}, item: T) { ... }
 insert(my_set, Point(1.0, 2.0))   // compiles: Point has hash()
 ```
 
-See [Interfaces](/docs/language/interfaces) and [Bounds](/docs/language/bounds).
+See [Interfaces](/docs/language/interfaces) and [Requires Clauses](/docs/language/requires).
 
 ---
 
@@ -780,7 +805,7 @@ interface Copyable {
 fn <T impl Copyable> store(item: T) -> T { ... }
 ```
 
-See [Bounds](/docs/language/bounds) for the full constraint system.
+See [Requires Clauses](/docs/language/requires) for the full constraint system.
 
 ---
 
@@ -1090,14 +1115,14 @@ A plain `var` declaration allocates on the stack:
 var obj = Foo(42)   // stack-allocated
 ```
 
-Heap allocation uses `@create T()`, which returns a pointer. [AMT](/docs/language/amt) determines
+Heap allocation uses `@create T()`, which returns a pointer. [Tether](/docs/language/tether) determines
 whether the returned pointer is raw or promoted to a smart pointer based on usage analysis:
 
 ```kairo
 var ptr = @create Foo(42)
 ```
 
-See [Pointers](/docs/language/pointers) and [AMT](/docs/language/amt).
+See [Pointers](/docs/language/pointers) and [Tether](/docs/language/tether).
 
 ---
 
@@ -1112,7 +1137,7 @@ Structs and classes are distinct types:
 | Aggregate initialization | No (must use constructor) | Yes (`Foo { field: value }`) |
 | Inheritance | `derives` | Not supported |
 | Virtual dispatch | Yes | No |
-| Lifecycle categories | Yes | N/A (always trivially copyable) |
+| Lifecycle categories | Yes | N/A (no transfer constructors; copyable whenever every field is) |
 
 See [Structures](/docs/language/structures).
 

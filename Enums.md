@@ -220,7 +220,7 @@ enum <T impl Serializable> CacheEntry {
 }
 ```
 
-See [Bounds](/docs/language/bounds) for the full constraint system.
+See [Requires Clauses](/docs/language/requires) for the full constraint system.
 
 ---
 
