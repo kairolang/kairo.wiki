@@ -393,7 +393,7 @@ fn op r++ (self) -> T    // postfix: x++ the ++ is on the right of the operand
 
 # Const Overloading Operators
 
-Place-returning operators (`[]`, `->`) may overload on receiver const-ness, the one exception to the const-overload restriction that applies to named methods. The `const self` overload must return `*const T` where the `self` overload returns `*T`. This exception exists because operators cannot be renamed. See [Functions](/docs/language/functions#const-overloading-restriction) for details.
+`op []`, `op .*`, `op ->*` and `op ->` may overload on receiver const-ness, the one exception to the const-overload restriction that applies to named methods. For a place overload, the `const self` version returns `*const T` where the `self` version returns `*T` (see [Places and values](#places-and-values------)). This exception exists because operators cannot be renamed. See [Functions](/docs/language/functions#const-overloading-restriction) for details.
 
 ```kairo
 class Buffer {
@@ -429,7 +429,7 @@ the same as for a named method.
 struct V {
     var x: i32
     fn op + (self, o: V) -> V { /* ... */ }
-    fn op + (const self, o: V) -> V { /* ... */ }   // error: only place operators overload on const-ness
+    fn op + (const self, o: V) -> V { /* ... */ }   // error: only [], .*, ->* and -> overload on const-ness
 }
 ```
 
@@ -472,6 +472,76 @@ if 2 in s { /* ... */ }      // calls the bool variant
 for x in s {                 // calls the yield variant
     std::println(f"{x}")
 }
+```
+
+#### Implicit `op as`
+
+An `@implicit fn op as (self) -> T` is applied automatically where a `T` is wanted, so the caller does not
+write `as`:
+
+- The result type must match exactly. A `T` produced this way is not converted any further, so it does not
+  fill a `T?` or a wider numeric type.
+- Conversions never chain: at most one `@implicit` operator applies, and never on top of another implicit
+  conversion.
+- `if`/`match` arms and operator operands are never converted this way.
+
+```kairo
+struct Name {
+    var first: string
+    var last: string
+
+    @implicit fn op as (const self) -> string {
+        return f"{self.first} {self.last}"
+    }
+}
+
+fn greet(who: string) { ... }
+fn maybe_greet(who: string?) { ... }
+
+var n = Name { first: "Ada", last: "Lovelace" }
+greet(n)                 // n as string, applied implicitly
+var s: string = n        // also implicit
+maybe_greet(n)           // error: string? is not an exact match
+var t = n + "!"          // error: operands are not converted; write (n as string) + "!"
+```
+
+Without `@implicit`, `op as` only runs on an explicit `as`.
+
+### Places and values: `[]`, `.*`, `->*`, `->`
+
+`op []`, `op .*` and `op ->*` are either **place** or **value** operators. The declared return type
+decides which.
+
+A safe pointer return (`*T` or `*const T`) makes it a place:
+
+- `a[i]` is the `T` the pointer points at. It is an lvalue, and `const` if the pointer was.
+- `a[i] = x` and `a[i] += 1` write into `self`, and `&a[i]` gives the pointer back.
+- C++ sees the operator as returning `T&` / `const T&`.
+
+Any other return makes it a value operator: `a[i]` is the returned value, an rvalue. You can read it but
+not assign to it, and `&a[i]` is an error.
+
+`unsafe *T` is rejected as a return type, because it is neither a place nor a value. A pointer return from
+`[]`, `.*` or `->*` always means a place, so these operators cannot return a pointer by value. Use a named
+method to hand out a pointer.
+
+`op ->` isn't part of this rule. It must return `*T` or `*const T`, and `->` is then applied to that
+result, as with C++'s `operator->`. `unsafe *T` is rejected there too.
+
+Both kinds can be overloaded on a `const self` receiver.
+
+```kairo
+struct <T> Buf {
+    var data: [T; 4]
+    fn op [](self, i: usize) -> *T { return &self.data[i] }                  // place
+    fn op [](const self, i: usize) -> *const T { return &self.data[i] }      // place, const receiver
+    fn op [](self, r: Range<usize>) -> [T;] { ... }                          // value: a slice
+}
+
+var b = Buf<i32>{ data: [1, 2, 3, 4] }
+b[0] = 10          // through the place
+var s = b[0..2]    // a new value
+var p = &b[1]      // *i32 into b.data
 ```
 
 ### Delete Operator
