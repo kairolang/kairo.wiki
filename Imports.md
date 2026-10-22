@@ -3,7 +3,7 @@
 
 The `import` statement brings names from other modules and external libraries into the current scope. Imports are how you access code defined in other files and C/C++ headers.
 
-See [Modules](/docs/language/modules) for how files organize into module namespaces and how the module system resolves import paths.
+See [Modules](/docs/language/modules/) for how files organize into module namespaces and how the module system resolves import paths.
 
 ## Import Forms
 
@@ -175,7 +175,7 @@ FFI imports of headers that define names in `std` are automatically redirected t
 ffi "c++" import "iostream"  // imported into cxx::std, not std
 ```
 
-See [C/C++ Interop](/docs/language/c-cpp) for the full FFI model.
+See [C/C++ Interop](/docs/language/c-cpp/) for the full FFI model.
 
 ## FFI Linkage Declarations
 
@@ -195,7 +195,7 @@ ffi "c++" {
 }
 ```
 
-Declarations inside an `ffi` block are parsed normally but stamped with C/C++ linkage. See [C/C++ Interop](/docs/language/c-cpp) for details on FFI constraints and capabilities.
+Declarations inside an `ffi` block are parsed normally but stamped with C/C++ linkage. See [C/C++ Interop](/docs/language/c-cpp/) for details on FFI constraints and capabilities.
 
 ## Import Reference
 

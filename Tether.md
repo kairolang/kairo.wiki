@@ -23,9 +23,8 @@ never analyzed. The programmer owns their correctness.
 > Tether is not yet implemented. The current compiler is **Stage 1**; Tether development begins
 > at **Stage 2**. The roadmap:
 >
-> - **Stage 0** (frozen): C++ compiler, transpiles Kairo to C++. Kept only to bootstrap Stage 1.
-> - **Stage 1** (current): self-hosted compiler. Lowers Kairo to a Clang token stream:
->   declarations, definitions, ordering, mangling. No lifetime analysis.
+> - **Stage 0** (frozen): bootstrap compiler written in C++. Kept only to bootstrap Stage 1.
+> - **Stage 1** (current): self-hosted compiler. No lifetime analysis.
 > - **Stage 1.5**: Stage 1 migrated to Kairo's standard library, fully self-hosting.
 > - **Stage 2**: compiler rewritten using Kairo's extended feature set. **Tether work begins here.**
 >
