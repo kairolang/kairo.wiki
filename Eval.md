@@ -143,13 +143,25 @@ eval if defined!(__linux__) {
 
 `eval if` can appear at the top level, in a `module` or in a class body (selecting between declarations) or inside function bodies (selecting between code paths). The declarations of the selected branch belong to the enclosing scope, exactly as if the `eval if` were not there: at file scope and in a module they are the scope's declarations, in a class body a `var` is a field and a `fn` a method, and in a function body the branch's locals are the function's.
 
-Outside a function body the condition decides which declarations exist, so it must be evaluable before names are resolved: literals, `eval` constants (including ones an earlier `eval if` declared), `!`, `&&`, `||`, comparisons, integer arithmetic and [`defined!`](/docs/language/macros-builtin/#conditional). Calling an `eval fn` there is an error, and so is `sizeof` or `alignof`: a type's layout is not known that early. To ask for the pointer width, test the target with `defined!(__LP64__)`; to test a layout, put the `eval if` in a function body. Inside a function body a condition that depends on a generic parameter (`sizeof T`) is decided per instantiation.
+Outside a function body the condition decides which declarations exist. It may use literals, `eval` constants (including ones an earlier `eval if` declared), `!`, `&&`, `||`, comparisons, integer arithmetic, [`defined!`](/docs/language/macros-builtin/#conditional), and type facts: `sizeof` and `alignof` of builtins, pointers, arrays, and plain enums and structs of them, and `is_trivially_copyable!(T)` / `is_trivially_destructible!(T)` of any concrete type. A condition that reads a type fact is decided once types are known, and the compiler checks its answer against C++'s, so the branch kept is the one C++ would keep. Its branches may declare functions, constants and fields, not types. Calling an `eval fn` there is an error, and so is a type fact that depends on a generic parameter: a generic's members are the same for every instantiation, so select a type instead, with a partial specialization chosen by a `requires` clause. Inside a function body a condition that depends on a generic parameter (`sizeof T`) is decided per instantiation.
 
 ```kairo
-eval if defined!(__LP64__) {      // not `sizeof usize == 8`
+eval if sizeof usize == 8 {
     eval WORD_BITS = 64
 } else {
     eval WORD_BITS = 32
+}
+```
+
+```kairo
+struct Plain { var x: i32 }
+
+class Holder {
+    eval if is_trivially_copyable!(Plain) {
+        var fast: Plain        // the member set is chosen once types are known
+    } else {
+        var slow: *Plain
+    }
 }
 ```
 
@@ -354,7 +366,7 @@ Inside a class, `eval` marks three different things:
 - **An `eval` method** runs at compile time. It can be called wherever its object and arguments are compile-time values; it takes `const self` to be called on an `eval` object (an `eval` binding is const).
 - **An `eval` constructor** makes the class an *eval class*: its objects can be built at compile time, so an `eval` binding can hold one. The same constructor builds an object at run time too, as long as its arguments are compile-time values.
 
-An `eval` field can be an array length (`[i32; Grid::W]`), also for a field of its own class when its initializer is plain arithmetic over literals and constants. One whose value has to be computed by calling an `eval fn` cannot size a field of its own class: inside its own body the class is still incomplete, so the value does not exist there yet. The compiler reports it (SC116E) and offers to move the constant to module scope.
+An `eval` field can be an array length (`[i32; Grid::W]`), also for a field of its own class when its initializer is plain arithmetic over literals and constants. One whose value has to be computed by calling an `eval fn` cannot size a field of its own class: inside its own body the class is still incomplete, so the value does not exist there yet. The compiler reports it (SC116E) and offers to move the constant to module scope, where it can size the field. For the same reason, a field's length may call an `eval fn` (`var a: [i32; size()]`) only when that function does not itself need the class: one that takes `sizeof` of it, builds a local of it or is a method of it is an error.
 
 A class can mix `eval` and regular members; regular methods simply cannot be called from compile-time code. A class with a non-trivial [destructor](/docs/language/classes-lifecycle/#destructors---delete-operators) cannot be an `eval` value: a compile-time object is never destroyed.
 

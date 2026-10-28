@@ -55,7 +55,7 @@ class Config impl Defaultable {
 }
 ```
 
-Only the conforming type's own constructors count; a base class's constructors do not. A type that declares no constructor at all has the implicit one, so it satisfies a requirement with no parameters (`fn Defaultable(self)`) and nothing else. Built-in types such as `i32` and `bool` satisfy no constructor requirement, because `i32()` is not a call in Kairo; use `x as i32` to convert.
+Only the conforming type's own constructors count; a base class's constructors do not. A type that declares no constructor at all has the implicit one (when every field can be built from nothing; see [Default Initialization](/docs/language/variables/#default-initialization)), so it satisfies a requirement with no parameters (`fn Defaultable(self)`) and nothing else. Built-in types such as `i32` and `bool` satisfy no constructor requirement, because `i32()` is not a call in Kairo; use `x as i32` to convert.
 
 Inside a generic body, `T(args)` constructs a `T` when one of `T`'s bounds has a constructor requirement taking that many arguments:
 
@@ -204,6 +204,22 @@ class Memory impl Source {
 ```
 
 A conforming method may infer its set, but the set must be a subset of the requirement's. Panicking with a type outside it is an error at the conformer.
+
+A generic interface's requirement may name the interface's own type parameters in its set. A conformer is held to it at the arguments it conforms to, and a [generic body](/docs/language/panic/#generic-functions) calling it through a bound panics with it at the bound's arguments:
+
+```kairo
+interface <E> Source {
+    fn read(self) panic(E) -> i32
+}
+
+class File impl Source<IOError> {
+    fn read(self) panic(IOError) -> i32 { ... }        // ok: E = IOError
+}
+
+fn <T impl Source<IOError>> twice(src: T) panic -> i32 {   // panics with IOError
+    return src.read() + src.read()
+}
+```
 
 ---
 

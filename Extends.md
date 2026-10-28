@@ -34,7 +34,7 @@ Point::origin()  // Point { x: 0.0, y: 0.0 }
 
 Methods added via `extend` are called the same way as methods defined in a class body there is no syntactic distinction at the call site.
 
-An `extend` body is the extended type's scope. Members still need an explicit qualifier `self.x` or `Self::x`, exactly as in a class body (see [Members always need a qualifier](/docs/language/classes/#members-always-need-a-qualifier)) and the same one exception applies: the target's nested types and type aliases are visible unqualified.
+An `extend` body is the extended type's scope. Members still need an explicit qualifier `self.x` or `Self::x`, exactly as in a class body (see [Members always need a qualifier](/docs/language/classes/#members-always-need-a-qualifier)) and the same one exception applies: the target's nested types and type aliases are visible unqualified. As in a class body, the bare form warns; write `Self::Node`.
 
 ```kairo
 class Tree {
@@ -44,9 +44,10 @@ class Tree {
 
 extend Tree {
     fn add(self) {
-        var n = Node { value: 0 }   // ok: `Node` means `Self::Node`
-        self.count += 1             // ok
-        // count += 1               // error: needs `self.`
+        var n = Self::Node { value: 0 }   // ok
+        var m = Node { value: 1 }         // ok, but warns: write `Self::Node`
+        self.count += 1                   // ok
+        // count += 1                     // error: needs `self.`
     }
 }
 ```
@@ -340,7 +341,8 @@ extend Color impl Drawable {
 A method in the class body and a method in an `extend` block are called the same way, but they are different entities:
 
 - An extension member is not virtual, cannot override, and cannot be a constructor, destructor, or assignment operator.
-- A same-file `extend` can read the type's private members. An `extend ... impl` placed in the interface's file cannot.
+- A same-file `extend` can read the type's private members. An `extend ... impl` placed in the interface's file cannot: its members see only what other code in that file sees.
+- A `priv` or `prot` member satisfies an interface requirement only if the type's own file declares the conformance (`class X impl I`, or an `extend X impl I` in that file). A generic bound met only structurally, from another file, needs the member to be `pub`.
 - C++ code calling a Kairo type sees body methods as member functions, and extension members as static functions of a companion scope.
 
 Put anything that needs [dynamic dispatch](/docs/language/classes-inheritance/#virtual-dispatch), overriding, or [lifecycle behavior](/docs/language/classes-lifecycle/) in the body. Use `extend` for the rest, such as interface conformance kept apart from the core type:

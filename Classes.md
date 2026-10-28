@@ -61,20 +61,23 @@ class Counter {
 }
 ```
 
-The one exception is a name that denotes a **scope** rather than a value nested types, type aliases, and nested modules. Naming a type is not an access through an object, so it needs no qualifier:
+The one exception is a name that denotes a **scope** rather than a value nested types, type aliases, and nested modules. Naming a type is not an access through an object, so a qualifier is not required. Prefer `Self::Node` anyway: a bare nested type, type alias or associated type of the enclosing type compiles, but the compiler warns and offers a fix-it that inserts `Self::`, because nothing at the use says the name is a member rather than something from the module:
 
 ```kairo
 class Tree {
     struct Node { var value: i32 }
     type Depth = i32
 
-    fn root(self) -> Depth {
-        var n = Node { value: 0 }   // ok: `Node` means `Self::Node`
-        var d: Depth = 0            // ok: alias, same rule
+    fn root(self) -> Self::Depth {
+        var n = Self::Node { value: 0 }   // preferred
+        var m = Node { value: 1 }         // ok, but warns: write `Self::Node`
+        var d: Depth = 0                  // ok, but warns: alias, same rule
         return d
     }
 }
 ```
+
+The warning applies anywhere in the body, a field type or method signature included. It names the innermost type only: inside `Node`, a bare `Depth` (a member of `Tree`, not of `Node`) and `Node` itself are not warned, since `Self::` there would mean `Node::`.
 
 The rule does not depend on where a method is written. It is identical in a `class`, `struct`, `union` or `interface` body, in an [`extend`](/docs/language/extends/) block, in an out-of-line `fn Type::method` definition, and inside a [closure](/docs/language/closures/) in any of those.
 
@@ -112,10 +115,21 @@ Visibility modifiers control access to members from outside the class:
 | Keyword | Scope |
 |---|---|
 | `pub` | Accessible from any module |
-| `priv` | Accessible only within the defining class or module |
-| `prot` | Accessible within the defining class, subclasses, and the defining module |
+| `priv` | Accessible within the defining class, and anywhere in the file that declares it, free functions included |
+| `prot` | What `priv` allows, plus every class that derives from the defining class, in any module |
 
 Modifiers are applied per-declaration. There are no visibility blocks (`public:` sections).
+
+Kairo checks visibility itself: using a `priv` member from another file, or a `prot` one outside a subclass, is an error that offers to make the member `pub`. Operators are members like any other: a `priv fn op +` is usable only where a `priv` method would be. A base's members reached through a `derives priv` (or `derives prot`) edge are private (protected) to the deriving class and its file.
+
+A subclass in another file uses a `prot` member the way C++ allows a protected one:
+
+- an instance field or method only through an object of the subclass's own type, or of a type deriving from it (`self.hits`, `other_counter.hits`), not through a `*Base` or a sibling subclass;
+- a `prot` constructor only as the base initializer `Base::Base(self, ...)` at the start of its own constructor, not to build a separate `Base`.
+
+`prot` statics and nested types have no such restriction.
+
+The C++ that Kairo generates keeps these levels: a `priv` member is `private:` and a `prot` one `protected:`, and the class names its file's functions and types as friends. A C++ program that includes the module sees the members as Kairo has them (see [What crosses an include](/docs/language/c-cpp-exposing/#what-crosses-an-include)).
 
 ### Default visibility
 
@@ -220,18 +234,23 @@ class Batch {
 }
 ```
 
-Until every such field is initialized, the object does not exist yet, so the constructor can use `self` only to initialize fields and to read the ones already initialized: no method call, no `return`. A field the constructor leaves uninitialized on some path, or writes element by element before building it whole, is an error at the constructor:
+Until every such field is initialized, the object does not exist yet, so the constructor can use `self` only to initialize fields and to read the ones already initialized: no method call, no `return`. A field the constructor leaves uninitialized on some path is an error at the constructor.
+
+An array field can also be built element by element: writing every element once, `self.frames[k] = ...` for each `k` from `0` to `N - 1` with a constant index, initializes it. The writes may come in any order and be spread over branches, as long as every path writes every element exactly once, outside any loop, before the array (or `self`) is read. Each element is built where its write is, so the right-hand sides run in source order with the statements around them. From the last element on, the array exists and further element writes are ordinary assignments:
 
 ```kairo
-class Broken {
+class Pair {
     var frames: [Frame; 2]
 
-    fn Broken(self) {
-        self.frames[0] = .Idle   // error: 'frames' does not exist until it is built whole
-        self.frames[1] = .Idle
+    fn Pair(self, base: i32) {
+        self.frames[1] = .Idle                              // builds element 1
+        self.frames[0] = .Burst { base: base, count: 2 }    // builds element 0: frames exists from here
+        self.frames[1] = .Burst { base: 1, count: 1 }      // ordinary assignment
     }
 }
 ```
+
+Leaving an element out on some path, writing one twice, an index that is not a constant, a write inside a loop, or reading the array before its last element is an error naming the elements still missing or the offending write. Only whole elements count: a write into an element (`self.toks[0].n = 1`) needs the element to exist already, and an array of arrays cannot be built element by element; assign those whole.
 
 Giving the field an initializer at its declaration (`var frames: [Frame; 3] = [.Idle, .Idle, .Idle]`) lifts the requirement.
 
@@ -476,6 +495,8 @@ class Tree {
     }
 }
 ```
+
+A type nested in a generic class belongs to each instance: `L<i32>::P` and `L<f64>::P` are different types, and a member of `L<i32>::P` typed with `L`'s parameter reads with `i32`. Name it through the instance from outside the class (`var q: L<i32>::P = l.make(7)`, `L<i32>::P { k: 1 }`, `L<i32>::Color::Red`); inside the class, `Self::P` is the current instance's. A generic function can take one and deduce the instance's arguments from it (`fn <T> first(r: L<T>::P) -> T`).
 
 ---
 
