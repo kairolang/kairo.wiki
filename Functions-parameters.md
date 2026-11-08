@@ -104,6 +104,15 @@ create_user("Grace", 22)                          // country="USA"
 create_user(name: "Frank", age: 30, country: "CA") // all explicit
 ```
 
+Naming does not need defaults. Any parameter can be named, so a call can list its arguments in any order; they are still evaluated left to right as written (see [Evaluation order](#evaluation-order)). A name that matches no parameter is an error:
+
+```kairo
+fn sub(a: i32, b: i32) -> i32 { return a - b }
+
+sub(b: 1, a: 3)   // 2: matched by name, not position
+sub(x: 1, a: 3)   // error [SC019E]: no parameter named 'x'
+```
+
 ---
 
 ## Variadic Functions
@@ -168,6 +177,8 @@ fn <...T impl Named> log_all(...args: T) {
 A forwarded pack must meet the bounds of the pack it is forwarded to, through its own: `log_all` needs `impl Named` because `print_all` does. Without it, `print_all(args...)` is an error in `log_all` (R051E), as passing an unbounded `T` to a bounded generic is (see [Generics](/docs/language/generics/#type-parameter-constraints)).
 
 Each element is passed by its own type's transfer rules, as any argument is (see [Ownership](/docs/language/ownership/#function-parameters)): a COPY element is copied and stays live, a MOVE element is moved. So a body may expand the same pack more than once when its elements are COPY; the last expansion may move instead of copying, since nothing reads the elements after it.
+
+A pack parameter takes no passing mode yet: `@inout ...args: T` and `@move ...args: T` are compile errors ("'@inout' on pack parameter 'args' is not supported yet").
 
 An expansion is written only as a call argument, and only of a pack parameter. The same postfix form appears in type position for pack-typed signatures (`-> Outcome<i32, T...>`, `derives Base<T...>`). The split mirrors the [token-macro splat](/docs/language/macros/#variadic-macros-and-pack-expansion): `...` before a name declares a pack, `...` after an expression expands one.
 
