@@ -141,6 +141,8 @@ module internal {
 // BUFFER_SIZE! is not visible here
 ```
 
+A block is any `{ }` other than a module's own: a function body, a type body, a nested block. A macro defined in a block is visible from its definition to the block's closing brace; two blocks may each define a macro of the same name. An `eval if` branch is not a block: a macro defined there belongs to the enclosing scope. A block's macro may not reuse the name of a macro that an enclosing block or the file's enclosing module scope defines (S040E).
+
 Top-level macros follow the same [visibility rules](/docs/language/modules/#visibility-on-top-level-declarations) as other declarations:
 
 ```kairo

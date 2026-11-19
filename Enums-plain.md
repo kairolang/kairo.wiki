@@ -118,7 +118,7 @@ Casting back is checked, unless the enum is `@open`: see the next section.
 
 A plain enum is **closed** by default: it only ever holds one of its variants' values. Every way to make a value of it keeps that true:
 
-- `n as E` with a **constant** `n` that is no variant's value is a compile error, [SC001E](/docs/language/diagnostics/#sc001e-a-constant-cast-into-a-closed-enum-is-no-variants-value), with a fix-it that declares the enum `@open`.
+- `n as E` with a **constant** `n` that is no variant's value is a compile error, SC252E, with a fix-it that declares the enum `@open`.
 - `n as E` with any other `n` is checked when it runs. A value that is no variant's **crashes** the program, like a failed bounds check: it prints the cast and where it is, then aborts. It is not a [`panic`](/docs/language/panic/): no `try` catches it. The check compares the integer before the cast, so when the compiler can see the value it costs nothing: `v >= 3` for an enum whose values are `0`, `1`, `2`, and one compare per variant when the values are explicit.
 
 Because a closed enum never holds anything else, the compiler can use the values past its variants: `Color?` is one byte, `null` stored as a value no `Color` has (see [ADT memory layout](/docs/language/enums-adt/#memory-layout)), and a `match` that covers every variant needs no fallback for an undeclared value.
@@ -173,5 +173,6 @@ Without an explicit underlying type, forward declaration is not permitted the co
 - [ADT Enums](/docs/language/enums-adt/)
 - [Unions](/docs/language/unions/)
 - [Casting](/docs/language/casting/)
+- [Built-in Attributes](/docs/language/attributes-builtin/#open)
 - [Extends](/docs/language/extends/#enums)
 - [Pattern Matching](/docs/language/pattern-matching/#enum-variant-matching)

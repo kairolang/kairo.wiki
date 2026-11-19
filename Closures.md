@@ -26,6 +26,8 @@ Closures have the same type as [function pointers](/docs/language/functions/#fun
 var opr: fn(i32, i32) -> i32 = fn (a: i32, b: i32) -> i32 { return a + b }
 ```
 
+`const` on a closure parameter makes the parameter read-only in the body. It is not part of the closure's type: `fn (const s: string) -> i32 { ... }` is a `fn(string) -> i32`, and the argument is passed as that type passes it.
+
 ---
 
 ## Capture Modes

@@ -3,16 +3,16 @@
 
 ## Nullable Types
 
-`T?` is sugar for `Nullable<T>`, a built-in type that holds either a value of type `T` or `null`. It applies to any type, not just pointers.
+`T?` is sugar for `Null<T>`, a built-in type that holds either a value of type `T` or `null`. It applies to any type, not just pointers.
 
 ```kairo
 var name: string? = get_name()   // may be null
 var count: i32? = null           // explicitly null
 ```
 
-`null` is a real value: the one constant of the empty type `null_t`. `Nullable<T>` has exactly two constructors, one from `null_t` and one from `T`, and every implicit conversion to `T?` is one of them: `var c: i32? = 5` constructs from the `i32`, `= null` from the `null_t`. A bare `null` is only ever a nullable's null: it never converts to a pointer, so `var p: unsafe *i32 = null` is a compile error. The null raw pointer is spelled `&null` (see [Pointers and nullability](#pointers-and-nullability)).
+`null` is a real value: the one constant of the empty type `null_t`. `Null<T>` has exactly two constructors, one from `null_t` and one from `T`, and every implicit conversion to `T?` is one of them: `var c: i32? = 5` constructs from the `i32`, `= null` from the `null_t`. A bare `null` is only ever a nullable's null: it never converts to a pointer, so `var p: unsafe *i32 = null` is a compile error. The null raw pointer is spelled `&null` (see [Pointers and nullability](#pointers-and-nullability)).
 
-The storage depends on `T`. A nullable [safe pointer](#pointers-and-nullability) is the pointer itself, the same size, with `0x0` meaning null. A nullable closed [enum](/docs/language/enums-plain/#closed-and-open-enums) is the enum itself, with a value it does not declare meaning null. Every other `T?` stores the value and a presence flag, so `bool?` is two bytes; a one-byte `bool?` is planned ([Status](/docs/status/#not-compiled-yet)). `Nullable` is not writable as a type name in Kairo; the `?` suffix is the only spelling (see [Type System](/docs/language/type-system/#nullable-types-in-the-type-system)). From C++ it is `::builtin::Nullable<T>`; see [Using Kairo in C++](/docs/language/c-cpp-exposing/#nullables-across-the-boundary).
+The storage depends on `T`. A nullable [safe pointer](#pointers-and-nullability) is the pointer itself, the same size, with `0x0` meaning null. A nullable closed [enum](/docs/language/enums-plain/#closed-and-open-enums) is the enum itself, with a value it does not declare meaning null. Every other `T?` stores the value and a presence flag, so `bool?` is two bytes; a one-byte `bool?` is planned ([Status](/docs/status/#not-compiled-yet)). `Null` is not writable as a type name in Kairo; the `?` suffix is the only spelling (see [Type System](/docs/language/type-system/#nullable-types-in-the-type-system)). From C++ it is `::builtin::Null<T>`; see [Using Kairo in C++](/docs/language/c-cpp-exposing/#nullables-across-the-boundary).
 
 ### Shorthand declaration
 
@@ -53,6 +53,8 @@ user.name   // compile error: user has not been null-checked
 ### Narrowing
 
 The compiler tracks, at every point in a function, whether each nullable variable or field path (`user`, `req.body`, `a.b.c`) is **known non-null**, **known null**, or **maybe null**. A known non-null nullable is used as its `T` directly, with no syntax at the use. Reading the value of a maybe-null or known-null one (member access, a dereference, an operator, passing it where a `T` is expected) is a compile error, in every build mode. No mode inserts a hidden check; the null path is always written in the source. Uses that do not need the value are fine in any state: assigning it, passing it to a `T?` parameter, and `?`, `== null`, `??`, `?.`, `===`, `unwrap!()`.
+
+A nullable of a generic parameter or an associated type (`T?`, `T::Item?`) narrows as a concrete one does; an unproven such argument is SC265E in the generic body.
 
 Where the compiler cannot tell, the answer is maybe null. Where paths merge, the result is the weaker state: non-null on one path and null on the other is maybe null.
 

@@ -62,7 +62,7 @@ var s: [i32;] = [1, 2, 3]      // the storage lives as long as s
 s[0]                           // 1
 ```
 
-An array converts to a slice implicitly. The slice is a view of the array, so nothing is copied. A `const` array converts only to `[const T;]`. A vector also converts to a slice implicitly.
+An array converts to a slice implicitly. The slice is a view of the array, so nothing is copied. A `const` array converts only to `[const T;]`. A vector also converts to a slice implicitly. A [byte string](/docs/language/primitives/#byte-strings), `b"..."`, is a `[const u8;]` over the literal's static bytes.
 
 ```kairo
 fn total(xs: [i32;]) -> i32 { ... }
@@ -80,6 +80,23 @@ var nums: [i32] = [1, 2, 3]
 nums.push(4)
 nums[0]    // 1 bounds-checked
 ```
+
+A literal whose elements cannot be copied moves each element in. A temporary is built in place; a named variable used as an element is moved from and cannot be used afterwards. A `const` binding cannot be an element; write `x.copy()`. Tuple and fixed-array literals do the same.
+
+### Bounds checks
+
+Every indexing operation of a slice, a vector, a string and a fixed array (`[T; N]`) is bounds-checked, inside `unsafe` too, and a failed check stops the program with a message that names the index or the range and the length:
+
+| Operation | Message |
+|---|---|
+| `xs[i]` out of range | `index 3 is out of bounds for length 3` |
+| `xs[a..b]` out of range or reversed | `range 2..1 is out of bounds for length 3` |
+| `s[i]` off a character boundary of a string | `index 2 is not on a char boundary of text of length 6` |
+| `m[k]` for a key a map does not hold | `key is not in the map` |
+
+A fixed-array index the compiler proves in range carries no check: a constant below `N`, or the variable of `for i in lo..hi` with constant bounds inside `0..N` when the body never writes `i`. A constant index out of range is an error at compile time (SC291E).
+
+`first`, `last`, `get`, `at` and `nth` do not stop the program: they return `null` when there is no such element.
 
 A slice never becomes a vector implicitly, because that allocates. Write the conversion:
 

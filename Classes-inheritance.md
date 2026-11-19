@@ -34,6 +34,22 @@ class Dog derives Animal {
 }
 ```
 
+What follows `derives` on a class is a class that is not `final`: a Kairo class, or a class or struct from an imported C++ header. A primitive, an enum, a union, a struct or an interface there is a compile error (SC353E); a class conforms to an interface with `impl`.
+
+A nested type of a base is a member of the derived class: `Derived::Inner` names `Base::Inner` as a type and in an expression, subject to the edge's visibility. Inside the derived class the bare name `Inner` is not in scope: write `Base::Inner`, `Derived::Inner` or `Self::Inner`. The bare name is R021E (`'Inner' is not a member of 'D'; 'B::Inner' is`), with a fix-it that inserts the qualifier.
+
+```kairo
+class B {
+    pub class Inner { pub var v: i32 = 0 }
+}
+
+class D derives B {
+    pub var i: Inner = Inner()                // error R021E
+    pub var j: B::Inner = B::Inner()          // ok
+    pub var k: Self::Inner = Self::Inner()    // ok
+}
+```
+
 A base initializer is a statement of its own among the **first** statements of the constructor, before anything else runs: it builds the base part of `self` before any field. Its first argument is `self`; the other arguments may not use `self` (the object does not exist yet). Each base is initialized at most once, and only a direct base, or a [virtual base](#diamond-and-virtual-inheritance), can be. Calling a constructor by name anywhere else is an error: to build a value, call the type (`Animal("Rex")`).
 
 A base with no default constructor (its constructors all take arguments, or its default constructor is `= delete`) must be initialized by every constructor of a class that derives from it, so such a derived class has to declare a constructor. Declaring only a transfer constructor (`@copy` / `@move`), even a deleted one, removes the implicit default constructor; declare `fn X(self) = default` to keep it.
@@ -50,24 +66,24 @@ class Derived derives prot Base { ... }   // all base members become protected
 class Derived derives priv Base { ... }   // all base members become private
 ```
 
-The narrowing applies to members reached through `Derived`. The conversion from `*Derived` to `*Base` stays available everywhere, and through a `*Base` the members have their own visibility again. (In the generated C++ the base is public and the members are narrowed with `private:` / `protected:` using-declarations, so a C++ program sees the same thing.)
+The narrowing applies to members reached through `Derived`. This includes members named through the class: `Derived::make()`, `Derived::LIMIT` and a nested `Derived::Inner` are narrowed exactly as `d.x` is. The conversion from `*Derived` to `*Base` stays available everywhere, and through a `*Base` the members have their own visibility again. (In the generated C++ the base is public and the members are narrowed with `private:` / `protected:` using-declarations, so a C++ program sees the same thing.)
 
 ### Multiple inheritance
 
 ```kairo
-class Serializable {
+class Serialize {
     fn serialize(self) -> [byte] { ... }
 }
 
-class Printable {
+class Print {
     fn print(self) { ... }
 }
 
-class Document derives Serializable, Printable {
+class Document derives Serialize, Print {
     // inherits both serialize() and print()
 }
 
-class Widget derives pub Drawable, prot EventHandler { ... }
+class Widget derives pub Draw, prot EventHandler { ... }
 ```
 
 ### Calling base class methods
@@ -82,7 +98,7 @@ class Derived derives Base {
 }
 ```
 
-The qualified call is not virtual: `Base::method(self)` runs `Base`'s version even when `method` is `virtual` and overridden further down. A derived method with the same parameters (and the same `const self` or plain `self`) overrides or hides the base's, so `d.method()` on a derived value calls the derived one; a base overload with different parameters stays callable on the derived value (Kairo merges the overload sets, as C++ does with a `using` declaration). A C++ class keeps C++'s lookup: a name it declares hides the base's unless its definition says `using Base::name;`.
+The qualified call is not virtual: `Base::method(self)` runs `Base`'s version even when `method` is `virtual` and overridden further down. A derived method with the same parameters (and the same `const self` or plain `self`) overrides or hides the base's. An override keeps the base method's parameter passing: `const x: T` is passed by reference and `x: T` by value, and an `override` that writes one where the base writes the other overrides nothing (SC150E, with a note at the base method). So, so `d.method()` on a derived value calls the derived one; a base overload with different parameters stays callable on the derived value (Kairo merges the overload sets, as C++ does with a `using` declaration). A C++ class keeps C++'s lookup: a name it declares hides the base's unless its definition says `using Base::name;`.
 
 A derived method meant to replace a hook its generic base calls through `self.dyn()` (the [mixin pattern](/docs/language/generics/#mixins-a-base-that-calls-its-derived-class)) must take the hook's exact parameters. One with the same name and number of parameters but a different parameter type (`*Node?` for `unsafe *Node`) is a second overload, and the base's `self.dyn()->hook(n)` keeps calling the base's own `hook`. The compiler warns (SC278W), with notes at the base's hook and at the call, and a fix-it when only the pointer's safety, nullability or `const` differs. `*T` and `unsafe *T` count as the same parameter here (both are `T*` in C++), so that pair does replace the hook. To keep a deliberate second overload, put `@no_warn(SC278W)` on it.
 
@@ -113,7 +129,7 @@ class Derived derives Base {          // error: 'Base' has no virtual destructor
 }
 ```
 
-A base with no virtual methods is exempt: it is not used through a base pointer for dispatch, so a mixin or plain data base needs no vtable just for its destructor.
+A base with no virtual methods is exempt: it is not used through a base pointer for dispatch, so a mixin or plain data base needs no vtable just for its destructor. Destroying through it is still checked: `@destroy p` with `p: *Counted` is an error (SC056E) when a class with destructor work derives from `Counted`, since only `Counted`'s destructor would run. Destroy through the derived type instead.
 
 ```kairo
 class Counted { var refs: i32 = 0 }   // not polymorphic
@@ -287,6 +303,31 @@ class Bottom derives Middle {
     // override fn process(self) { ... }   // compile error: final in Middle
 }
 ```
+
+---
+
+## Deriving a type parameter
+
+A generic class may derive one of its own type parameters. Each use then picks the base:
+
+```kairo
+class <A derives Base> Hooked derives A {
+    override fn begin(self) -> bool {
+        if !A::begin(self) { return false }     // the argument's begin
+        self.count += 1
+        return true
+    }
+    pub var count: i32 = 0
+}
+
+var h = Hooked<Concrete>()      // Hooked<Concrete> derives Concrete
+```
+
+The body is checked once, against the bound: it may use the members of `Base`, override its `virtual` methods, and call the base's version as `A::m(self)` (the argument's, an override included) or `Base::m(self)` (`Base`'s own). Each instance derives its argument, has the argument's members, and converts to a pointer to the argument and to `Base`. The base may be an imported C++ class.
+
+The parameter must be the class's own type parameter with exactly one `derives` bound naming a class. The base is built by its default constructor: a base initializer cannot be written, and the class cannot write its own `@copy` or `@move` constructor. Not supported yet: a `virtual` edge, more than one parameter base, a parameter pack. These forms are [SC351E](/docs/language/diagnostics/#sc351e-a-class-derives-its-own-type-parameter-in-a-form-that-is-not-supported).
+
+An argument must be a class that can be derived from: not `final`, with a default constructor, and not declaring a field, or a method with the same parameters, in place of a non-virtual member of `Base`. If the argument has a virtual destructor, `Base` must have one. An argument that breaks one of these is [SC352E](/docs/language/diagnostics/#sc352e-this-type-cannot-be-the-base-a-generic-class-derives-through-its-type-parameter).
 
 ---
 

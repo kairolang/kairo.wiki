@@ -76,9 +76,6 @@ fn report(result: ParseResult<f64>) -> string {
 }
 ```
 
-> [!NOTE]
-> The current compiler does not report assigning to a `const` pattern binding yet. See [Status](/docs/status/#not-diagnosed).
-
 Field names in the destructuring pattern must match the names in the variant declaration. You can omit fields you do not need the compiler does not require exhaustive field extraction:
 
 ```kairo
@@ -172,11 +169,11 @@ fn main() -> i32 {
 Constrain type parameters with `impl` or `derives` bounds:
 
 ```kairo
-interface Serializable {
+interface Serialize {
     fn serialize(const self) -> [byte]
 }
 
-enum <T impl Serializable> CacheEntry {
+enum <T impl Serialize> CacheEntry {
     Valid   { data: T, expires: i64 },
     Expired { last_data: T },
     Empty,

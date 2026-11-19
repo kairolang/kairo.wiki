@@ -7,8 +7,77 @@ Kairo and C++ signal failure differently, and the two models meet at one place: 
 
 - **Kairo never throws.** A Kairo failure is a [panic](/docs/language/panic/): a tagged union value returned to the caller. No exception ever starts in Kairo code.
 - **C++ throws.** A C++ exception is unwound by the platform unwinder (libunwind on Unix-like systems).
-- **Kairo frames are `noexcept`.** Every Kairo function, method, constructor, operator and closure is `noexcept` in its generated C++, unless it is marked [`@unwind`](/docs/language/attributes/#unwinding) or the program is built with `-funwind`. A C++ exception that reaches a `noexcept` Kairo frame terminates the program (`std::terminate`).
+- **Kairo frames are `noexcept`.** Every Kairo function, method, constructor, operator and closure is `noexcept` in its generated C++, unless it is marked [`@unwind`](/docs/language/attributes-builtin/#unwinding) or the program is built with `-funwind`. A C++ exception that reaches a `noexcept` Kairo frame terminates the program (`std::terminate`).
 - **`try`/`catch` handles both.** Around a Kairo call it lowers to a tag compare per `catch` arm on the returned tagged union. Around a C++ call it catches C++ exceptions through the unwinder.
+
+### At a glance
+
+A C++ exception is caught by the same `try`/`catch` that catches a Kairo panic. One `try` can hold arms for both:
+
+```cpp
+// parse.hh
+#include <stdexcept>
+
+inline int parse_port(int raw) {
+    if (raw < 0) throw std::invalid_argument("negative port");
+    return raw;
+}
+```
+
+```kairo
+ffi "c++" import "parse.hh"
+
+class RangeError {
+    pub var port: i32
+    pub fn RangeError(self, port: i32) { self.port = port }
+}
+
+fn check_range(port: i32) panic(RangeError) -> i32 {
+    if port > 65535 {
+        panic RangeError(port)              // a Kairo panic: returned as a value
+    }
+
+    return port
+}
+
+fn open_port(raw: i32) -> i32 {
+    try {
+        var port = parse_port(raw)          // C++: may throw
+        return check_range(port)            // Kairo: may panic
+    } catch e: RangeError {                 // the Kairo panic
+        return 65535
+    } catch e: cxx::std::invalid_argument { // the C++ exception
+        return 0
+    }
+}
+
+// open_port(8080) == 8080, open_port(70000) == 65535, open_port(-1) == 0
+```
+
+A C++ exception that nothing catches does not travel up through Kairo code. Kairo functions are `noexcept`, so the program terminates at the first Kairo frame the exception reaches:
+
+```kairo
+fn open_port(raw: i32) -> i32 {
+    return parse_port(raw)                  // no try around the C++ call
+}
+
+// open_port(-1) ends the program:
+//   terminating due to uncaught exception of type std::invalid_argument: negative port
+```
+
+Mark the function [`@unwind`](/docs/language/attributes-builtin/#unwinding) to let the exception pass through it instead. It then continues to the caller, which may be a Kairo `try` further up or a C++ `catch`:
+
+```kairo
+@unwind fn open_port(raw: i32) -> i32 {
+    return parse_port(raw)                  // the exception leaves open_port
+}
+
+fn open_or_zero(raw: i32) -> i32 {
+    try { return open_port(raw) } catch e: cxx::std::invalid_argument { return 0 }
+}
+```
+
+Every Kairo function between the `throw` and the `catch` needs `@unwind` (or the whole program is built with `-funwind`); the function that holds the `try` does not. The sections below give the full rules.
 
 ### C++ to Kairo
 
@@ -49,7 +118,7 @@ The expression form works the same way: `try checked_double(x) catch e: cxx::std
 
 C++ exception arms need C++ exceptions: in a build with `-fno-exceptions`, or for a target with no OS where they default off, such an arm is an error ([SC001E](/docs/language/diagnostics/)), with a fix-it removing it.
 
-The exception can come from a C++ call several Kairo frames down, but every Kairo frame between the `throw` and the `catch` must let it through: mark each one [`@unwind`](/docs/language/attributes/#unwinding), or build with `-funwind`. A frame that is `noexcept` (the default) stops the exception by terminating the program, before the `catch` is reached. The frame holding the `try` itself does not need `@unwind`: the exception stops there.
+The exception can come from a C++ call several Kairo frames down, but every Kairo frame between the `throw` and the `catch` must let it through: mark each one [`@unwind`](/docs/language/attributes-builtin/#unwinding), or build with `-funwind`. A frame that is `noexcept` (the default) stops the exception by terminating the program, before the `catch` is reached. The frame holding the `try` itself does not need `@unwind`: the exception stops there.
 
 ```kairo
 @unwind fn relay(x: i32) -> i32 {
@@ -99,7 +168,7 @@ The flags:
 Kairo does not throw. [`panic`](/docs/language/panic/#the-panic-specifier) is a checked effect with a typed set, inferred or declared: a Kairo error is a tagged union value returned to the caller, not an object propagated by the unwinder. No exception ever starts in Kairo code.
 
 - A C++ caller never needs a `try`/`catch` to handle a Kairo error; it inspects the returned value.
-- A C++ exception thrown by C++ code that Kairo calls terminates the program when it reaches a Kairo frame, unless that frame is [`@unwind`](/docs/language/attributes/#unwinding) (or the program is built with `-funwind`), in which case it unwinds through.
+- A C++ exception thrown by C++ code that Kairo calls terminates the program when it reaches a Kairo frame, unless that frame is [`@unwind`](/docs/language/attributes-builtin/#unwinding) (or the program is built with `-funwind`), in which case it unwinds through.
 - Every Kairo function that is not `@unwind` has `noexcept` on its generated C++ declaration and definition, so `noexcept`-conditional C++ code that calls it (`std::vector` reallocation, `std::move_if_noexcept`) takes the `noexcept(true)` branch.
 
 #### The value API
@@ -168,5 +237,6 @@ Throwing a Kairo error *out of Kairo* is not a roadmap item; it is excluded by t
 - [Using Kairo in C++](/docs/language/c-cpp-exposing/)
 - [Allocators & Ownership](/docs/language/c-cpp-memory/)
 - [ABI Contract & Verification](/docs/language/c-cpp-abi/)
+- [Built-in Attributes](/docs/language/attributes-builtin/#unwinding)
 - [Panic](/docs/language/panic/)
 - [Attributes](/docs/language/attributes/)

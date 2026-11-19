@@ -164,11 +164,11 @@ v.length()   // 5.0
 Structs implement interfaces through `extend ... impl`:
 
 ```kairo
-interface Drawable {
+interface Draw {
     fn draw(self) -> string
 }
 
-extend Vec2 impl Drawable {
+extend Vec2 impl Draw {
     fn draw(self) -> string {
         return f"({self.x}, {self.y})"
     }
@@ -205,7 +205,7 @@ extend <T> Pair<T> {
 Constrain type parameters with `impl` or `derives` bounds:
 
 ```kairo
-struct <T impl Comparable> Range {
+struct <T impl Ord> Range {
     var start: T
     var end: T
 }
@@ -284,7 +284,7 @@ Use `_` to discard fields you do not need. See [Variables](/docs/language/variab
 
 ## Memory Layout
 
-Struct layout follows the platform's C++ ABI members in declaration order with standard padding and alignment rules. Control layout with [attributes](/docs/language/attributes/#layout-attributes):
+Struct layout follows the platform's C++ ABI members in declaration order with standard padding and alignment rules. Control layout with [attributes](/docs/language/attributes-builtin/#layout):
 
 ```kairo
 @packed
@@ -388,7 +388,7 @@ extend Point {
 }
 
 // Extend with interface conformance
-extend Point impl Drawable {
+extend Point impl Draw {
     fn draw(self) -> string {
         return f"({self.x}, {self.y})"
     }

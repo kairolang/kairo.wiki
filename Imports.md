@@ -168,6 +168,21 @@ import math::*
 
 Brings all public symbols from `math` into the current scope. Use sparingly, it obscures where names come from and can cause collisions. **Prefer selective imports.**
 
+### Names the builtin library also defines
+
+Every file sees the builtin library's public names (`string`, `Copyable`, `ParseError`, ...) as if it imported `builtin::*`. That import is consulted last: a name your own import brings, wildcard or named, shadows the builtin one, so declaring a type with a builtin name and importing it is never ambiguous.
+
+```kairo
+// errors.k
+pub struct ParseError { pub var pos: i32 }
+
+// main.k
+import errors::*
+fn f(e: ParseError) -> i32 { return e.pos }   // errors::ParseError
+```
+
+Two of your own imports that bring the same type name are still ambiguous (R016E); functions with the same name from several imports form one overload set.
+
 ## Aliased Imports
 
 ```kairo
@@ -180,7 +195,7 @@ The alias replaces the module name in the current scope. The original name (`mat
 
 ## FFI Header Imports
 
-Each `ffi` import names one header; write one line per header. The language string and the import, declaration or block it applies to must be on the same line. A list (`import {"a.h", "b.h"}`) is an error.
+Each `ffi` import names one header; write one line per header. The language string and the import, declaration or block it applies to must be on the same line. A list (`import {"a.h", "b.h"}`) is an error. The language string is a plain string literal (`"c"`, `"c++"`) with no prefix. The header path is a plain or a raw string (`r"C:\sdk\gl.h"`); a format or byte string is an error (S064E).
 
 C and C++ headers are imported via the [`ffi` keyword](/docs/language/c-cpp-calling/#the-ffi-keyword):
 

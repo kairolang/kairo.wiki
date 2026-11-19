@@ -107,4 +107,5 @@ Pointer and reference members do not create this edge, which is why `struct B { 
 - [Allocators & Ownership](/docs/language/c-cpp-memory/)
 - [Exceptions & Panics](/docs/language/c-cpp-exceptions/)
 - [Attributes](/docs/language/attributes/)
+- [Built-in Attributes](/docs/language/attributes-builtin/)
 - [Classes](/docs/language/classes/)

@@ -1,7 +1,7 @@
 
 # Operator Overloading
 
-Operators are overloaded by defining `fn op` methods on a [class](/docs/language/classes/) or [struct](/docs/language/structures/), or in an [extension](/docs/language/extends/). The syntax mirrors the operator being defined. An extension may declare any overloadable operator except `as`, `[]`, `[]=`, `->` and `delete`, which are **member-only**: they must be declared in the type's own body.
+Operators are overloaded by defining `fn op` methods on a [class](/docs/language/classes/) or [struct](/docs/language/structures/), or in an [extension](/docs/language/extends/). The syntax mirrors the operator being defined. An extension may declare any overloadable operator except `[]`, `[]=`, `->` and `delete`, which are **member-only**: they must be declared in the type's own body.
 
 The built-in types follow the same rules. `[T]`, `{T}`, `{K: V}`, `[T;]` and `string` are ordinary types to the compiler, so an operator they declare (for example `fn op in (self) -> yield T`, or `fn op [] (self, i: usize) -> *T`) is the one a `for` loop or a subscript calls. Only when such a type declares no operator of that kind does the compiler fall back to the built-in behavior.
 
@@ -24,7 +24,7 @@ The built-in types follow the same rules. `[T]`, `{T}`, `{K: V}`, `[T;]` and `st
 | `->` | ok | ok | Returns a place into `self` (`*T` / `*const T`). Member-only. |
 | `in` (containment) | ok | no | Returns `bool`. |
 | `in` (iteration) | ok | no | Returns `yield T`. |
-| `as` | ok | no | Returns a converted value. Member-only. |
+| `as` | ok | no | Returns a converted value. May also be declared in an [extension](/docs/language/extends/#what-extends-can-add). |
 | `finally` | ok | no | Custom destructor. Member-only. Not C++'s allocation `operator delete`. |
 | `await` | ok | no | Returns the awaited value. |
 | `panic` | ok | no | `fn op panic (const self) -> string`: the optional message for a [panicked](/docs/language/panic/#error-types) value. See [`op panic`](#op-panic). |
@@ -36,7 +36,7 @@ The built-in types follow the same rules. `[T]`, `{T}`, `{K: V}`, `[T;]` and `st
 | Unary `&` `*` | no | no | Built-in pointer operations. Not overloadable on Kairo types. On an imported C++ class, `*x` calls the class's `operator*`, which is how C++ iterators and smart pointers are read. |
 | `&&` `\|\|` `!` | no | no | Preserve built-in short-circuit semantics. |
 | `?.` `?->` | no | no | Derived automatically from the corresponding non-null-safe operator. |
-| `..` `..=` | no | no | Implemented through the `Steppable` interface. |
+| `..` `..=` | no | no | Implemented through the `Step` interface. |
 | `sizeof` `alignof` `typeof` | no | no | Compile-time language keywords. |
 
 ## Standard binary and unary operators
@@ -158,17 +158,51 @@ struct V {
 }
 ```
 
+### Iteration: `op in` and loop binders
+
+`op in` (iteration) can also be declared twice, as `op in (self)` and `op in (const self)`. A loop over a const object takes the `const self` form. Over a mutable object the loop's binders decide, as a subscript's use does: a loop with a mutable pointer binder (`*x`, `unsafe *x`, alone or in a binder list) takes `op in (self)`; every other loop (`for x`, `for const x`, `for const *x`, value binders) takes `op in (const self)` when the type declares it. Both forms must yield the same kind (SC299E).
+
+What `op in` yields decides which binders a loop may use (SC298E otherwise, with a fix-it):
+
+| `op in` | Loop binders |
+|---|---|
+| `(self) -> yield T` | `for x` |
+| `(const self) -> yield T` | `for x`, `for const x` |
+| `(self) -> yield *T` | `for x` (a copy of the element), `for *x` (a pointer to it) |
+| `(const self) -> yield *const T` | `for x`, `for const x`, `for const *x` |
+| `(self) -> yield unsafe *T` | `for unsafe *x` |
+| `(const self) -> yield unsafe *T` | `for unsafe *x`, `for const unsafe *x` |
+
+```kairo
+class Store {
+    pub var buff: [i32; 4]
+
+    fn op in (self) -> yield *i32 {
+        for var i: usize = 0; i < 4; ++i { yield &self.buff[i] }
+    }
+}
+
+for *p in s { *p = 7 }   // writes the element in the container
+for x in s { use(x) }    // a copy of each element
+```
+
+A `*const T` reads as the `const self` row through either form. `op in` may also yield a tuple of pointers, such as `-> yield (*const K, *V)`. A tuple literal converts element by element where a tuple type is expected, so `yield (&self.k, &self.v)` fits that signature without a cast; a tuple that is not a literal does not convert, and at a call `f((1, 2))` into `(u8, u8)` is still an error. A binder list destructures it, one binder per element, and each binder follows its element's row: over `*V`, `v` is a copy and `*v` the pointer; over `*const K`, `k`, `const k` or `const *k`; over a value element, the value rows. A plain binder whose part cannot be copied is SC182E, and over a pointer element its fix-it inserts `const *` before the name, so `for (const *k, const *v) in m` reads a map's entries with no copy. A single binder over such a tuple is an error (SC298E).
+
+The builtin containers follow the same rule. `[T]` declares `op in (self) -> yield *T` and `op in (const self) -> yield *const T`; `{T}` declares `op in (const self) -> yield *const T`; `{K: V}` declares `op in (self) -> yield (*const K, *V)` and `op in (const self) -> yield (*const K, *const V)`. So `for *x in v` writes the element, `for (k, *v) in m` writes the stored value, and over a const container the pointer binder is `for const *x`.
+
 ## Special operators
 
 | Operator | Signature | Description |
 |---|---|---|
 | `as` | `fn op as (self) -> TargetType` | Type conversion takes no parameters |
 | `in` (containment) | `fn op in (self, other: T) -> bool` | `if item in collection` checks membership |
-| `in` (iteration) | `fn op in (self) -> yield T` | `for x in collection` yields elements |
-| `finally` | `fn op finally (self)` | Custom destructor, run when the value's scope ends (an explicit `x.finally()` is planned for 0.3) |
+| `in` (iteration) | `fn op in (self) -> yield T`, `-> yield *T` or `-> yield unsafe *T` | `for x in collection` yields elements; what it yields decides the loop binders (below) |
+| `finally` | `fn op finally (self)` | Custom destructor, run when the value's scope ends, or earlier by an explicit `x.finally()` on a local |
 | `panic` | `fn op panic (const self) -> string` | The message for an error of this type, used when the error is shown (optional) |
 
 The two `in` signatures are distinguished by context: the compiler uses the `-> bool` variant in `if` expressions and the `-> yield T` variant in `for` loops.
+
+`x in y` needs an `op in` on `y`'s type that takes `x`; a type without one is SC066E. In a generic class the check is made at the definition: `v in self` in a method of `class <T> Bag` that declares no `op in` is SC066E there, not at an instantiation.
 
 ```kairo
 class IntSet {
@@ -205,7 +239,7 @@ An `@implicit fn op as (self) -> T` is applied automatically where a `T` is want
 
 - The result type must match exactly. A `T` produced this way is not converted any further, so it does not fill a `T?` or a wider numeric type.
 - Conversions never chain: at most one `@implicit` operator applies, and never on top of another implicit conversion.
-- `if`/`match` arms and operator operands are never converted this way.
+- `if`/`match` arms and the left operand of an operator are never converted this way (an operator the left operand's type lacks can still be found through its conversion, see [below](#member-lookup-through-one-conversion)). The right operand of a user-defined operator is an argument of that operator, so it converts like any argument.
 
 ```kairo
 struct Name {
@@ -224,10 +258,41 @@ var n = Name { first: "Ada", last: "Lovelace" }
 greet(n)                 // n as string, applied implicitly
 var s: string = n        // also implicit
 maybe_greet(n)           // error: string? is not an exact match
-var t = n + "!"          // error: operands are not converted; write (n as string) + "!"
 ```
 
-Without [`@implicit`](/docs/language/attributes/#conversions), `op as` only runs on an explicit `as`.
+Without [`@implicit`](/docs/language/attributes-builtin/#conversions), `op as` only runs on an explicit `as`.
+
+An `op as` may also be declared in an [extension](/docs/language/extends/#what-extends-can-add). Declaring the same conversion in the type's body and in an extension the file sees is an error at the use (SC340E).
+
+#### Member lookup through one conversion
+
+A method or an infix operator a type lacks is found through one `@implicit op as` of the receiver:
+
+```kairo
+struct Inner {
+    var n: i32
+    fn get(const self) -> i32 { return self.n }
+}
+
+struct Outer {
+    var inner: Inner
+    @implicit fn op as (const self) -> Inner { return self.inner }
+}
+
+var o = Outer { inner: Inner { n: 7 } }
+var x = o.get()           // not a member of Outer: found on the Inner that o converts to
+```
+
+The rules:
+
+1. The conversion is asked only after lookup on the receiver's own type (members, extensions, bases) finds nothing, so a type's own members always win.
+2. A conversion is a candidate only if its result has members of that name and all of them are functions. Fields are not reached.
+3. It is one hop: the lookup on the result converts nothing.
+4. A `const` receiver uses a `const self` conversion only.
+5. A mutable receiver uses a `self` conversion that is a candidate, otherwise a `const self` one.
+6. The choice is by name, before the arguments are seen. Two candidates in the deciding tier are R028E.
+
+Included: infix binary operators with the converting type as the left operand. Not included: unary operators, compound assignment, indexing, `in`, an explicit `x.op==(y)`, `?.` and `?->`, `->` through `op ->`, fields, and a generic extension's `op as` whose result names the extension's parameters.
 
 ### `op panic`
 
@@ -267,7 +332,7 @@ Any other return makes it a value operator: `a[i]` is the returned value, an rva
 
 `unsafe *T` is rejected as a return type, because it is neither a place nor a value. A pointer return from `[]` always means a place, so `op []` cannot return a pointer by value. Use a named method to hand out a pointer.
 
-`op ->` isn't part of this rule. It must return `*T` or `*const T`, and `->` is then applied to that result, as with C++'s `operator->`. `unsafe *T` is rejected there too.
+`op ->` isn't part of this rule. It must return `*T` or `*const T`, and `->` is then applied to that result, as with C++'s `operator->`. `unsafe *T` is rejected there too. The member is read from the pointee with its const: through a pointer to const, only `const self` methods are callable. A const object uses the `const self` `op ->`.
 
 Both kinds can be overloaded on a `const self` receiver.
 
@@ -320,16 +385,33 @@ The forms do not stand in for each other. A read through a type that declares on
 
 For one index type, the two forms describe one element: `op []` returns `*const T` (or a value) where `op []=` returns `*T`. `op []` beside an `op []=` cannot return `*T`, and `op []=` takes `self` and returns `*T` or a mutable view `[T;]` (SC280E).
 
+### The setter form
+
+`op []=` has a second form, the **setter**. It has no return type and takes the value: `fn op []= (self, const k: K, v: V)`. A plain `m[k] = v` statement calls the setter when the type declares one that takes the index and the value. The right side is passed as an argument: it converts to `V`, and a move-only value is moved in.
+
+The setter serves only that statement. Compound assignment, `++` and `--`, `&m[k]`, an `@inout` argument, a member written through and an assignment whose result is read still need a place, and call the place form. A type that declares only the setter rejects those writes with SC355E. A type that declares only the place form keeps using it for `m[k] = v`.
+
+A map uses both: the place form must insert a default value to hand out a place, so it requires `V impl Default`; the setter does not.
+
+```kairo
+fn op []= (self, const k: K, v: V)                          // m[k] = v
+fn op []= (self, const k: K) -> *V requires V impl Default  // m[k] += 1, &m[k]
+```
+
+The setter takes `self`, one index and the value (by value or `const`). For one index type its value type is the element type of the other forms (SC280E). An anonymous initializer on the right (`m[k] = {.x: 1}`) takes its type from the place, so it goes through the place form. The operands are evaluated in the order receiver, index, value, and then the setter runs.
+
+C++ sees the setter as the member `__kairo_op_put`. It gets no `operator[]` overload.
+
 A type that declares no `op []=` keeps the single `op []` of [Places and values](#places-and-values---). The builtin containers are such types today.
 
 C++ sees the forms as `__kairo_op_get` and `__kairo_op_set`, and the class gets `operator[]` overloads that forward to them: `T& operator[](I)` to the place form and `const T& operator[](I) const` to a `const self` read form. When both forms would be the same C++ overload, `operator[]` is the place form and the read form is `__kairo_op_get`.
 
 ## Finally Operator
 
-`op finally` defines custom destruction logic. It runs when the value's scope ends, the same idea as a standalone [`finally { }` block](/docs/language/control-flow/#standalone-finally-scope-exit), and, from 0.3, early when called as `x.finally()` (C++'s `x.~T()`; until then it is [SC116E](/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported)). The old spelling `op delete` is an error with a fix-it. If not defined, the compiler generates a [default destructor](/docs/language/classes-lifecycle/#destructors---op-finally). If any member has a deleted destructor (`fn op finally() = delete`), the containing type's destructor is also deleted and instances must be managed in an [unsafe](/docs/language/unsafe/) context.
+`op finally` defines custom destruction logic. It runs when the value's scope ends, the same idea as a standalone [`finally { }` block](/docs/language/control-flow/#standalone-finally-scope-exit), and early when called on a local as `x.finally()`, after which the scope's end does not run it again ([Running cleanup early](/docs/language/classes-lifecycle/#running-cleanup-early)). The old spelling `op delete` is an error with a fix-it. If not defined, the compiler generates a [default destructor](/docs/language/classes-lifecycle/#destructors---op-finally). If any member has a deleted destructor (`fn op finally() = delete`), the containing type's destructor is also deleted and instances must be managed in an [unsafe](/docs/language/unsafe/) context.
 
 > [!NOTE]
-> The `op finally` operator is **not** the same as C++'s `delete` operator, and Kairo has no `delete` expression. `op finally` is a cleanup hook that runs automatically when a value's scope ends (explicit `x.finally()` is planned for 0.3); it never frees the object's own storage. Memory allocated with `@create T()` is freed with `@destroy p`, which runs the destructor and then returns the memory to the allocator.
+> The `op finally` operator is **not** the same as C++'s `delete` operator, and Kairo has no `delete` expression. `op finally` is a cleanup hook that runs automatically when a value's scope ends (or earlier, once, through `x.finally()` on a local); it never frees the object's own storage. Memory allocated with `@create T()` is freed with `@destroy p`, which runs the destructor and then returns the memory to the allocator.
 >
 > C++'s allocation operators, `operator new` and `operator delete` and their array forms, are not overloadable in Kairo: a class defines its constructors and its destructor, never its allocation functions. Kairo defines all four for every class, bound to the global allocator, so C++ code that `new`s or `delete`s a Kairo object goes through Kairo's allocator. See [Allocators & Ownership](/docs/language/c-cpp-memory/#class-specific-operator-new-and-operator-delete).
 

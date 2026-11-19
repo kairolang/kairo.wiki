@@ -143,13 +143,25 @@ eval if defined!(__linux__) {
 
 `eval if` can appear at the top level, in a `module` or in a class body (selecting between declarations) or inside function bodies (selecting between code paths). The declarations of the selected branch belong to the enclosing scope, exactly as if the `eval if` were not there: at file scope and in a module they are the scope's declarations, in a class body a `var` is a field and a `fn` a method, and in a function body the branch's locals are the function's.
 
-Outside a function body the condition decides which declarations exist. It may use literals, `eval` constants (including ones an earlier `eval if` declared), `!`, `&&`, `||`, comparisons, integer arithmetic, [`defined!`](/docs/language/macros-builtin/#conditional), and type facts: `sizeof` and `alignof` of builtins, pointers, arrays, and plain enums and structs of them, and `is_trivially_copyable!(T)` / `is_trivially_destructible!(T)` of any concrete type. A condition that reads a type fact is decided once types are known, and the compiler checks its answer against C++'s, so the branch kept is the one C++ would keep. Its branches may declare functions, constants and fields, not types. Calling an `eval fn` there is an error, and so is a type fact that depends on a generic parameter: a generic's members are the same for every instantiation, so select a type instead, with a partial specialization chosen by a `requires` clause. Inside a function body a condition that depends on a generic parameter (`sizeof T`) is decided per instantiation.
+A chain may also continue with `else eval if`: `eval if a { } else eval if b { } else { }` is the nested `else { eval if b { } else { } }`, and each condition is decided as in that form. In a function body it may follow a run-time `if`: in `if n > 5 { } else eval if MODE == 2 { } else { }` the `eval if` part is decided inside the `else` branch.
+
+Outside a function body the condition decides which declarations exist. It may use literals, `eval` constants (including ones an earlier `eval if` declared), `!`, `&&`, `||`, comparisons, integer arithmetic, [`defined!`](/docs/language/macros-builtin/#conditional), and type facts: `sizeof` and `alignof` of builtins, pointers, arrays, and plain enums and structs of them, and `is_trivially_copyable!(T)` / `is_trivially_destructible!(T)` of any concrete type. A condition that reads a type fact is decided once types are known, and the compiler checks its answer against C++'s, so the branch kept is the one C++ would keep. Its branches may declare functions, constants and fields, not types. Calling an `eval fn` there is an error, and so is a type fact that depends on a generic parameter: a generic's members are the same for every instantiation, so select a type instead, with a partial specialization chosen by a `requires` clause. Inside a function body a condition that depends on a generic parameter (`sizeof T`) is decided per instance, and only the taken branch is instantiated. A function-body condition on a type fact of a concrete type (`sizeof`, `alignof`, `is_trivially_copyable!`, `is_trivially_destructible!`) discards its untaken branch, and the kept branch is checked against clang's answer by a static assertion.
 
 ```kairo
 eval if sizeof usize == 8 {
     eval WORD_BITS = 64
 } else {
     eval WORD_BITS = 32
+}
+```
+
+A branch of an `eval if` whose condition asks `defined!` is not expanded when the condition is false: macros in it need not exist. When the name is not a Kairo macro or `-D` name, the compiler decides the branch after reading C headers, and an unknown macro in it is an error only if the branch is kept. A macro defined in an untaken branch is still defined.
+
+```kairo
+eval if defined!(HAVE_FAST_PATH) {
+    fn init() { fast_path_init!() }   // fast_path_init! need not exist when HAVE_FAST_PATH is undefined
+} else {
+    fn init() { }
 }
 ```
 

@@ -22,7 +22,7 @@ Multi-variable declarations on a single line are not supported. Each binding get
 
 ## Identifiers
 
-An identifier is a run of letters, digits, `_`, `#` and any non-ASCII (UTF-8) characters, and it cannot begin with a digit. `#` has no special meaning: it is an ordinary name character, valid at the start, in the middle or at the end of a name, as many times as you like. There is no length limit.
+An identifier starts with a letter, `_` or `#` and continues with letters, digits, `_` and `#`; it cannot begin with a digit. Outside ASCII, "letter" and "digit" are Unicode's: the first character must have the `XID_Start` property and the rest `XID_Continue` (Unicode Standard Annex #31, Unicode 17.0). So `größe`, `année` and `変数` are names, and a combining mark or a non-ASCII digit may follow the first character but not start a name. Any other non-ASCII character outside a string, a character literal or a comment (an emoji, a symbol such as `→`, a zero-width space, a bidirectional control) is an error (S011E). White space outside ASCII is the Unicode `White_Space` property. `#` has no special meaning: it is an ordinary name character, valid at the start, in the middle or at the end of a name, as many times as you like. There is no length limit.
 
 ```kairo
 var count = 0
@@ -39,6 +39,8 @@ std::io::println(#type)
 ```
 
 ---
+
+The names of the primitive types (`i32`, `u8`, `bool`, `char`, ...) always denote the types and cannot name a declaration (SC331E). Write `#u8` for a plain name.
 
 ## Naming Conventions
 
@@ -246,6 +248,8 @@ const raw = std::parse<i32>(raw)   // shadows string with i32 valid
 const raw = raw * 2                // shadows again valid
 ```
 
+A destructuring declaration rebinds like a plain `const`: `const (a, b) = (b, a)` reads the old `a` and `b`. A `for` binder may have the name of the sequence it walks.
+
 Mutable variables cannot shadow. Redeclaring a `var` with the same name in the same scope is a compile error.
 
 ```kairo
@@ -269,6 +273,8 @@ var point = (10, 20, 30)
 var (x, y, z) = point
 // x = 10, y = 20, z = 30
 ```
+
+Destructuring a value of a [MOVE type](/docs/language/ownership/#move-types) moves it, as `var w = t` does: each part is moved into its binder, and reading `t` afterward is SC052E. With a `*x` binder in the list the value is read where it is, so a plain binder there is a copy of its part, and a part that cannot be copied is SC182E.
 
 ### Structs
 
@@ -416,6 +422,8 @@ const server = Config("localhost", 8080)
 server.address()       // ok: const method
 server.set_port(9090)  // compile error: set_port() is not const
 ```
+
+A `const` object is const all the way in: its fields, tuple elements and array elements cannot be written, at any depth (`c.v = 1`, `c.inner.w = 1`, `c.xs[0] = 1` are compile errors, SC071E), a non-const method cannot be called on one of its fields, and `&c.v` is a `*const`. The same holds through a `*const T`. A `mutable var` field, a static, and whatever a pointer field points to stay writable: const does not pass through a pointer.
 
 > [!WARNING]
 > `var x: const i32 = 42` is a compile error. A plain value has one question, and the declaration keyword already answers it, so write `const x: i32 = 42`. For the same reason `var ptr: const *const i32` is rejected: the pointer question belongs to the keyword, so write `const ptr: *const i32`. This avoids the `const int* x` vs `int* const x` confusion that C++ is notorious for.

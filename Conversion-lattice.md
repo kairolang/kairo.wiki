@@ -38,8 +38,11 @@ W membership is decided by five rules. Everything not matched by a rule is E if 
 | `f16` | 11 | `u8`, `i8` |
 | `f32` | 24 | `u8`, `i8`, `u16`, `i16` |
 | `f64` | 53 | `u8`, `i8`, `u16`, `i16`, `u32`, `i32` |
+| `bf16` | 8 | `u8`, `i8` |
 
-**R4 - float widening.** `f16 -> f32`, `f16 -> f64`, `f32 -> f64` are W. All other float-to-float pairs are E.
+No integer type converts implicitly to `f8e4m3` (4 bits) or `f8e5m2` (3 bits).
+
+**R4 - float widening.** A float converts implicitly to another when every value of the source is a value of the target and the target is `f16`, `bf16`, `f32` or `f64`: `f8e4m3` and `f8e5m2` to all four; `f16` and `bf16` to `f32` and `f64`; `f32` to `f64`. `f16` and `bf16` do not convert to each other (one has the wider exponent, the other the wider mantissa). All other float-to-float pairs are E.
 
 **R5 - extended width is opaque.** No type wider than 64 bits (`u128`-`u512`, `i128`-`i512`, `f128`-`f512`) is ever the *target* of a W conversion, and no extended-width type is ever the *source* of one. Rationale: on targets without wide register support these conversions emit multi-word or software-SIMD sequences. Making implicitness depend on the target would mean the same source compiles differently per triple. Uniform E on all targets keeps the cost visible in the source text and keeps the lattice target-independent.
 
@@ -66,21 +69,24 @@ Read the shape: the unsigned block is upper-triangular, the signed block is uppe
 
 ## 3.1 Float and cross-domain
 
-| S \ T | `f16` | `f32` | `f64` | `f128`+ | any int | `bool` | `char` | `byte` |
-|---|---|---|---|---|---|---|---|---|
-| `u8`/`i8`   | W | W | W | E | see section 3 | E | `u8`: W, `i8`: E | E |
-| `u16`/`i16` | E | W | W | E | see section 3 | E | `u16`: W, `i16`: E | E |
-| `u32`/`i32` | E | E | W | E | see section 3 | E | `u32`: W, `i32`: E | E |
-| `u64`/`i64` | E | E | E | E | see section 3 | E | E | E |
-| `f16` | I | W | W | E | E | X | X | X |
-| `f32` | E | I | W | E | E | X | X | X |
-| `f64` | E | E | I | E | E | X | X | X |
-| `f128`+ | E | E | E | E/I | E | X | X | X |
-| `bool` | X | X | X | X | E | I | X | X |
-| `char` | X | X | X | X | see below | X | I | X |
-| `byte` | X | X | X | X | E | X | X | I |
-| `string` | X | X | X | X | X | X | X | X |
-| `void` | X | X | X | X | X | X | X | X |
+| S \ T | `f8e4m3` | `f8e5m2` | `f16` | `bf16` | `f32` | `f64` | `f128`+ | any int | `bool` | `char` | `byte` |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `u8`/`i8`   | E | E | W | W | W | W | E | see section 3 | E | `u8`: W, `i8`: E | E |
+| `u16`/`i16` | E | E | E | E | W | W | E | see section 3 | E | `u16`: W, `i16`: E | E |
+| `u32`/`i32` | E | E | E | E | E | W | E | see section 3 | E | `u32`: W, `i32`: E | E |
+| `u64`/`i64` | E | E | E | E | E | E | E | see section 3 | E | E | E |
+| `f8e4m3` | I | E | W | W | W | W | E | E | X | X | X |
+| `f8e5m2` | E | I | W | W | W | W | E | E | X | X | X |
+| `f16` | E | E | I | E | W | W | E | E | X | X | X |
+| `bf16` | E | E | E | I | W | W | E | E | X | X | X |
+| `f32` | E | E | E | E | I | W | E | E | X | X | X |
+| `f64` | E | E | E | E | E | I | E | E | X | X | X |
+| `f128`+ | E | E | E | E | E | E | E/I | E | X | X | X |
+| `bool` | X | X | X | X | X | X | X | E | I | X | X |
+| `char` | X | X | X | X | X | X | X | see below | X | I | X |
+| `byte` | X | X | X | X | X | X | X | E | X | X | I |
+| `string` | X | X | X | X | X | X | X | X | X | X | X |
+| `void` | X | X | X | X | X | X | X | X | X | X | X |
 
 Float-to-int is E in all cases. The cast truncates toward zero and saturates on out-of-range values; it is never undefined behavior. See [Casting](/docs/language/casting/#float-to-integer).
 

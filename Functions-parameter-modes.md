@@ -37,7 +37,7 @@ var @inout y: i32  // compile error
 
 ## How `x: T` is passed
 
-For a plain `x: T` parameter of a Kairo function, the compiler picks between passing by value and passing by `const T&`. Scalars, pointers, `fn` values and trivially copyable records go by value. A record that is not trivially copyable (a `string`, a vector, a map, a class with a copy constructor) goes by `const T&` when the function never mutates the parameter: no assignment to it or a field of it, no non-`const` method call on it, no `&x`, no `@inout` or `@move` argument, no `return x`, no use in a closure. A parameter the body does mutate gets its own copy, as before, and a `@move` class always goes by value, since taking ownership is the point. This is why Kairo has no separate mode for `const T&`.
+For a plain `x: T` parameter of a Kairo function, the compiler picks between passing by value and passing by `const T&`. Scalars, pointers, `fn` values and trivially copyable records go by value. A record that is not trivially copyable (a `string`, a vector, a map, a class with a copy constructor) goes by `const T&` when the function never mutates the parameter (reading it, or iterating it with a loop that has no `*x` binder, is not a mutation): no assignment to it or a field of it, no non-`const` method call on it, no `&x`, no `@inout` or `@move` argument, no `return x`, no use in a closure. A parameter the body does mutate gets its own copy, as before, and a `@move` class always goes by value, since taking ownership is the point. This is why Kairo has no separate mode for `const T&`.
 
 When the compiler passes a parameter by reference this way, it warns that the parameter is never mutated and offers a fix-it that adds `const`:
 
@@ -63,6 +63,8 @@ fn f(@inout xs: [i32; 3]) { }   // ok: read-write, by reference
 fn f(xs: [i32;]) { }            // ok: a view of any length
 ```
 
+In a function type an array parameter is passed by reference too, so a function taking `const xs: [T; N]` is a `fn([T; N]) -> R` value.
+
 ## Call-site syntax
 
 | Parameter     | Call     |
@@ -78,7 +80,7 @@ In argument position, `&x` says the call may mutate `x`. Which of two things it 
 | --------- | -------- | ------- |
 | `@inout x: T` | `f(&a)` | the `@inout` marker: `a` is passed by reference, no pointer is made |
 | `p: *T` | `f(&a)` | address-of: a safe, non-null pointer to `a` |
-| `p: *const T` | `f(&a)` | address-of, read through a const pointer |
+| `p: *const T` | `f(const &a)` | address-of as a pointer to const (a plain `&a` warns, SC310W) |
 | `p: unsafe *T` | `f(unsafe &a)` | an unsafe pointer to `a`, outside the borrow rules |
 
 The marker is required, so every mutation of a caller's variable is visible where the call is made. A `const` `@inout`-free parameter and a `@move` parameter take no marker. `&` is rejected anywhere it means neither:
@@ -182,5 +184,6 @@ Kairo also deliberately has no call-site marker for `@move` and no separate mode
 - [Generators](/docs/language/functions-generators/)
 - [Function Declarations](/docs/language/functions-declarations/)
 - [Ownership](/docs/language/ownership/)
+- [Built-in Attributes](/docs/language/attributes-builtin/#inout)
 - [Pointers](/docs/language/pointers/)
 - [C/C++ Interop](/docs/language/c-cpp/)

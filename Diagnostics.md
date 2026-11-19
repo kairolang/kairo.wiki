@@ -245,6 +245,39 @@ class CopiesUnique {
 
 **Fix:** write the transfer constructor body yourself, change its kind, or `= delete` it. See [Classes](/docs/language/classes-lifecycle/#defaulted-moves-of-non-movable-members).
 
+### SC356E: `@relocatable` on a record that cannot be relocated
+
+`@relocatable` says a value of the record may be moved by copying its bytes, so the record is passed and returned like a plain struct of the same layout. That holds only when it holds for every part of the record. The error is reported on a record that is polymorphic, whose transfer constructors are deleted, or that holds a base or field that is not relocatable; the note points at that base or field and says why. A field whose type is a generic parameter is checked for each instance. The list of relocatable types is in [Attributes](/docs/language/attributes/).
+
+```kairo
+class Name {
+    var p: *u8?
+    @move fn Name(self, other: Self) { }
+    fn op finally(self) { }
+}
+
+@relocatable            // error SC356E: field 'name' of type 'Name'
+class Entry {
+    var name: Name
+    var id: i32
+}
+```
+
+**Fix:** mark the field's type `@relocatable` too, if moving its bytes is correct for it; hold it through a pointer; or remove `@relocatable` from the record.
+
+---
+
+### SC361E: an `extend` block on a union
+
+A union cannot be extended.
+
+```kairo
+union Bits { var i: i32; var f: f32 }
+extend Bits { fn zero(self) { } }   // error SC361E
+```
+
+**Fix:** write a free function, or wrap the union in a struct and extend that. See [Extends](/docs/language/extends/#what-can-be-extended).
+
 ---
 
 ## Enums
@@ -698,7 +731,7 @@ Since 0.2.0 the [destructor](/docs/language/classes-lifecycle/#destructors---op-
 
 ### S091E: `Kairo has no 'delete' expression`
 
-Running a destructor and freeing memory are separate steps. Memory from `@create` is freed with `@destroy p` (the fix-it), which runs the destructor and returns the block to the allocator it came from. Memory C++ allocated is freed with `@cxx::delete p`, or `@cxx::delete [] p` for an array (the fix-it for `delete [] p`). `x.finally()` (run a destructor early without freeing) is planned for 0.3 and is an error until then. See [Freeing memory](/docs/language/classes-lifecycle/#freeing-memory).
+Running a destructor and freeing memory are separate steps. Memory from `@create` is freed with `@destroy p` (the fix-it), which runs the destructor and returns the block to the allocator it came from. Memory C++ allocated is freed with `@cxx::delete p`, or `@cxx::delete [] p` for an array (the fix-it for `delete [] p`). `x.finally()` runs a local's destructor early without freeing anything ([Running cleanup early](/docs/language/classes-lifecycle/#running-cleanup-early)). See [Freeing memory](/docs/language/classes-lifecycle/#freeing-memory).
 
 **Fix:** apply the fix-it, or use `@cxx::delete` for C++ memory.
 
@@ -774,6 +807,19 @@ A subclass in another file built a standalone object with a `prot` constructor (
 
 A `priv` or `prot` member satisfies an interface requirement only when its type's own file declares the conformance. Declare `impl I` on the type (or `extend X impl I` in its file), or make the member `pub` (the fix-it).
 
+### R071E: a visibility keyword on an out-of-line definition
+
+How visible a member is belongs to its in-class declaration: the class is the interface. An [out-of-line definition](/docs/language/classes-out-of-line/#rules) `fn C::m(...)` writes no `pub`, `prot` or `priv`; the member is as visible as the declaration in the class says, and with no keyword there it has the default. The note points at the in-class declaration.
+
+```kairo
+class C {
+    pub fn m(self) -> i32
+}
+pub fn C::m(self) -> i32 { return 1 }   // error R071E
+```
+
+**Fix:** remove the keyword from the definition; the fix-it does. To change the member's visibility, write the keyword on the in-class declaration.
+
 ### I003E: `the emitted C++ refuses an access Kairo accepted ...`
 
 An internal error: Kairo admitted a member access and the generated C++ refused it. It names clang's own message. Please report it with the source; meanwhile making the member `pub` works around it.
@@ -846,6 +892,64 @@ The note points at the declaration, and a fix-it replaces the receiver with its 
 
 **Fix:** call it through the type.
 
+### SC115E: `@implicit` on something that is not a conversion operator
+
+`'@implicit' applies only to a conversion operator: 'fn op as (self) -> T' in a type's body or an extension`. `@implicit` lets the compiler apply an `op as` where its exact result type is wanted; it means nothing on any other declaration.
+
+**Fix:** remove `@implicit`, or put it on an `op as`.
+
+### SC340E: a conversion is declared in more than one place
+
+`the conversion from 'Feet' to 'i32' is ambiguous: ... both declare it`. An `op as` to one target type may be declared in the type's body or in an [extension](/docs/language/extends/#what-extends-can-add). When the body and an extension the file sees both declare it, or two extensions do, nothing ranks one above the other: a member is never replaced by an extension a file happens to import. The use is an error, with a note at each declaration; each declaration alone is not.
+
+```kairo
+struct Feet {
+    var v: i32
+    fn op as (const self) -> i32 { return self.v }
+}
+
+extend Feet {
+    fn op as (const self) -> i32 { return self.v * 12 }
+}
+
+var n = Feet{v: 1} as i32       // error SC340E: the body and an extension both declare it
+```
+
+**Fix:** keep one of the two, or stop importing the file whose extension adds the second. A named method (`fn to_inches(const self) -> i32`) never competes with a conversion.
+
+### SC343E: a conditional extension's member is used from unconditional code of its own file
+
+`this uses a member of an extension that exists only where 'cxx::std::string' is declared, from code that exists everywhere; move the use into an extension with the same 'requires' clause`. An extension whose `requires` clause asks `__builtin_is_declared<P>()` [exists only in the files that declare `P`](/docs/language/extends/#extensions-that-exist-only-where-a-name-is-declared). When its own file does not declare `P`, the rest of that file exists in every build, including one where no file declares `P`, so it cannot use the extension's members. The note points at the extension.
+
+```kairo
+extend string requires __builtin_is_declared<cxx::std::string>() {
+    pub fn to_cxx(const self) -> cxx::std::string { ... }
+}
+
+pub fn len(const s: string) -> usize { return s.to_cxx().size() }      // error SC343E
+```
+
+**Fix:** put the use in an extension with the same `requires` clause, or import the header in this file.
+
+## Inheritance
+
+### SC353E: a class derives a type that cannot be its base
+
+A class [derives](/docs/language/classes-inheritance/) classes: a Kairo class, or a class or struct of an imported C++ header, that is not `final`. Nothing else can follow `derives` on a class: not a primitive, an enum, a union or a Kairo struct, and not an interface, which a class conforms to with `impl`. The note points at the declaration of the type named as the base.
+
+```kairo
+interface Shape { fn area(self) -> f64 }
+final class Sealed { }
+struct Point { var x: i32 = 0 }
+
+class A derives i32 { }      // error SC353E: 'i32' is not a class
+class B derives Shape { }    // error SC353E: an interface; write 'class B impl Shape'
+class C derives Sealed { }   // error SC353E: 'Sealed' is final
+class D derives Point { }    // error SC353E: a struct
+```
+
+**Fix:** derive a class that is not `final`; conform to an interface with `impl`; hold a struct as a field.
+
 ## Generics
 
 ### R051E / R025E: `'{op}' on '{T}' needs a bound that declares '{requirement}'`
@@ -894,7 +998,7 @@ A chain longer than five steps shows the innermost three, a note counting the st
 
 **Fix:** make the argument conform (an extension can add the missing member to `Wrap`), or bound the outer generic so the call cannot be made with it.
 
-### SC001E: `cannot decide whether a partial specialization of '{X}' applies to these arguments`
+### SC158E: `cannot decide whether a partial specialization of '{X}' applies to these arguments`
 
 A [partial specialization selected by `requires`](/docs/language/requires/#partial-specializations-selected-by-requires) matches an instantiation by its pattern, but its clause needs something the compiler does not compute while choosing (the `sizeof` of a struct, an `eval` function). It is not chosen, and the use is an error; a note points at the partial. Two partials that both apply with neither more specialized are `ambiguous partial specializations of '{X}' for these arguments`. The codes are placeholders until each gets its own.
 
@@ -904,7 +1008,7 @@ A [partial specialization selected by `requires`](/docs/language/requires/#parti
 
 Besides the return type and `const self`, a [`where` group of generic functions](/docs/language/where/#fallback-requirement) must agree on its type parameters' names and its bounds (`generic parameter names`, `bounds`). A second overload with no `where` clause is R029E, a redefinition.
 
-### SC001E: `instantiation depth exceeds {n}: ...`
+### SC160E: `instantiation depth exceeds {n}: ...`
 
 Each instance a generic body reaches can reach more. A chain that never ends, such as a function that calls itself with its argument wrapped once more, is reported once it is longer than `--cmax-generic-depth` (128 by default), at the use that started it. The message names the first three and the last three instances of the chain, and a note points at the call that would have gone one step deeper.
 
@@ -913,13 +1017,33 @@ pub fn <T> f(x: T) -> i32 {
     return f(Wrap<T> { item: x })   // note: 'f<Wrap<...<i32>...>>' is required here, instantiation 129 of the chain
 }
 fn main() -> i32 {
-    return f(1)   // error SC001E: instantiation depth exceeds 128: 'f<i32>' -> 'f<Wrap<i32>>' -> ...
+    return f(1)   // error SC160E: instantiation depth exceeds 128: 'f<i32>' -> 'f<Wrap<i32>>' -> ...
 }
 ```
 
 A pointer to the class itself at a bigger argument (`var p: *L<Wrap<T>>` in `L<T>`) is reported the same way today, although following a pointer instantiates nothing. The code is a placeholder until the error gets its own.
 
 **Fix:** end the recursion at a fixed type (dispatch on a value instead of a type, or stop wrapping), or raise the limit with `--cmax-generic-depth=N` when the chain is finite and just long.
+
+### SC351E: a class derives its own type parameter in a form that is not supported
+
+`'Hooked' cannot derive its type parameter 'A': {why}`. A generic class may [derive one of its own type parameters](/docs/language/classes-inheritance/#deriving-a-type-parameter); its body is checked once, against what the parameter's `derives` bound promises. The form is accepted when the parameter belongs to the class itself and is a type parameter (no pack, no value, no `: type`), has exactly one `derives` bound naming a class, is the class's only parameter base, and the edge is not `virtual`. The base is built by its default constructor, so a base initializer `A::A(self, ...)` cannot be written (`a base initializer for the type-parameter base 'A' is not supported yet: ...`), and the class cannot write its own `@copy` or `@move` constructor (`= default` or none is fine). The note points at the parameter.
+
+**Fix:** give the parameter a class bound (`<A derives Base>`), or derive the class you mean directly. To pass constructor arguments to the base, derive a concrete class.
+
+### SC352E: this type cannot be the base a generic class derives through its type parameter
+
+`'Hooked<Sealed>' cannot derive 'Sealed': {why}`. `class <A derives Base> Hooked derives A` derives its argument, so `Hooked<X>` needs `X` to be a class that can be derived from: not `final`, with a default constructor. `X` must also leave the members of `Base` in place: it may override a `virtual` and add overloads, but a field with the name of one of `Base`'s, or a method with the name and parameter types of a non-virtual one, would be found first in each instance while the body was bound to `Base`'s. If `X` has a virtual destructor, `Base` must have one. The error is at the use; the note points at the base clause.
+
+```kairo
+final class Sealed derives Base { }
+var h = Hooked<Sealed>()        // error SC352E: 'Sealed' is final
+
+class Shadow derives Base { pub var n: f64 = 0.0 }   // Base has a field 'n'
+var s = Hooked<Shadow>()        // error SC352E: 'Shadow' declares a field 'n' that hides Base's
+```
+
+**Fix:** use an argument that can be derived from: remove `final`, give it a default constructor, or rename the member that hides the bound's.
 
 ## Compile-Time Values
 
@@ -951,6 +1075,33 @@ A condition inside a generic that names no parameter (`is_trivially_copyable!(Pl
 
 **Fix:** select a type: declare each member set as a partial specialization chosen by a `requires` clause (`class <T> Holder<T> requires <condition>`). In a function body an `eval if` on a type parameter is `if constexpr` and needs no change.
 
+### SC341E: `__builtin_is_declared` is not written as a query of one path
+
+`'__builtin_is_declared' is written '__builtin_is_declared<path>()': {why}`. [`__builtin_is_declared<P>()`](/docs/library/core/intrinsics/#__builtin_is_declared) asks whether the path `P` names a declaration in the file the call is written in. `P` is a path of plain names between `<` and `>`, and the call takes no arguments. A template is named without its arguments; a pointer, an array or a function type is not a name. Declaring a function with that name is the same error.
+
+```kairo
+eval HAS = __builtin_is_declared<cxx::std::vector<i32>>()   // error SC341E
+eval HAS = __builtin_is_declared<cxx::std::vector>()        // ok
+```
+
+A path that names nothing is not an error: the answer is `false`.
+
+### SC342E: `__builtin_is_declared` is asked where its answer cannot be used
+
+`'__builtin_is_declared' cannot be used here: {why}`. The answer belongs to one file, so it cannot decide the condition of an `eval if` in a type's body (a type has one list of members in every file that sees it), and in an extension's `requires` clause it must be a whole operand of the `&&` chain, not under `!` or `||`. An extension whose clause asks it cannot declare `impl`.
+
+```kairo
+class Text {
+    eval if __builtin_is_declared<cxx::std::string>() {     // error SC342E
+        fn to_cxx(const self) -> cxx::std::string { ... }
+    }
+}
+
+extend Text requires __builtin_is_declared<cxx::std::string>() {   // ok
+    fn to_cxx(const self) -> cxx::std::string { ... }
+}
+```
+
 ---
 
 ## Not Yet Supported
@@ -967,7 +1118,7 @@ It is reported for:
 
 - `for ... in` over a Kairo `string` (`iterating a string is not yet supported`); vectors, sets, maps, slices, arrays and ranges work
 - `label!` and `jump!` in user code
-- `x.finally()` and `x.op finally()`, the explicit early destructor call (`'finally()' is not implemented yet (planned for 0.3)`); a local is destroyed at the end of its scope and a heap object with `@destroy`
+- `x.finally()` on a fixed-size array, a local of an `eval fn`, the variable of a C-style `for`, or a call inside a `finally { }` block (`finally() on 'x': ... is not supported yet`)
 - matching a string against a pattern that isn't a string literal or a constant initialized with one
 - matching a record value against a literal-style pattern
 - an initializer on an `eval` array-typed field (`eval E: [i32; 2] = [1, 2]`)
@@ -989,6 +1140,7 @@ It is reported for:
 - a call whose callee's panic set names a generic parameter the call does not bind (no bound declares the requirement it calls)
 - a `fn`, class, struct, union or enum declared in a function body that uses a generic parameter of the function or class around it (`'echo' is declared in a body and uses 'T', a generic parameter of 'wraps'; that is not yet supported`); a note points at the parameter. One that is generic in its own right, or names no outer parameter, compiles
 - an `extend` in a function body
+- an `ffi` block in a function body (`an 'ffi' block in a function body is not yet supported`), a context binding (`x as var r { }`: `a context binding ('as var') is not yet supported`), a `test "name" { }` block (`a 'test' block is not yet supported`), and a pack expansion over a pattern, `Box<T>...`, in a pack parameter's type or a type argument (`a pack expansion over a pattern is not yet supported`)
 - [`where` dispatch](/docs/language/where/) on a generic function with a pack parameter, a `virtual` or `override` method, an `extend` member, an operator, a constructor, an out-of-line definition, a forward declaration, a generator, an `async` function, a variadic function, or an overload with a default argument (`'where' dispatch on a generic function with a pack parameter is not yet supported`)
 
 It means "not yet supported", not "invalid": the code is correct Kairo that the current compiler cannot build.
@@ -1180,6 +1332,118 @@ fn main() -> yield i32 { }   // error SC112E
 
 ---
 
+## Moves, Loops and Foreign Blocks
+
+### SC052E: a value is used after being moved
+
+`'h.p.a' is used after being moved`. The storage does not have to be a whole variable: a field, a field of `self`, what a pointer points at, or a container an element was moved out of. The notes say where the move happened:
+
+- `'x' was moved here, into 'a'`: a move in the same function.
+- `by the call to 'take_a'`, with a second note at the move inside that function: the function returned while a part of `self`, of an `@inout` argument or of a pointee was still moved-from.
+- `by the call to 'push', when it returns true` (or `when it does not return null`, `when it panics`): the function moves only on that outcome, and the use is on a path where it happened.
+- `by the call to 'native', whose body cannot be read and is taken to move it`: a function with no body. Write its parameter `@move` if it takes the value, or `const` if it only reads it.
+- `by the call to 'steal'`, with a note in a C++ header: the C++ body moves out of a `T&` or `T*` argument.
+
+Assign a new value to the storage before using it again. See [Ownership](/docs/language/ownership/#moving-a-part).
+
+### SC298E: a loop binder the `op in` does not bind
+
+`'for *p' does not bind what 'op in (self)' yields: 'i32' binds only 'for p'; to bind a pointer to the element, declare 'op in (self) -> yield *i32'`. What a type's `op in` yields decides which loop binders are allowed; the fix-it rewrites the binder to the nearest allowed one. See [Iteration: `op in` and loop binders](/docs/language/operator-overloading/#iteration-op-in-and-loop-binders).
+
+### SC299E: the two iteration forms yield different kinds
+
+A type's `op in (self)` and `op in (const self)` must both yield values, both `*T`, or both `unsafe *T`.
+
+### S096E: `'unsafe' comes before 'const' in an address-of`
+
+`const unsafe &x` is written `unsafe const &x`, the order of the type it makes (`unsafe *const T`). The fix-it swaps the two words.
+
+### S095E: an inline foreign block in a language Kairo does not embed
+
+`'inline "c++"' is not part of Kairo: declare the code in a header and import it with 'ffi "c++" import'`. Only `inline "asm"`, inside `unsafe`, is an inline foreign block.
+
+### SC300E: a `requires` clause does not hold
+
+`'Dog' implements 'Named' and 'Dog' derives 'Base'` ... `this is false for T = i64`. A declaration was used with arguments for which its `requires` clause is false. The note says which part of the clause is false and why.
+
+### SC301E: a `const` argument to a `@move` parameter
+
+`'a' is const, so it cannot be passed to a '@move' parameter`. A `@move` parameter takes the value out of its argument, which a `const` binding does not allow. Pass a non-const value, or a copy.
+
+### SC302E: a copy the class cannot make
+
+`'Box' cannot be copied here: ... its copy constructor takes a non-const 'other' (C++ 'Box(Box&)') and it has no move constructor`. A class whose `@copy` constructor takes a non-const `other` is copied from a `const` object, assigned a temporary, returned, or put in a C++ container. The fix-it writes `@copy fn X(self, const other: Self)`.
+
+### CL002E: a C++ template instantiated from this Kairo code does not compile
+
+`instantiating function template specialization 'count_of<Bag>' here does not compile in C++: no member named 'count' in 'Bag'`. The error is placed at the Kairo call; clang's own message is the reason and its location in the header is a note. `--diag-cxx-chain` prints every instantiation step. C++ reports a failing instantiation once, at its first use.
+
+### SC303E: a local is used after `finally()`
+
+`x.finally()` ran the local's destructor, and something reads, calls or assigns `x` afterwards on a path from the call (`use of finalized value 'x'`). Assigning the whole local a new value is not a use: it builds a new object there. Writing a part of it is. The note points at the `finally()` call. Move the use before the call, or declare a new local for the new value.
+
+### SC304E: a local is finalized twice
+
+A second `x.finally()` is reached on a path where the first already ran (`'x' already finalized`), for example once in a branch and again after it, or once in a loop body. Call it once on each path.
+
+### SC305E: `finally()` on something that is not a local
+
+`finally()` ends a local variable declared in the body that calls it. A parameter, `self`, a field, a global, a static, or a local of an enclosing function seen from a closure is destroyed by its owner (`finally() has no effect on 'p'; it is a parameter, which the caller destroys`). Move the value into a local first. With a trivially destroyed local the call is accepted and does nothing (SC305W, `finally() has no effect on 'n'; its type 'i32' is trivially destroyed`).
+
+### SC320E: overloads a generic's bounds do not decide
+
+`call to 'say' cannot be resolved in this generic body: ...`. Overloads that differ only in their `requires` clauses are chosen from the generic's bounds where the call is written. Each note names the bound that selects a candidate, or says none can (a negated conformance, a value predicate).
+
+### SC330E: a function specialization that matches no primary
+
+`fn <> name<Args>(...)` replaces the body of one generic function for those arguments. It is an error when no generic `name` is in scope, when the arguments do not fill every generic parameter, when the signature is not the primary's with the arguments substituted (parameter types and modes, return type, qualifiers), or when more than one primary matches. The note points at the primary and names the part that differs.
+
+### SC331E: a primitive type's name cannot name a declaration
+
+`var u8 = 1` is an error: `u8` always denotes the type, so the variable could never be read. Choose another name; a name containing `#`, such as `#u8`, is a plain identifier.
+
+### SC310W: `&x` converted to a pointer to const
+
+`'&' makes a '*T' where a '*const T' is expected; write 'const &' to take a pointer to const`. The fix-it inserts `const `. Not reported for the `&` marker of an `@inout` argument, for `const &x` or `unsafe &x`, for a pointer held in a variable, inside macro bodies, or in library code. On by default; `-A SC310W` silences it.
+
+### SC333E: two method specializations both apply
+
+A specialization for every instance (`extend <T> G<T> { fn <> m<i32>... }`) and one for an instance (`extend G<u8> { fn <U> m... }`) both apply to a call, and neither fixes both arguments. Specialize the combination in an extension of the instance (`extend G<u8> { fn <> m<i32>... }`).
+
+### SC332E: an interface is not a type
+
+An interface is a set of requirements with no values of its own. A pointer to an interface not declared `virtual` is this error too. It cannot be the type of a variable, parameter, field or return value, an element or generic argument, or the operand of `sizeof` / `alignof`. Bound a generic parameter with it (`fn <T impl Shape> f(x: T)`).
+
+### SC162E: an unmarked member does not satisfy an interface
+
+`'Bump' does not conform to 'Allocator': its 'alloc' is not public`. A member with no visibility written is not public, so it does not make its type conform. Write `pub` on the member. The same code reports `cannot choose an overload here: 'Cfg' has a 'copy' that would implement 'CopiesItself', but it is not public`, with a fix-it adding `pub`.
+
+## Characters and String Literals
+
+### S011E: a character that cannot appear in source
+
+`NUL byte in source; a source file is text and cannot contain U+0000` / `character U+1F600 cannot appear in an identifier, or anywhere outside a string, a character literal or a comment` / `character U+0301 cannot start an identifier` / `character '$' cannot appear outside a string, a character literal or a comment`. A NUL byte is an error anywhere in a file, in a string or comment too. A non-ASCII character outside a string, character literal or comment must be `XID_Start` / `XID_Continue` (part of a name) or `White_Space`. `$`, a backtick, `\` outside a literal and DEL are not part of any token: a run of them is reported once, where it reaches code; inside a macro argument that is stringified or dropped it is not an error. See [Identifiers](/docs/language/variables/#identifiers).
+
+### S022W: `\{` or `\}` outside an f-string
+
+The escape is the brace and the literal is kept; the fix-it removes the backslash.
+
+### S025W: an octal escape outside a byte string
+
+`octal escape '\033' outside a byte string; write '\x1b' (octal escapes are for byte strings, b"...")`. The fix-it writes the hex escape.
+
+### S097E: malformed byte string
+
+One of: a non-ASCII character in `b"..."`; `br` / `rb` (no raw byte string); `bf` / `fb` (no interpolation); a suffix; a byte string joined with a string. `\u` / `\U` in a byte string is S029E, `\b` is S032E. See [Byte strings](/docs/language/primitives/#byte-strings).
+
+### S064E: a prefixed string as an ffi language or header path
+
+`the language of 'ffi' is a plain string; remove the 'r' prefix` / `an ffi header path is a plain or raw string; remove the 'b' prefix`. The language string takes no prefix; the header path is a plain or a raw string, never `f` or `b`. The fix-it removes the prefix, except when the prefix keeps a letter the path takes (`rf`). See [FFI Header Imports](/docs/language/imports/#ffi-header-imports).
+
+### S060E: a prefixed string as the language of `inline`
+
+`the language of 'inline' is a plain string; remove the 'r' prefix`. The fix-it removes the prefix.
+
 ## Portability
 
 ### P003E: a primitive type is not available on the target
@@ -1205,6 +1469,9 @@ The value forms of `if`, `match`, and `try`. See [Control Flow](/docs/language/c
 Messages:
 
 - `value arms are written '=> expr'; '{ }' arms are statement-only`
+- `an arm is a single expression, not a block; use a statement expression '({ ... })'`
+- `a statement arm takes no '=>': write the block alone`
+- `a value arm takes no braces: write the value after '=>'`
 
 #### value arms are written '=> expr'
 
@@ -1232,6 +1499,37 @@ var k = match s {
 ```
 
 an arm that needs several statements belongs in the statement form (`if c { ... }`, a statement-form `match`), or in a `({ ... })` statement expression. to `try` a brace expression such as a set literal, parenthesize it: `try ({1, 2}) catch => {}`.
+
+##### '=>' followed by braces
+
+an arm is one form or the other, never both. `=>` and braces together is how an arm is written in languages whose arms are blocks:
+
+```kairo
+match x {
+    case 1 => { e }           // error: a value arm takes no braces
+    case 2 => { x(); y(); }   // error: a statement arm takes no '=>'
+}
+```
+
+```kairo
+match x {
+    case 1 => e               // value form: the arm yields e
+    case 2 { x(); y(); }      // statement form: the arm yields nothing
+}
+```
+
+the fix-it drops the braces around a single expression and drops the `=>` in front of statements. a one-element set literal as an arm's value takes a trailing comma: `=> { e, }`.
+
+### S073E: `unsafe { e }` in an expression
+
+`'unsafe { e }' in an expression is a set literal; the expression form is 'unsafe (e)'`. In expression position the braces after `unsafe` hold one element of a set literal, not a block. The fix-it rewrites the braces to parentheses:
+
+```kairo
+var a = unsafe { 1 + 2 }   // error
+var b = unsafe (1 + 2)     // ok
+```
+
+A set with two elements or a trailing comma (`unsafe { 1, 2 }`, `unsafe { 3, }`) stays a set, and the statement block `unsafe { a = 5 }` is unchanged.
 
 ### S074E: expected '=>' before a value arm
 
@@ -1455,6 +1753,60 @@ priv fn grow_slow(n: usize) { }  // fine
 LLVM implements the three conventions on x86-64 and AArch64 only (any operating system). Elsewhere clang would drop the attribute with a warning and call with the C convention, so Kairo makes it an error.
 
 **Fix:** remove the attribute, or keep the declaration that carries it in code built only for x86-64 and AArch64.
+
+---
+
+## Assumptions, member types, overrides and `in`
+
+### SC362W: an unchecked assumption outside `unsafe`
+
+`'@assume' is unchecked at this optimization level: a false condition is undefined behavior; wrap it in 'unsafe' to acknowledge`, and the same for `'__builtin_unreachable'` (`reaching it is undefined behavior`). From `-O1` the assert that tests the condition at `-O0` is stripped, so a false condition is undefined behavior. The warning appears at `-O1` and above only, and not inside `unsafe`:
+
+```kairo
+fn f(n: i32) -> i32 {
+    @assume(n > 0)             // warning at -O1 and above
+    unsafe { @assume(n > 1) }  // no warning
+    return n
+}
+```
+
+### R021E: a base's member type written bare in a derived class
+
+`'Inner' is not a member of 'D'; 'B::Inner' is`. A member type of a base is named through a qualified path in a derived class, never by its bare name. The fix-it inserts the qualifier:
+
+```kairo
+class B {
+    pub class Inner { pub var v: i32 = 0 }
+}
+
+class D derives B {
+    pub var i: Inner = Inner()                   // error
+    pub var j: B::Inner = B::Inner()             // ok
+    pub var k: Self::Inner = Self::Inner()       // ok
+}
+```
+
+### SC150E: an `override` that overrides nothing
+
+`'f' is marked 'override' but overrides nothing: one of its parameters is passed differently from the base method's; an override keeps the base's parameter passing`. A note at the base method says how the two forms differ: a `const x: T` parameter is passed by reference and `x: T` by value. An override repeats the base method's passing:
+
+```kairo
+class Base {
+    virtual fn f(self, s: string) -> i32 { return 1 }
+}
+
+class D derives Base {
+    override fn f(self, const s: string) -> i32 { return 7 }   // error: the base takes 's' by value
+}
+```
+
+### SC066E: `in` without an `op in`
+
+`'in' needs an 'op in' on 'Plain' taking a 'i32'`. `x in y` calls the `op in` of `y`'s type that takes `x`. A type with none is rejected where the expression is written, in a generic class too: `v in self` in a method of `class <T> Bag` with no `op in` is SC066E at the definition, not at an instantiation.
+
+### SC182E: an `if` arm that cannot be moved or copied
+
+`cannot copy a value of type 'M'`. An [`if` expression](/docs/language/control-flow/#if-as-an-expression-ternary-equivalent) whose arms have a move-only type moves an arm that names a local or a by-value parameter into the value. An arm that names a field, an element, a `const` parameter or a pointer's target cannot be moved from, and the type has no copy, so it is SC182E. Copy it (`x.copy()`) or borrow it.
 
 ---
 

@@ -40,18 +40,9 @@ A class-specific `operator new` takes precedence over a global replacement. A C+
 
 ### The operators bind to the *global* allocator, always
 
-Kairo's [scoped allocator](/docs/language/allocators/#scoped-allocator) mechanism (`@mem::set_scoped_allocator` is not available yet) works by swapping the allocator the process is currently using. The emitted `operator new` and `operator delete` deliberately **bypass** that indirection and address the global allocator directly.
+Kairo's [scoped allocator](/docs/language/allocators/#scoped-allocator) mechanism works by swapping the allocator the process is currently using. The emitted `operator new` and `operator delete` deliberately **bypass** that indirection and address the global allocator directly.
 
-This matters. Consider a C++ `delete` that happens while a Kairo scoped allocator is active:
-
-```kairo
-@mem::set_scoped_allocator(ArenaAllocator)
-fn work() {
-    call_into_cxx()      // C++ runs `delete p` on a globally-allocated Kairo object
-}
-```
-
-If `operator delete` followed the ambient allocator, that object would be handed to the arena's deallocator instead of the global one. Binding to the global allocator unconditionally makes the pairing correct regardless of what is active at the call site.
+This matters when C++ runs `delete p` on a globally-allocated Kairo object while a Kairo scoped allocator is active. If `operator delete` followed the ambient allocator, that object would be handed to the arena's deallocator instead of the global one. Binding to the global allocator unconditionally makes the pairing correct regardless of what is active at the call site.
 
 The invariant that makes this sound: **objects reachable from C++ were allocated by the global allocator.** A pointer allocated through a scoped allocator that escapes the allocator's scope is a hard error under [Tether](/docs/language/tether/), so a scoped-allocated object cannot reach a C++ `delete` in the first place.
 

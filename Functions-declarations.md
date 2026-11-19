@@ -5,7 +5,7 @@ This page covers function modifiers, visibility, ABI and linkage, and forward de
 
 ## Function Modifiers
 
-Modifiers appear after the parameter list and before the return type arrow. Multiple modifiers can be combined, subject to the compatibility rules below. `inline` and `eval` may also be written before `fn` (`pub inline fn twice(x: i32) -> i32`); both positions mean the same thing.
+Modifiers appear after the parameter list and before the return type arrow. Multiple modifiers can be combined, subject to the compatibility rules below. `inline` and `eval` may also be written before `fn` (`pub inline fn twice(x: i32) -> i32`); both positions mean the same thing. A trailing modifier is written on the same line as what it follows: a keyword that starts a new line begins the next declaration, so a declaration with no body may be followed directly by `eval if`, an `eval` constant, `inline fn` or a `const` binding.
 
 ```kairo
 fn compute(x: i32) inline -> i32       { return x * x }
@@ -44,7 +44,7 @@ Every module that can see the declaration gets the definition and compiles it, s
 
 ### Const functions
 
-A free function marked `const` after its parameters, `fn f(...) const`, reads strictly its inputs: no global memory, nothing through a pointer. It is a function in the mathematical sense, like `sin` or `abs`, and the compiler may merge two calls with the same arguments, hoist a call out of a loop, or drop one whose result is unused. In the generated C++ it is `[[gnu::const]]`. A function that keeps this promise without writing `const` is found and treated the same way by default ([function hints](/docs/language/attributes/#function-hints); `-fno-infer-purity` turns it off).
+A free function marked `const` after its parameters, `fn f(...) const`, reads strictly its inputs: no global memory, nothing through a pointer. It is a function in the mathematical sense, like `sin` or `abs`, and the compiler may merge two calls with the same arguments, hoist a call out of a loop, or drop one whose result is unused. In the generated C++ it is `[[gnu::const]]`. A function that keeps this promise without writing `const` is found and treated the same way by default ([function hints](/docs/language/attributes-builtin/#function-hints); `-fno-infer-purity` turns it off).
 
 ```kairo
 fn lerp(a: f64, b: f64, t: f64) const -> f64 {
@@ -57,7 +57,7 @@ Because the optimizer acts on the promise without looking, the compiler checks i
 - reading or writing a global or `static` variable (an [`eval`](/docs/language/eval/) constant is a compile-time value, not memory, and is allowed);
 - dereferencing a pointer: `*p`, `p->field`, or indexing a pointer with `p[i]`;
 - reading a parameter passed by reference: `@inout`, `@move`, or a `const` parameter of a class or struct type. A by-value parameter is a copy and may be read, fields included;
-- calling a function that is not itself const, an `eval fn` or a side-effect-free compiler intrinsic (a hint such as `__builtin_expect`; not `__builtin_trap` or the memory and atomic intrinsics). A user operator is a call too, including the two you do not write as one: the `@implicit op as` an implicit conversion runs, and the `op ==` a `match` pattern runs when it compares a value against a constant. A call through a function value or an interface requirement is always an error;
+- calling a function that is not itself const, an `eval fn` or a side-effect-free compiler intrinsic (a hint such as `__builtin_expect` or `__builtin_unpredictable`, or a bit intrinsic: `__builtin_ctz`, `__builtin_clz`, `__builtin_popcount`, `__builtin_bswap`, `__builtin_rotl`, `__builtin_rotr`; not `__builtin_trap` or the memory and atomic intrinsics). A user operator is a call too, including the two you do not write as one: the `@implicit op as` an implicit conversion runs, and the `op ==` a `match` pattern runs when it compares a value against a constant. A call through a function value or an interface requirement is always an error;
 - making a value that owns memory: a `string` (a string literal or an f-string included), a vector or a map, a local of such a type, or a by-value copy of one passed to another function;
 - anything that can stop the program instead of returning: `assert`, `unwrap!`, an asserting downcast, `crash!()`;
 - a `for ... in` loop over anything but a range (`0..n`) or a fixed-size array: the iterator calls it makes are not checked;
@@ -78,7 +78,7 @@ class Vec2 {
 }
 ```
 
-A function that may read globals or pointed-to memory, but writes nothing, is [`@pure`](/docs/language/attributes/#function-hints) instead.
+A function that may read globals or pointed-to memory, but writes nothing, is [`@pure`](/docs/language/attributes-builtin/#function-hints) instead.
 
 ### Modifier compatibility
 

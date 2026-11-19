@@ -58,7 +58,7 @@ This pattern keeps the class body small and readable as an API surface, with imp
 ## Rules
 
 - The qualified definition's signature must exactly match the in-class declaration: parameter types, return type, and all function modifiers (`const`, `unsafe`, `panic`, `eval`, `async`, `inline`, `final`, `virtual`, `override`, `static`).
-- **Visibility is omitted** from the out-of-line definition it is taken from the in-class declaration. Writing `pub fn Parser::advance` is a compile error.
+- **Visibility is omitted** from the out-of-line definition it is taken from the in-class declaration. Writing `pub fn Parser::advance` is a compile error (R071E); the fix-it removes the keyword.
 - **Default arguments** must appear on the in-class declaration, not the out-of-line definition.
 - Parameter names may differ between declaration and definition; the definition's names are used in the body.
 

@@ -122,6 +122,18 @@ Modifiers are applied per-declaration. There are no visibility blocks (`public:`
 
 Kairo checks visibility itself: using a `priv` member from another file, or a `prot` one outside its module and outside a subclass, is an error that offers to make the member `pub`. A `prot` member of a class whose file is in no module is refused in another file with a warning naming the missing `module.k`. An [`extend`](/docs/language/extends/) of the class in another file of its module reads its `prot` members, so a large class can be split across the files of one module. Operators are members like any other: a `priv fn op +` is usable only where a `priv` method would be. A base's members reached through a `derives priv` (or `derives prot`) edge are private (protected) to the deriving class and its file.
 
+Conversion operators follow the same access rule however they are reached: an implicit conversion, `as`, or member lookup through a conversion. A `priv` or `prot` `op as` used where that member is not accessible is SC242E.
+
+```kairo
+class Token {
+    priv fn op as(self) -> i32 { return 1 }   // accessible only in this file
+}
+
+// in another file:
+var t = Token()
+var n: i32 = t                                // SC242E
+```
+
 A subclass outside the module uses a `prot` member the way C++ allows a protected one:
 
 - an instance field or method only through an object of the subclass's own type, or of a type deriving from it (`self.hits`, `other_counter.hits`), not through a `*Base` or a sibling subclass;
@@ -230,6 +242,8 @@ class Batch {
 
 Until every such field is initialized, the object does not exist yet, so the constructor can use `self` only to initialize fields and to read the ones already initialized: no method call, no `return`. A field the constructor leaves uninitialized on some path is an error at the constructor.
 
+A field of a base may be assigned in that part of the constructor (`self.inherited = e`); the assignment takes effect once the base is built. It cannot be read there unless the constructor has assigned it on every path, and it cannot be changed in place (`+=`, `self.f.x = ...`): SC175E.
+
 An array field can also be built element by element: writing every element once, `self.frames[k] = ...` for each `k` from `0` to `N - 1` with a constant index, initializes it. The writes may come in any order and be spread over branches, as long as every path writes every element exactly once, outside any loop, before the array (or `self`) is read. Each element is built where its write is, so the right-hand sides run in source order with the statements around them. From the last element on, the array exists and further element writes are ordinary assignments:
 
 ```kairo
@@ -247,6 +261,8 @@ class Pair {
 Leaving an element out on some path, writing one twice, an index that is not a constant, a write inside a loop, or reading the array before its last element is an error naming the elements still missing or the offending write. Only whole elements count: a write into an element (`self.toks[0].n = 1`) needs the element to exist already, and an array of arrays cannot be built element by element; assign those whole.
 
 Giving the field an initializer at its declaration (`var frames: [Frame; 3] = [.Idle, .Idle, .Idle]`) lifts the requirement.
+
+In a [generic](/docs/language/generics/) record, a field whose type is a type parameter, an associated type or a tuple over one is initialized by the constructor's first whole write whenever the constructor writes it on every path before using the object, so the record works at an instance whose type has no default constructor.
 
 An array is not assignable, so an array field's one whole write in a constructor is its initialization: it must happen on every path through the constructor or on none, and never in a loop. A second whole write is an error; write the elements instead.
 
@@ -286,11 +302,11 @@ Inheritance and virtual dispatch are covered in [Inheritance and Virtual Dispatc
 A class can declare interface conformance with `impl`. The compiler verifies at declaration time that the class satisfies all interface requirements:
 
 ```kairo
-interface Hashable {
+interface Hash {
     fn hash(const self) -> u64
 }
 
-class UserId impl Hashable {
+class UserId impl Hash {
     var id: u64
 
     fn UserId(self, id: u64) {
@@ -313,7 +329,7 @@ class Point {
     fn hash(const self) -> u64 { ... }
 }
 
-fn <T impl Hashable> insert(set: {T}, item: T) { ... }
+fn <T impl Hash> insert(set: {T}, item: T) { ... }
 
 insert(my_set, Point(1.0, 2.0))   // compiles: Point has hash()
 ```
@@ -425,7 +441,7 @@ sensor->value()        // ok: const method
 
 `const` and non-`const` methods with the same name and parameter types cannot coexist use distinct names like `get()` and `get_mut()`. See [Variables](/docs/language/variables/#the-const-binding-rule).
 
-Inside a `const self` method, assigning to a field of `self` is a compile error (SC071E) unless the field is declared `mutable var`.
+Inside a `const self` method, assigning to a field of `self` is a compile error (SC071E) unless the field is declared `mutable var`. The same holds for a field of any `const` object, not only `self`.
 
 ### Mutable members
 
@@ -655,7 +671,7 @@ class Circle derives Shape {
 }
 
 // Generic class with interface conformance
-class <T impl Comparable> PriorityQueue impl Iterable {
+class <T impl Ord> PriorityQueue impl Iterable {
     priv var heap: [T]
 
     fn PriorityQueue(self) { self.heap = [] }

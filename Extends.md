@@ -61,7 +61,7 @@ extend Tree {
 | Structs | Yes the only way to add methods |
 | Enums | Yes the only way to add methods |
 | Classes | Yes |
-| Unions | No |
+| Unions | No (SC361E) |
 | Interfaces | No |
 | Primitive types (`i8`–`u512`, `isize`, `usize`, the floats, `bool`, `char`, `byte`, `void`, `string`) | Yes. A static is called through the type: `i32::make()` |
 | `[T]`, `[T;]`, `[T; N]`, `{T}`, `{K: V}`, tuples | Yes (operators and `impl` on a concrete `[T; N]` work; a generic `[T; N]` extension is not supported yet, SC116E) |
@@ -83,7 +83,8 @@ The rules differ by type:
 | Methods | Constructors |
 | Static functions | Destructors (`fn op finally`) |
 | Arithmetic / comparison operators | Copy / move assignment (`fn op =`) |
-| `fn op in` (iteration) | Member-only operators (`as`, `[]`, `->`) |
+| `fn op in` (iteration) | Member-only operators (`[]`, `->`) |
+| `fn op as` (type conversion) | |
 
 Structs are trivially copyable. Extending lifecycle operations (destructors, copy/move) would break that guarantee. See [Structures](/docs/language/structures/#copy-semantics).
 
@@ -94,7 +95,7 @@ Structs are trivially copyable. Extending lifecycle operations (destructors, cop
 | Methods | Constructors |
 | Static functions | Destructors |
 | Comparison / arithmetic operators | Copy / move assignment |
-| | Member-only operators (`as`, `[]`, `->`) |
+| `fn op as` (type conversion) | Member-only operators (`[]`, `->`) |
 
 ### Classes
 
@@ -103,12 +104,14 @@ Structs are trivially copyable. Extending lifecycle operations (destructors, cop
 | Methods | Constructors |
 | Static functions | Destructors |
 | Operators other than the member-only ones | Copy / move assignment |
-| | Member-only operators (`as`, `[]`, `->`, `finally`) |
+| | Member-only operators (`[]`, `->`, `finally`) |
 
 Classes already support methods and operators in their body. `extend` on a class is useful for separating interface conformance or adding functionality in a different section of the codebase (within the same file).
 
 > [!NOTE]
-> Constructors, destructors, and copy/move assignment cannot be added via `extend` on any type. Neither can the member-only operators `as`, `[]`, `->`, and `finally`; declare them in the type's own body. If you need construction logic on a struct, extend a static factory function instead. If you need a destructor, use a [class](/docs/language/classes/).
+> Constructors, destructors, and copy/move assignment cannot be added via `extend` on any type. Neither can the member-only operators `[]`, `->`, and `finally`; declare them in the type's own body. If you need construction logic on a struct, extend a static factory function instead. If you need a destructor, use a [class](/docs/language/classes/).
+
+An extension may declare `op as`, with or without [`@implicit`](/docs/language/operator-overloading/#implicit-op-as). Kairo applies the conversion itself, so it works in Kairo code wherever the file sees the extension; C++ code that includes the file is given no conversion. If the type's body and an extension, or two extensions, declare a conversion to the same type, using it is an error (SC340E).
 
 ---
 
@@ -117,11 +120,11 @@ Classes already support methods and operators in their body. `extend` on a class
 `extend ... impl` declares that a type satisfies an interface and provides the required methods:
 
 ```kairo
-interface Drawable {
+interface Draw {
     fn draw(const self) -> string
 }
 
-extend Point impl Drawable {
+extend Point impl Draw {
     fn draw(const self) -> string {
         return f"({self.x}, {self.y})"
     }
@@ -136,11 +139,11 @@ The compiler verifies at the `extend` declaration that all interface requirement
 A type can conform to multiple interfaces through separate `extend` blocks:
 
 ```kairo
-extend Point impl Drawable {
+extend Point impl Draw {
     fn draw(const self) -> string { ... }
 }
 
-extend Point impl Serializable {
+extend Point impl Serialize {
     fn serialize(const self) -> [byte] { ... }
     fn byte_size(const self) -> i32 { ... }
 }
@@ -190,17 +193,28 @@ extend <T> Wrap<Box<T>> {
 Constraints on an extension's parameters are written with `impl`, `derives`, or a [`requires` clause](/docs/language/requires/):
 
 ```kairo
-extend <T impl Comparable> Pair<T> {
+extend <T impl Ord> Pair<T> {
     fn max(const self) -> T {
         return if self.first > self.second => self.first else => self.second
     }
 }
 ```
 
-This `max` method is only available on `Pair<T>` when `T` satisfies `Comparable`. Calling `pair_of_noncomparable.max()` (or `Pair<SomeNonComparable>::max(p)`) is a compile error.
+This `max` method is only available on `Pair<T>` when `T` satisfies `Ord`. Calling `pair_of_noncomparable.max()` (or `Pair<SomeNonComparable>::max(p)`) is SC162E at the call, with a note on the bound the argument does not meet. An extension's bounds, in its parameter list or its `requires` clause, are checked at every use of one of its members, an operator included (`s |= o` through the extension's `op |=`).
 
-> [!NOTE]
-> The current compiler does not check an extension's bounds at the call site yet. See [Implementation Status](/docs/status/#not-diagnosed).
+### Const elements
+
+A generic extension applies to every instance its target pattern matches, including a const element: on `View<const X>`, `T` is `const X`. A const type satisfies an `impl` bound when its unqualified type does. To withhold mutators from a const element, declare them in the primary and leave them out of a `View<const T>` specialization; calling one is R025E with notes naming both declarations. Extension members can be called on a receiver that names the enclosing generic's parameters.
+
+```kairo
+struct <T> View {
+    var items: [T;]
+}
+
+extend <T> View<T> {
+    fn first(const self) -> T { return self.items[0] }   // also on View<const X>, where T is const X
+}
+```
 
 ### Generic interface conformance
 
@@ -276,6 +290,42 @@ The error names the file whose extension declares the member and offers the impo
 
 ---
 
+## Extensions that exist only where a name is declared
+
+An extension whose `requires` clause asks [`__builtin_is_declared<P>()`](/docs/library/core/intrinsics/#__builtin_is_declared) exists only in the files that declare `P`. A library can then bridge to a C++ type without importing its header: the members are there in a file that imports the header, and absent, with nothing of the C++ type in its generated code, in a file that does not.
+
+```kairo
+// bridge.k: imports no C++ header
+extend string requires __builtin_is_declared<cxx::std::string>() {
+    pub fn to_cxx(const self) -> cxx::std::string { ... }
+}
+
+// with_header.k
+ffi "c++" import "string"
+import bridge::*
+
+fn f(t: string) -> cxx::std::string { return t.to_cxx() }   // ok: this file declares cxx::std::string
+
+// without_header.k
+import bridge::*
+
+fn g(t: string) { t.to_cxx() }   // error R025E: the extension declares 'to_cxx' only in a file
+                                 // that declares 'cxx::std::string'; this file does not
+```
+
+The rules:
+
+- The clause is asked in each file that imports the extension. Its members, its operators (an `op as` included) and the interfaces they satisfy exist in a file only when every path the clause asks about names a declaration in that file.
+- A class that is only forward-declared does not count: a file whose headers only name `std::string` (`<iosfwd>`) does not declare it, unless a header elsewhere in the same build defines it.
+- The query must be a whole operand of the clause's `&&` chain: `requires __builtin_is_declared<P>() && T impl I` is the form. Under `!` or `||` it is SC342E. The other operands are treated as in any extension's clause.
+- The call is written in the clause itself. A clause that calls an `eval fn` which asks the query does not make the extension conditional.
+- The block may name the paths the clause asks about, even when its own file declares none of them, and nothing else that file lacks: asking about `cxx::std::string` does not make `cxx::std::move` available.
+- The extension cannot declare `impl` (SC342E). A public member of the block still satisfies an interface requirement, in the files where the block exists.
+- Code of the same file outside the block cannot use the block's members (SC343E), because that code exists in every build. Put the use in an extension with the same clause.
+- The query cannot decide an `eval if` in a type's body (SC342E): a type has the same members in every file. Put such members in a conditional extension.
+
+---
+
 ## `Self` in Extend Blocks
 
 `Self` is available in `extend` blocks and resolves to the extended type:
@@ -317,13 +367,13 @@ For `extend ... impl` blocks (interface conformance), the rule is looser: either
 // drawable.k
 import self::point::Point
 
-interface Drawable {
+interface Draw {
     fn draw(const self) -> string
 }
 
 // This is legal even though Point is defined in point.k,
-// because Drawable is defined here:
-extend Point impl Drawable {
+// because Draw is defined here:
+extend Point impl Draw {
     fn draw(const self) -> string {
         return f"({self.x}, {self.y})"
     }
@@ -360,13 +410,13 @@ extend Color {
 }
 
 // Serialization
-extend Color impl Serializable {
+extend Color impl Serialize {
     fn serialize(const self) -> [byte] { ... }
     fn byte_size(const self) -> i32 { return 3 }
 }
 
 // Display
-extend Color impl Drawable {
+extend Color impl Draw {
     fn draw(const self) -> string {
         return f"rgb({self.r}, {self.g}, {self.b})"
     }
@@ -376,6 +426,8 @@ extend Color impl Drawable {
 ---
 
 ## Extend vs Class Methods
+
+An extension of one instance (`extend G<u8>`) that declares a method with a class method's name and signature replaces that method for that instance; it is not a second overload. See [Specializing a method of a generic class](/docs/language/generics/#specializing-a-method-of-a-generic-class).
 
 A method in the class body and a method in an `extend` block are called the same way, but they are different entities:
 
@@ -398,7 +450,7 @@ class Server {
 }
 
 // Interface conformance separated
-extend Server impl Loggable {
+extend Server impl Log {
     fn to_log_string(const self) -> string {
         return f"Server(:{self.port})"
     }
@@ -432,12 +484,12 @@ extend Direction {
 }
 
 // Interface conformance
-extend Vec2 impl Drawable {
+extend Vec2 impl Draw {
     fn draw(const self) -> string = f"({self.x}, {self.y})"
 }
 
 // Generic extend with constraints
-extend <T impl Comparable> Pair<T> {
+extend <T impl Ord> Pair<T> {
     fn max(const self) -> T = if self.first > self.second => self.first else => self.second
 }
 ```

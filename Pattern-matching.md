@@ -70,6 +70,8 @@ match result {
 }
 ```
 
+The value a `match` tests is read where it is, so a `var` binding is a copy of what it matched. Binding a value that cannot be copied with `var` is SC182E, with a fix-it to `const`, which binds it without a copy: write `case var v` as `case const v`.
+
 You can omit fields you do not need exhaustive field extraction is not required:
 
 ```kairo

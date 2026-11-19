@@ -33,6 +33,15 @@ unsafe {
 // x is no longer tracked Tether will not auto-free it
 ```
 
+### `unsafe` as an expression
+
+In expression position the form is `unsafe (e)`. `unsafe { e }` there reads as a one-element set literal and is an error ([S073E](/docs/language/diagnostics/#s073e-unsafe--e--in-an-expression)) with a fix-it to `unsafe (e)`. The statement block `unsafe { ... }` is unchanged:
+
+```kairo
+var a = unsafe (1 + 2)   // expression form
+unsafe { a = 5 }         // statement block
+```
+
 ### When unsafe blocks are required
 
 An `unsafe` block is required when calling a [C/C++ function](/docs/language/c-cpp-calling/#pointers-and-references) that takes or returns raw pointers:
@@ -129,6 +138,10 @@ unsafe std::free(buf)
 See [Pointers](/docs/language/pointers/#raw-pointers-unsafe-t) for the full pointer model.
 
 ---
+
+### Type punning
+
+Reading or writing through an `unsafe *T` whose `T` is an integer wider than a byte or a floating-point type is defined even when the memory holds another type: such a pointer may alias any object. A safe `*T` keeps the usual rule (it points to a `T`).
 
 ## Unsafe Function Overloads
 

@@ -87,7 +87,7 @@ All floating-point types except `f80` follow the IEEE 754 standard. A float lite
 | `f256` | 32 bytes | IEEE binary256, in software | `::builtin::num::f256_t::F256` |
 | `f512` | 64 bytes | binary512 (see below), in software | `::builtin::num::f512_t::F512` |
 
-`f8e4m3` (OCP E4M3, finite-only) and `f8e5m2` (OCP E5M2) are 1-byte floats. A literal is rounded once; an `f8e4m3` overflow saturates to ±448 and an infinity converts to NaN. Arithmetic rounds the exact result once. `as` converts to and from every float and integer type, and `{x}` prints the shortest digits that read back as the same value. They have no methods yet, are not supported in eval contexts (SC116E), and convert to `f256`/`f512` only through `f32` or `f64` (SC116E).
+`f8e4m3` (OCP E4M3, finite-only) and `f8e5m2` (OCP E5M2) are 1-byte floats. A literal is rounded once; an `f8e4m3` overflow saturates to ±448 and an infinity converts to NaN. Arithmetic rounds the exact result once. Both convert implicitly to `f16`, `bf16`, `f32` and `f64`; every other conversion needs `as`. `as` converts to and from every float and integer type, and `{x}` prints the shortest digits that read back as the same value. They have no methods yet, are not supported in eval contexts (SC116E), and convert to `f256`/`f512` only through `f32` or `f64` (SC116E).
 
 ```kairo
 var x = 3.14        // f64 (default)
@@ -214,7 +214,7 @@ var other = false
 |---|---|---|---|
 | `char` | 4 bytes | Unicode scalar value (U+0000-U+10FFFF) | `char32_t` |
 
-A `char` holds a single decoded Unicode codepoint. It is always 4 bytes regardless of which codepoint it represents.
+A `char` holds a single decoded Unicode codepoint. It is always 4 bytes regardless of which codepoint it represents. Any Unicode scalar value is a valid `char` literal, ASCII or not, including astral codepoints.
 
 A `char` converts implicitly to and from an integer only when the target is equal or wider: `char` to `u32`, `u64`, `u128`, `i64`, `i128`, and `u8`, `u16`, `u32` to `char`. Everything else (`char` to `u8`, `u16`, `i8`, `i16`, `i32`; `i8`, `i16`, `i32`, `i64`, `i128`, `u64`, `u128` to `char`) needs `as`. An integer literal takes `char` when it is a Unicode scalar value, and `0xD800` or `0x110000` is an error. See the [conversion lattice](/docs/language/conversion-lattice/#4-non-numeric-primitives-rationale).
 
@@ -262,14 +262,18 @@ var n = w as u32            // 9786
 |---|---|---|
 | `byte` | 1 byte | `std::byte` |
 
-`byte` is semantically identical to `u8` in size and representation but restricted to bitwise operations and comparisons no arithmetic. It represents raw data where the value is not meant to be interpreted as a number.
+`byte` is semantically identical to `u8` in size and representation but restricted to bitwise operations, shifts and comparisons, with no arithmetic. It represents raw data where the value is not meant to be interpreted as a number.
 
 ```kairo
 var b: byte = 0xFF
 var mask: byte = 0x0F
 var result = b & mask   // ok: bitwise AND
+var hi = b >> 4         // ok: a byte shifted by an integer count is a byte
+b <<= 1                 // ok
 // var bad = b + mask   // compile error: arithmetic not allowed on byte
 ```
+
+The count of a `byte` shift is any integer type. The shift is that of an unsigned 8-bit value, so a runtime count of 8 or more gives `0` rather than undefined behavior; a constant count must be below 8 (SC262E). A count that is not an integer is SC067E.
 
 ---
 
@@ -279,7 +283,9 @@ var result = b & mask   // ok: bitwise AND
 |---|---|---|
 | `string` | 4 words (32 bytes on 64-bit) | UTF-8 |
 
-A `string` is a UTF-8 byte sequence. Its fields are public:
+A `string` is a UTF-8 byte sequence. `string(ptr, len)` checks the bytes and stops the program on invalid UTF-8; `string::from_utf8(ptr, len)` returns `null` instead; `string::from_bytes_unchecked(ptr, len)` copies the bytes without checking, for text that must round-trip as it is (source text, command-line words, file paths). A string built that way is for storing, comparing and printing back; iterating its characters is not meaningful when the bytes are not UTF-8.
+
+Its fields are public:
 
 ```kairo
 struct string {
@@ -297,7 +303,7 @@ var greeting = "Hello, Kairo! 📣"   // len 18, cp_len 15, no allocation
 var name     = "Name"               // len 4, cp_len 4
 ```
 
-String literals written next to each other, separated only by spaces, tabs or newlines, are one string, whatever their prefixes: `"a" "b"`, `"a" r"\b"` and `"total: " f"{n}" " items"` are each a single literal. Each piece keeps its own prefix, so a raw piece keeps its backslashes and an `f` piece has its own `{...}` holes. If any piece is an f-string, the whole is the formatted `string` you would get by joining the pieces with `+`, holes evaluated left to right. Otherwise it stays a compile-time literal. A prefix must touch its quote (`f "b"` is a name and a string), and a character literal never joins. A literal suffix on any piece belongs to the whole string, as in C++: `"12" "3"_km` passes `"123"` to `operator""_km`, and so does `"12"_km "3"`. Because a suffix on one piece reads as if it were only that piece's, the compiler warns (SC276W) on every joined string with a suffix, with a fix-it that writes it as one literal (`"123"_km`) when the pieces can be joined as text: all have the first piece's prefix, none is an `f` or triple-quoted piece or comes from a macro, and joining does not change an escape. Two pieces with different suffixes are an error (SC277E), and a joined string with an `f` piece takes no suffix at all (SC074E).
+String literals written next to each other, separated only by spaces, tabs or newlines, are one string, whatever their prefixes (a [byte string](#byte-strings) joins only with byte strings): `"a" "b"`, `"a" r"\b"` and `"total: " f"{n}" " items"` are each a single literal. Each piece keeps its own prefix, so a raw piece keeps its backslashes and an `f` piece has its own `{...}` holes. If any piece is an f-string, the whole is the formatted `string` you would get by joining the pieces with `+`, holes evaluated left to right. Otherwise it stays a compile-time literal. A prefix must touch its quote (`f "b"` is a name and a string), and a character literal never joins. A literal suffix on any piece belongs to the whole string, as in C++: `"12" "3"_km` passes `"123"` to `operator""_km`, and so does `"12"_km "3"`. Because a suffix on one piece reads as if it were only that piece's, the compiler warns (SC276W) on every joined string with a suffix, with a fix-it that writes it as one literal (`"123"_km`) when the pieces can be joined as text: all have the first piece's prefix, none is an `f` or triple-quoted piece or comes from a macro, and joining does not change an escape. Two pieces with different suffixes are an error (SC277E), and a joined string with an `f` piece takes no suffix at all (SC074E).
 
 ```kairo
 var n = 3
@@ -305,7 +311,11 @@ var s = "total: " f"{n}" r" \items"   // "total: 3 \items"
 var p = "C:" r"\path"                // one literal, still compile-time
 ```
 
-Because UTF-8 is a variable-width encoding, indexing by codepoint (`s[i]`) complexity depends on how the string was constructed. For string literals, the compiler pre-populates a breadcrumb cache at codegen time mapping codepoint positions to byte offsets, making indexing O(1) with zero runtime cost. For strings constructed at runtime from a raw pointer, no cache is available and indexing is O(n). Indexing by byte (`s.bytes[i]`) is always O(1) but returns raw `u8` bytes, not characters.
+Escapes in a string or character literal: `\n \r \t \v \f \a \b \' \" \\`, `\xHH` (two hex digits), `\uHHHH`, `\UHHHHHHHH` (up to U+10FFFF, no surrogates), and `\{` `\}` in f-strings. An octal escape (`\0`..`\377`) is accepted with a warning (S025W) that names the hex escape to write; octal belongs in byte strings. `\{` or `\}` outside an f-string is the brace, with a warning (S022W). Any other backslash sequence is an error.
+
+`$`, a backtick, `\` outside a literal and DEL are not part of any token. A run of them is one error (S011E) where it reaches code; inside a macro argument that is stringified or dropped it is not an error, and `stringify!` spells it as written.
+
+Because UTF-8 is a variable-width encoding, indexing by codepoint (`s[i]`) complexity depends on how the string was constructed. For string literals, the compiler pre-populates a breadcrumb cache at codegen time mapping codepoint positions to byte offsets, making indexing O(1) with zero runtime cost. For strings constructed at runtime from a raw pointer, no cache is available and indexing is O(n). Indexing by byte (`s.bytes[i]` ) is always O(1) but returns raw `u8` bytes, not characters.
 
 ```kairo
 var s = "Hello 📣"
@@ -317,8 +327,21 @@ for ch in s {
 }
 ```
 
+A `s[i]` off a character boundary, or past the end, stops the program with a message that names the index and the length: `index 2 is not on a char boundary of text of length 6`. See [Bounds checks](/docs/language/collections/#bounds-checks).
+
 > [!IMPORTANT]
 > The stdlib API for strings is still being finalized. Detailed documentation for string methods will be added in a future update.
+
+### Byte strings
+
+`b"..."` is a byte string: a `[const u8;]`, a read-only view of the literal's bytes in static storage. It is not a `string`: nothing is allocated or copied, `len` is the number of bytes, and no terminator is counted.
+
+```kairo
+const MAGIC: [const u8;] = b"\x7fELF"   // 4 bytes
+var s = b"a\x00\xff"                     // s.len == 3, s[2] == 255
+```
+
+A byte string is written in ASCII, and each escape is one byte: `\n \r \t \v \f \a \' \" \\`, `\0` and the other octal escapes up to `\377`, and `\xNN`. `\u`, `\U` and `\b` are errors (S029E, S032E), and so is a non-ASCII character (S097E): write its bytes as `\xNN`. Adjacent byte strings join (`b"ab" b"cd"`); a byte string does not join with a string. `b` combines with no other prefix (there is no raw or format byte string) and takes no literal suffix. The `b` must touch the quote: `b "x"` is the name `b` and a string. It converts where a `[const u8;]` does; it does not convert to `string`, `[u8;]` or a pointer, and it is not an `eval` value yet.
 
 ---
 

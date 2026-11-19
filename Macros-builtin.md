@@ -127,7 +127,7 @@ eval if defined!(DEBUG_MODE) {
 }
 ```
 
-`defined!` sees Kairo macros (a `macro NAME!` defined earlier, or `-D NAME` on the command line) and C/C++ macros: the target's predefined macros (`__linux__`, `_WIN32`, `__x86_64__`, `__aarch64__`, ...) and every macro the file's [`ffi`](/docs/language/c-cpp/) headers define. That makes it the way to select platform code:
+`defined!` sees Kairo macros (a `macro NAME!` defined earlier, or `-D NAME` on the command line) and C/C++ macros: the target's predefined macros (`__linux__`, `_WIN32`, `__x86_64__`, `__aarch64__`, ...) and every macro the file's [`ffi`](/docs/language/c-cpp/) headers define. That makes it the way to select platform code, and to ask for the target's byte order (`__LITTLE_ENDIAN__` or `__BIG_ENDIAN__`; exactly one is defined for every target):
 
 ```kairo
 ffi "c" import "config.h"     // #define HAVE_FAST_PATH 1
@@ -138,6 +138,10 @@ eval if defined!(__linux__) && defined!(HAVE_FAST_PATH) {
     fn init() { /* fallback */ }
 }
 ```
+
+A branch of an `eval if` whose condition asks `defined!` is not expanded when the condition is false: macros in it need not exist. When the name is not a Kairo macro or `-D` name, the compiler decides the branch after reading C headers, and an unknown macro in it is an error only if the branch is kept. A macro defined in an untaken branch is still defined.
+
+`-D NAME=VALUE` on the command line defines the macro `NAME!`; C++ headers see `--cxx-define`, not `-D`.
 
 ---
 
@@ -163,6 +167,7 @@ These use macro syntax (`name!`) to make their usage explicit and searchable in 
 
 - [Macros](/docs/language/macros/)
 - [Attributes](/docs/language/attributes/)
+- [Built-in Attributes](/docs/language/attributes-builtin/)
 - [Eval](/docs/language/eval/#eval-if)
 - [Diagnostics](/docs/language/diagnostics/)
 - [Panic](/docs/language/panic/)

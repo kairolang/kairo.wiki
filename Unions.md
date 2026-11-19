@@ -133,7 +133,7 @@ Union layout follows the platform's C++ ABI:
 - All fields start at offset 0
 - Alignment is the strictest alignment of any member
 
-[Layout attributes](/docs/language/attributes/#layout-attributes) work the same as on [structs](/docs/language/structures/#memory-layout) and classes:
+[Layout attributes](/docs/language/attributes-builtin/#layout) work the same as on [structs](/docs/language/structures/#memory-layout) and classes:
 
 ```kairo
 @packed
@@ -180,6 +180,31 @@ class Queue {
     struct Cell { var seq: u64 }
 }
 ```
+
+---
+
+## Interfaces and Constraints
+
+A union may declare the interfaces it conforms to with `impl`, and a generic union may constrain its parameters with `requires`, exactly as a [struct](/docs/language/structures/) does:
+
+```kairo
+interface Same {
+    fn op ==(const self, o: Self) -> bool
+}
+
+union Bits impl Same {
+    var word: u32
+    var half: u16
+    fn op ==(const self, o: Bits) -> bool { return self.word == o.word }
+}
+
+union <T> Slot requires T impl Same {
+    var value: T
+    var raw: u64
+}
+```
+
+A union body holds fields, nested types, constructors and operators, but no named methods, and unions take no `extend` blocks, so a union can meet only an interface whose requirements are operators or constructors. A `where` clause is not allowed on a union; use `requires`.
 
 ---
 
@@ -247,7 +272,7 @@ reg.value.fields.high   // 0xDEAD (little-endian)
 
 - [ADT Enums](/docs/language/enums-adt/)
 - [Structures](/docs/language/structures/#memory-layout)
-- [Attributes](/docs/language/attributes/#layout-attributes)
+- [Attributes](/docs/language/attributes-builtin/#layout)
 - [Unsafe](/docs/language/unsafe/)
 - [Calling C and C++ from Kairo](/docs/language/c-cpp-calling/)
 - [Classes](/docs/language/classes/)

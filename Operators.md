@@ -136,6 +136,8 @@ var z = 1i32 << m       // 2: 33 mod 32 is 1
 var w = b << m          // 2
 ```
 
+`byte` takes `<<`, `>>`, `<<=` and `>>=` with an integer count; the result is a `byte`, shifted as an unsigned 8-bit value (with a runtime `n` of 9, `a << n` is `0`). A constant count must be below 8 (SC262E), and a count that is not an integer is SC067E.
+
 Every type, value and count has exactly one result, on every target, at every optimization level and in `eval`. A shift count that is a constant must be below the width: `x << 8` on a `u8`, `y >> 32` on an `i32` and `y << -1` are compile errors.
 
 **Cost.** x86, AArch64 and RISC-V take a shift count modulo the register width in hardware, so the rule costs nothing there. 32-bit ARM shifts by the count's low byte instead and pays one instruction per shift whose count is not known to be in range (two on ARMv6-M / ARMv8-M Baseline, which must load the 31 first); in a loop the mask is hoisted and paid once per loop entry. A shift costs nothing on any target when its count is a constant, is masked by the program itself (`n & 31`, or `n % 32` on an unsigned `n`), or is the variable of a range loop that stays below the width (`for i in 0..32 { m |= x << i }`). `-Wshift-count-unproven` names every shift that pays for its mask on an ARM32 target.
@@ -175,17 +177,19 @@ Every operand is evaluated left to right (see [Evaluation Order](#evaluation-ord
 | `..` | Exclusive range (end excluded) | `0..10` -> 0 through 9 |
 | `..=` | Inclusive range (end included) | `0..=10` -> 0 through 10 |
 
-Range operators produce a `Range` object that implements iteration. Any type that satisfies the `Steppable` interface can be used with range operators:
+Range operators produce a `Range` object that implements iteration. Any type that satisfies the `Step` interface can be used with range operators:
 
 ```kairo
-interface <T> Steppable {
+interface <T> Step {
     fn op l++ (self) -> Self        // step forward (prefix increment)
     fn op == (self, other: T) -> bool
 }
 ```
 
 > [!NOTE]
-> Types do not need to explicitly `impl Steppable`. If a type satisfies the required method signatures, it is automatically compatible with range operators. See [Interfaces](/docs/language/interfaces/) for details on structural conformance.
+> Types do not need to explicitly `impl Step`. If a type satisfies the required method signatures, it is automatically compatible with range operators. See [Interfaces](/docs/language/interfaces/) for details on structural conformance.
+
+A range whose bounds are integer literals takes its element type from where it is used: `v.drain(0..2)` is a `Range<usize>` because `drain` takes one, as `take(3)` passes a `usize`. `a..` and `..b` are accepted where a `RangeFrom` or `RangeTo` is expected. A bound with a type of its own decides the range's type.
 
 Ranges also work with slicing on strings and collections:
 

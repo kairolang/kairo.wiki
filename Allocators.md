@@ -27,16 +27,7 @@ How it works, and what is fixed for compatibility, is under [The global allocato
 
 ### Scoped allocator
 
-An allocator with RAII semantics it frees everything it allocated when it leaves scope. Set with `@mem::set_scoped_allocator(MyAllocator)` on a function or block.
-
-```kairo
-@mem::set_scoped_allocator(ArenaAllocator)
-fn process_frame() {
-    var *a = @create Mesh(vertices)
-    var *b = @create Texture(pixels)
-    // freed wholesale when process_frame returns
-}
-```
+An allocator with RAII semantics it frees everything it allocated when it leaves scope.
 
 A pointer allocated through a scoped allocator that escapes the allocator's scope is [**Tier N**](/docs/language/tether-proof-model/#the-residual-table). The arena frees the memory at scope end; no smart pointer and no runtime check rescues a pointer to freed arena memory (and across threads, the free races the access). The escape increments the allocation's epoch at the scope close, so the escaping pointer fails C1 by the same machinery as any other dangling pointer. The only fix is restructuring: allocate through the global allocator, or move the scoped boundary outward.
 
@@ -48,7 +39,7 @@ A scoped-allocator variant for embedded and bare-metal targets, conforming throu
 
 ## The Allocator Interface
 
-A type passed to `@set_global_allocator` or `@mem::set_scoped_allocator`, or used as a freestanding allocator, must satisfy `Allocator` (and `@set_global_allocator` needs the whole `FullAllocator`: `Resizer`, `Reallocator` and `ZeroAllocator` too). Conformance is [structural](/docs/language/interfaces/#structural-conformance) and goes through static functions only, so an allocator carries no instance state and no vtable:
+A type passed to `@set_global_allocator`, or used as a freestanding allocator, must satisfy `Allocator` (and `@set_global_allocator` needs the whole `FullAllocator`: `Resizer`, `Reallocator` and `ZeroAllocator` too). Conformance is [structural](/docs/language/interfaces/#structural-conformance) and goes through static functions only, so an allocator carries no instance state and no vtable:
 
 ```kairo
 interface Allocator {
@@ -119,3 +110,4 @@ In the C++ an including file sees (a `kcc` `#include "x.k"`, an `--emit-headers`
 - [Ownership](/docs/language/ownership/)
 - [Allocators & Ownership (C++)](/docs/language/c-cpp-memory/)
 - [Unsafe](/docs/language/unsafe/)
+- [Built-in Attributes](/docs/language/attributes-builtin/#create-and-destroy)

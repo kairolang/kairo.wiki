@@ -122,11 +122,11 @@ const b: *i32 = &x
 b = &y       // compile error: the pointer is const
 *b = 10      // ok
 
-var c: *const i32 = &x
+var c: *const i32 = const &x
 c = &y       // ok
 *c = 10      // compile error: the pointee is const
 
-const d: *const i32 = &x
+const d: *const i32 = const &x
 d = &y       // compile error
 *d = 10      // compile error
 ```
@@ -136,6 +136,18 @@ Each question has exactly one place it can be answered. `var ptr: const *const i
 See [Variables](/docs/language/variables/#the-const-binding-rule) for the full `const` model.
 
 ---
+
+### Taking a const address
+
+`const &x` is the address of `x` as a `*const T`, whatever `x`'s own mutability. `unsafe const &x` is an `unsafe *const T`: the words come in the order of the type, and `const unsafe &x` is an error with a fix-it (S096E). It works wherever `&x` does.
+
+```kairo
+var x = 5
+var *p = const &x     // *const i32
+*p = 6                // error: writes through a pointer to const
+```
+
+Passing a plain `&x` where a `*const T` is expected warns (SC310W); the fix-it writes `const &x`. `const &x` is never the `&` marker of an `@inout` argument.
 
 ## Pointer Arithmetic
 
@@ -164,12 +176,20 @@ for var *it = v.begin(); it != v.end(); ++it { sum += *it }   // 6
 
 A pointer to `void` has no element size and cannot be stepped. A nullable pointer (`*T?`) must be checked first.
 
-A safe pointer must always stay within its allocation or exactly one past its end. Forming one outside that range (`&arr[0] - 1`, `&arr[0] + 5`) is a compile error when Tether can see it statically, and a runtime check at the arithmetic when the offset is runtime data. See [Forming versus dereferencing](/docs/language/tether-bounds/#forming-versus-dereferencing-and-one-past-the-end).
+A safe pointer must always stay within its allocation or exactly one past its end. Forming one outside that range (`&arr[0] - 1`, `&arr[0] + 5`) is a compile error when Tether can see it statically, and a runtime check at the arithmetic when the offset is runtime data. Both checks are planned with Tether; today the arithmetic compiles unchecked. See [Forming versus dereferencing](/docs/language/tether-bounds/#forming-versus-dereferencing-and-one-past-the-end).
 
 Pointer-to-pointer arithmetic (`p1 - p2`) is not permitted on safe pointers use `unsafe *T` for that.
 
 > [!CAUTION]
 > Safe pointer arithmetic needs provenance [Tether](/docs/language/tether-bounds/#pointer-arithmetic) can track. A safe pointer whose allocation Tether cannot determine (for example, one that came from C++ untracked) cannot be offset or dereferenced in safe code; use an `unsafe` block. Prefer array/vector indexing over pointer arithmetic when possible.
+
+A constant offset from the address of a fixed-array element that lands before the first element or past one past the last is an error (SC363E):
+
+```kairo
+var a: [i32; 4] = [1, 2, 3, 4]
+var p = &a[1]
+var q = p + 5     // error SC363E: offset 6 is outside 0..4
+```
 
 ### On raw pointers (`unsafe *T`)
 
@@ -310,7 +330,7 @@ See [Tether](/docs/language/tether/) for how allocation interacts with lifetime 
 |---|---|
 | `==` | Compares addresses do both pointers point to the same location? |
 | `!=` | Negation of `==` |
-| `<` `<=` `>` `>=` | Address order. On safe pointers, both operands must point into the same allocation (one-past included); otherwise it is a compile error |
+| `<` `<=` `>` `>=` | Address order. On safe pointers, both operands must point into the same allocation (one-past included); otherwise it is a compile error (planned with Tether; not diagnosed today) |
 | `===` | Null-aware equality on nullable pointers (`*T?`): true when both are non-null and the values they point to are equal (one level: on `(**T)?` it compares the `*T` addresses) |
 
 ```kairo
@@ -349,7 +369,7 @@ See [Functions](/docs/language/functions/#function-pointers) for function pointe
 
 ## Pointers and Nullable Types
 
-`*T` is non-null by construction. To represent a pointer that might not exist, use `*T?` which wraps the pointer in the standard [`Nullable<T>` system](/docs/language/nullables/#pointers-and-nullability).
+`*T` is non-null by construction. To represent a pointer that might not exist, use `*T?` which wraps the pointer in the standard [`Null<T>` system](/docs/language/nullables/#pointers-and-nullability).
 
 `*T?` reads as `(*T)?`: the `?` applies to the whole pointer type, so the pointer itself may be null. A pointer to a nullable value is a different type, written with parentheses as `*(T?)`: the pointer is never null, and the value it points to may be.
 
@@ -367,7 +387,7 @@ A nullable safe pointer is one pointer wide: null is stored as `0x0`, with no se
 | Dereference null | Cannot happen | Compile error (must check first) | Undefined behavior |
 | Tether tracked | Yes | Yes | No |
 
-`*T?` supports the same null-handling operators as any other nullable type. `unsafe *T` uses manual null comparison, it does not participate in the `Nullable<T>` system.
+`*T?` supports the same null-handling operators as any other nullable type. `unsafe *T` uses manual null comparison, it does not participate in the `Null<T>` system.
 
 ```kairo
 var p: *i32 = &x            // always valid, no null check needed
@@ -404,7 +424,7 @@ if maybe? {
 }
 
 // Const pointer
-var ptr: *const i32 = &x    // can change the pointer, cannot change the pointee
+var ptr: *const i32 = const &x    // can change the pointer, cannot change the pointee
 const ptr: *i32 = &x        // cannot change the pointer, can change the pointee
 
 // Pointer arithmetic

@@ -154,8 +154,24 @@ fn example() {
 
 Kairo's standard library lands inside `namespace kairo`, which is why a C++ translation unit sees Kairo's library under `kairo::` and its own under the unqualified `std::` it already uses. Nothing is renamed on the C++ side. Your own code lands in its module's namespace, the files you compile included, or, for a file outside every search directory, in a namespace named after the file's stem. See [Modules](/docs/language/modules/#module-paths-are-c-namespaces).
 
+
+### Moves out of a `T&` or `T*`
+
+A C++ `T&` or `T*` parameter borrows its argument. C++ can still move out of one with nothing in the signature showing it, so the compiler reads the callee's body when the header you import by name contains it: if the body binds the argument to a `T&&`, directly or through a function it passes the argument on to, the argument is moved-from after the call.
+
+```kairo
+ffi "c++" import "steal.h"   // template <class T> void steal(T &b) { T sink = std::move(b); }
+
+var h = Res(7)
+steal(&h)                    // h is moved-from: the body moves it out
+h.id                         // compile error: h is used after being moved
+```
+
+A body the compiler cannot read (defined in a `.cpp` file, a virtual call, a call through a pointer) is taken at its worst: the argument is moved-from after the call, and the error's note names the call and why it could not be read. This is `-fstrict-cxx-moves`, on by default. `-fno-strict-cxx-moves` assumes such a call does not move, and `--print-unchecked-assumptions` lists each assumption. A call into the C++ standard library that ships with the toolchain (libc++, and the C library), whose out-of-line functions have no visible body, is assumed not to move under either setting and is listed, so `std::getline(&f, &line)` in a loop compiles under strict too. A standard library function whose body is visible and moves the argument, such as `std::swap`, still moves it.
+
+
 > [!NOTE]
-> `inline "c++"` blocks are not supported. Use `ffi "c++"` to import declarations and call them as ordinary Kairo symbols. The older `__inline_cpp("...")` form is likewise removed.
+> `inline "c++"` and `inline "c"` blocks are not supported: writing one is a compile error (S095E), and `inline "asm"` inside `unsafe` is the only inline foreign block. Use `ffi "c++"` to import declarations and call them as ordinary Kairo symbols. The older `__inline_cpp("...")` form is likewise removed.
 
 ---
 
@@ -358,9 +374,9 @@ A C++20 concept imports as a constraint-only interface, and a function template 
 // concept.h
 #pragma once
 template <typename T>
-concept Addable = requires(T a, T b) { a + b; };
+concept Add = requires(T a, T b) { a + b; };
 
-template <Addable T>
+template <Add T>
 T add_twice(T a) { return a + a; }
 ```
 
@@ -376,7 +392,7 @@ fn main() -> i32 {
 ```
 
 > [!NOTE]
-> Not yet: a Kairo generic bounded by an imported concept (`fn <T impl Addable> add(a: T, b: T) -> T { return a + b }`) is rejected with R025E, because the concept's `requires` expression grants no operations on `T`. A bound whose body does not use `T`'s operations works: the imported concept is named by its own C++ name. A bound on a Kairo interface works: `fn <T impl Shape> twice(a: T)` becomes a `requires` clause over the concept the compiler emits for `Shape`, and a C++ call with a type that does not satisfy it fails with `'Bad' does not satisfy 'Shape_c'`. A bound on a generic class or struct is not translated (see [Generics](/docs/language/c-cpp-exposing/#generics)).
+> Not yet: a Kairo generic bounded by an imported concept (`fn <T impl Add> add(a: T, b: T) -> T { return a + b }`) is rejected with R025E, because the concept's `requires` expression grants no operations on `T`. A bound whose body does not use `T`'s operations works: the imported concept is named by its own C++ name. A bound on a Kairo interface works: `fn <T impl Shape> twice(a: T)` becomes a `requires` clause over the concept the compiler emits for `Shape`, and a C++ call with a type that does not satisfy it fails with `'Bad' does not satisfy 'Shape_c'`. A bound on a generic class or struct is not translated (see [Generics](/docs/language/c-cpp-exposing/#generics)).
 
 ### Template arguments, pointers and forwarding
 
@@ -391,6 +407,8 @@ A C++ function template with a forwarding pack (`template <class... Args> void e
 Overloaded C++ function templates are chosen as C++ chooses them, SFINAE included: an overload whose `enable_if` condition, `requires` clause, `decltype(...)` return type or `void_t` test fails for the arguments is not a candidate. So `cxx::std::make_unique<i32>(9)`, `make_unique<T[]>(n)` (through a header alias such as `using IntArr = int[];`, since `[T;]` in Kairo is a slice) and `make_shared` work, and `v.assign(n, x)` on a `cxx::std::vector` takes the count overload while `v.assign(a.begin(), a.end())` takes the iterator one. When every overload is removed, the error lists each with C++'s reason (`requirement 'std::is_integral_v<Pair>' was not satisfied`). Only the generic arguments you write are passed (`make_unique<i32>`); C++ deduces the rest from the arguments, so a variable passed through `Args&&` stays a reference to that variable. Inside a generic function, a call whose choice depends on `T` is decided for each instantiation.
 
 A C++ method with a ref-qualifier is called only on the object it accepts: `int q() &` on a variable, `int q() &&` on a temporary (`make().q()`), and with both declared a temporary calls the `&&` one. A method without a ref-qualifier can be called on either.
+
+A template body is compiled for the arguments a Kairo call gives it only when the C++ is compiled. If it does not compile (a member the type lacks, a copy it cannot make), the error is reported at the Kairo call (CL002E), with clang's message as the reason and its place in the header as a note. `--diag-cxx-chain` prints every instantiation step. C++ reports a failing instantiation once, at its first use.
 
 ## See also
 

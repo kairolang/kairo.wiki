@@ -461,7 +461,7 @@ fn main() -> i32 {
 }
 ```
 
-`crash!("why")` writes `why` and a newline to stderr, then aborts; `crash!()` writes nothing. The rest of the crash family ends the program the same way, each with a message the compiler builds (what failed and its `file:line:col`): `unwrap!` on null, a failed checked `as` into a closed enum, and a failed [asserting downcast](/docs/language/casting/#downcasting-base-to-derived) `p as *D`. Integer division or remainder by zero crashes the same way, with the message `kairo: division by zero`.
+`crash!("why")` writes `why` and a newline to stderr, then aborts; `crash!()` writes nothing. The rest of the crash family ends the program the same way, each with a message the compiler builds (what failed and its `file:line:col`): `unwrap!` on null, a failed checked `as` into a closed enum, and a failed [asserting downcast](/docs/language/casting/#downcasting-base-to-derived) `p as *D`. The library's checks stop the program the same way, with a message that names what failed: an index or range outside a slice, vector or string (`index 3 is out of bounds for length 3`), a string index off a character boundary (`index 2 is not on a char boundary of text of length 6`) and a map lookup of a missing key (`key is not in the map`). Integer division or remainder by zero crashes the same way, with the message `kairo: division by zero`.
 
 > [!NOTE]
 > A crash runs on a program that is already broken, so it does only what a signal handler may: one `write` of an already-built message (at most 4096 bytes) to stderr, then `abort()`, with any `SIGABRT` handler the program installed reset first. No allocation, no locks, no Kairo code runs. `crash!` is a macro defined in the builtin library ([what it may do](/docs/language/macros-builtin/)).
@@ -517,7 +517,7 @@ A bad cast or a null unwrap is a programmer error, not a recoverable condition. 
 
 ## Codegen
 
-Panics compile to zero-cost tagged return values. There are no [unwinding tables](/docs/language/attributes/#unwinding), no runtime exception handler, and no stack unwinding. A function marked `panic` returns a tagged union holding either the success value or one of the errors in its set, together with the source location where the error was raised. Every Kairo function, panicking or not, stays `noexcept` in its generated C++.
+Panics compile to zero-cost tagged return values. There are no [unwinding tables](/docs/language/attributes-builtin/#unwinding), no runtime exception handler, and no stack unwinding. A function marked `panic` returns a tagged union holding either the success value or one of the errors in its set, together with the source location where the error was raised. Every Kairo function, panicking or not, stays `noexcept` in its generated C++.
 
 At a call site, the compiler tests the tag where the call is, so arguments still run left to right and a call on the right of `&&` or `||` still runs only when that side is evaluated. On success, execution continues with the value. An error the caller doesn't handle is returned to its own caller as it is, keeping its tag and source location; the payload is moved, or copied as raw bytes when the two results have the same layout. A call in tail position (`return g()`) needs no test at all.
 
@@ -618,7 +618,7 @@ fn main() -> i32 {
 - [Assert](/docs/language/control-flow/#assert)
 - [Operator Overloading: `op panic`](/docs/language/operator-overloading/#op-panic)
 - [Exceptions & Panics](/docs/language/c-cpp-exceptions/)
-- [Unwinding](/docs/language/attributes/#unwinding)
+- [Unwinding](/docs/language/attributes-builtin/#unwinding)
 - [Requires and Panic](/docs/language/requires/#requires-and-panic)
 - [Where and Panic](/docs/language/where/#where-and-panic)
 - [Closure Modifiers](/docs/language/closures/#modifiers)

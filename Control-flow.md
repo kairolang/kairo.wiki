@@ -39,9 +39,21 @@ var z = if a == b => 2 else if b > 2 => 1 else => 0
 
 The form is `if cond => value else if cond => value else => value`. Every arm is one expression, and the final `else` is mandatory. All arms must produce the same type.
 
+When the arms have a [move-only](/docs/language/ownership/#move-types) type, an arm that names a local or a by-value parameter moves it into the value. An arm that names a field, an element, a `const` parameter or a pointer's target is [SC182E](/docs/language/diagnostics/#sc182e-an-if-arm-that-cannot-be-moved-or-copied): copy it or borrow it instead.
+
+```kairo
+fn pick(c: bool, m: M) -> M {
+    return if (c) => (m) else => M(2)        // moves the parameter m
+}
+
+fn field(c: bool, h: *H) -> M {
+    return if (c) => (h->m) else => M(2)     // error SC182E: a field is not moved
+}
+```
+
 #### Arms are expressions, not blocks
 
-A braced arm is an error ([S073E](/docs/language/diagnostics/#s073e-braced-value-arm-in-an-if-try-or-match-expression)), and the compiler offers a fix-it. An arm needs a value: `=>` with nothing after it is an error. For several statements, use a [statement expression](/docs/language/operators/#statement-expressions):
+A braced arm is an error ([S073E](/docs/language/diagnostics/#s073e-braced-value-arm-in-an-if-try-or-match-expression)), and the compiler offers a fix-it. An arm needs a value: `=>` with nothing after it is an error. For several statements, use a [statement expression](/docs/language/operators/#statement-expressions): So is `=>` followed by braces, in an `if` or a `match` arm: `=> { e }` loses its braces and `=> { x(); y(); }` loses its `=>` (the fix-it does either). A one-element set as an arm's value takes a trailing comma, `=> { e, }`; two or more elements and map literals are unaffected.
 
 ```kairo
 var v = if ready => ({ var t = load(); t.normalize(); (t.value); }) else => 0
@@ -142,9 +154,19 @@ for item in collection {
 }
 ```
 
-The range operators `..` and `..=` produce a `Range` object that implements the iterator protocol. Any type that defines `fn op in (self) -> yield T` is iterable. Defining `begin()` and `end()` on a Kairo class does not make it iterable. See [Operators](/docs/language/operators/#ranges) for the `Steppable` interface and [Operators](/docs/language/operator-overloading/#special-operators) for the `op in` overload. A `const` iterable uses `op in (const self)`; a type whose `op in` takes `self` cannot be iterated through a const value (SC063E). A plain binder is a copy of each element. Binding an element type that cannot be copied is SC182E; bind `*x` for the element's address.
+The range operators `..` and `..=` produce a `Range` object that implements the iterator protocol. Any type that defines `fn op in (self) -> yield T` is iterable. Defining `begin()` and `end()` on a Kairo class does not make it iterable. See [Operators](/docs/language/operators/#ranges) for the `Step` interface and [Operators](/docs/language/operator-overloading/#special-operators) for the `op in` overload. A `const` iterable uses `op in (const self)`, and so does any loop over a mutable iterable that has no `*x` binder, so a by-value parameter a loop only reads is passed by reference; a type whose `op in` takes `self` cannot be iterated through a const value (SC063E). A plain binder is a copy of each element of a copyable type; a binder of a non-copyable element borrows it read-only, and a `const` binder always borrows. A binder with a written type converts into a new value, as `var y: T = elem` does.
+
+```kairo
+for y: i64 in xs { }     // converts each element to i64
+for const s in names { } // borrows, no copy
+for s in names { }       // borrows when string is not copyable here
+```
+
+Over a generator (a call of a `-> yield T` function, or a `Yield<T>` value) a move-only element is moved into the binder instead: the generator gives each value up when it is resumed. The binder is then an ordinary variable; it can be passed on, and reading it after that is SC052E. Bind `*x` for the element's address. Over a generator whose declaration yields a pointer (`-> yield *T`, such as a map's `keys()`, which yields `*const K`), a single `*k` or `const *k` binder is the pointer the generator yielded, as over an `op in` that yields `*T`: `k->copy()` copies the key, `k.copy()` the pointer. A plain binder there is the pointer itself.
 
 An [imported C++ class](/docs/language/c-cpp-calling/) iterates the way a C++ range-based `for` does: through its member `begin()` and `end()`, or else through free `begin()` and `end()` functions found by argument-dependent lookup.
+
+The header expression is evaluated once. The temporaries a call in it creates live until the loop ends: the object a method is called on, a value passed to a `const` parameter, and what those are built from. `for line in read_file(path).lines()` and `for part in text.split(';')` are safe, because the generator reads its receiver and its pattern on every step. Each is destroyed once, after the last iteration, however the loop is left. A temporary created inside an `if`, `&&`, `||` or `??` arm of the header, or as an element of an array literal header, ends before the loop starts; bind it to a variable first.
 
 ### Multi-variable iteration
 
@@ -536,7 +558,7 @@ This is equivalent to `#if` / `#elif` / `#else` in C/C++, but operates on Kairo'
 
 ## Branch Hints
 
-Kairo provides [attributes](/docs/language/attributes/#branch-hints) to communicate branch likelihood to the compiler's optimizer. These map directly to LLVM's branch weight metadata and `__builtin_expect` semantics in the generated code.
+Kairo provides [attributes](/docs/language/attributes-builtin/#branch-hints) to communicate branch likelihood to the compiler's optimizer. These map directly to LLVM's branch weight metadata and `__builtin_expect` semantics in the generated code.
 
 ```kairo
 @likely if hot_path {
@@ -554,7 +576,8 @@ Kairo provides [attributes](/docs/language/attributes/#branch-hints) to communic
 |---|---|
 | `@likely` | The condition is expected to be true in the common case |
 | `@unlikely` | The condition is expected to be false in the common case |
-| `@unreachable` | The branch should never execute if it does, behavior is undefined |
+| `@unpredictable` | The condition follows no pattern; the optimizer may select between both sides instead of branching |
+| `@unreachable` | Reserved: rejected with SC116E; use `__builtin_unreachable()` |
 
 ### Hints on `else` and `else if`
 
@@ -603,21 +626,21 @@ fn sum(xs: *i32, n: usize) -> i32 {
 
 `@assume(x > y) foo()` on one line is an error, with a fix-it that puts `foo()` on its own line: the attribute form would suggest the assumption applies to `foo()`, and it does not. The condition must be a `bool`, and `@assume` takes exactly one.
 
-A false assumption is undefined behavior. The compiler does not check it and may build code that is wrong for every input that breaks it; use [`assert`](/docs/language/control-flow/) when you want a check that is verified at run time.
+In an optimized build a false assumption is undefined behavior: the compiler does not check it and may build code that is wrong for every input that breaks it.
 
-`@unreachable` is a hard assertion to the optimizer that the marked branch is dead code. If execution reaches an `@unreachable` branch at runtime, the behavior is undefined the compiler is free to eliminate the branch entirely and may miscompile surrounding code under that assumption.
+An unoptimized build (`-O0`, which is the `debug` profile) checks it instead. The condition is evaluated, and a false one stops the program with a trap at that `@assume`, so a debugger shows the line of the assumption that did not hold. Nothing is printed. From `-O1` up the check is gone and the condition is not evaluated, so do not put a call the program relies on inside it. Use [`assert`](/docs/language/control-flow/) when you want a check that stays in every build.
+
+Outside an [`unsafe`](/docs/language/unsafe/) block, `@assume` and `__builtin_unreachable()` are a warning ([SC362W](/docs/language/diagnostics/#sc362w-an-unchecked-assumption-outside-unsafe)) from `-O1` up, where the assert is stripped and a false condition is undefined behavior. At `-O0` the condition is asserted and there is no warning. Wrapping the statement in `unsafe` acknowledges the risk:
 
 ```kairo
-match direction {
-    case .North { /* ... */ }
-    case .South { /* ... */ }
-    case .East  { /* ... */ }
-    case .West  { /* ... */ }
-    @unreachable default {
-        // optimizer assumes this is dead code
-    }
+fn f(n: i32) -> i32 {
+    @assume(n > 0)             // warning at -O1 and above
+    unsafe { @assume(n > 1) }  // acknowledged: no warning
+    return n
 }
 ```
+
+`@unreachable` is reserved for a branch that never executes. It is not implemented: it is rejected with [SC116E](/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported). See [`@unreachable`](/docs/language/attributes-builtin/#unreachable). To tell the optimizer a point is never reached, call `__builtin_unreachable()`; reaching it is undefined behavior, and outside `unsafe` it warns from `-O1` up (SC362W).
 
 Branch hints cannot be applied to `eval if` branches compile-time branches are resolved before codegen and have no runtime cost to optimize.
 
@@ -695,6 +718,6 @@ For C++ developers the following C++ constructs have no equivalent in Kairo:
 - [Eval](/docs/language/eval/)
 - [Functions](/docs/language/functions/)
 - [Variables](/docs/language/variables/#scope-and-lifetime)
-- [Attributes](/docs/language/attributes/#branch-hints)
+- [Attributes](/docs/language/attributes-builtin/#branch-hints)
 
-`for *x` over a generator binds a pointer to const unless the generator yields a mutable place, so a write through `x` that would land in a copy is an error (SC071E).
+Over a type's own `op in`, including the builtin containers, what `op in` yields decides the binders: `for *x` needs an `op in` that yields `*T`, and over a const container it is `for const *x` (SC298E otherwise). Over a map, `for (k, v) in m` copies each key and value, and `for (k, *v) in m` binds a pointer to the stored value, so `*v = x` changes the map; a key is never writable through a loop. Each plain binder in a binder list is a copy of its part, and a part that cannot be copied is SC182E at that binder; over a pointer part the fix-it inserts `const *` before the name. `for (const *k, const *v) in m` reads every entry with no copy. Over a generator value the tuple is given up at each step, and its parts are moved into the binders. Over a generator value, `for *x` binds a pointer to const unless a mutable place is yielded (SC071E for a write through it). See [Iteration: `op in` and loop binders](/docs/language/operator-overloading/#iteration-op-in-and-loop-binders).
