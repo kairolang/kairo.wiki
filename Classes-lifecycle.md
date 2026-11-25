@@ -51,7 +51,7 @@ Assigning the whole local a new value, `f = File("next.txt")`, makes it usable a
 
 `finally()` ends a local variable declared in the function or closure that calls it. On a parameter, `self`, a field, a global or a static it is an error, since their owner destroys them ([SC305E](/docs/language/diagnostics/#sc305e-finally-on-something-that-is-not-a-local)); on a local whose type has nothing to destroy (`i32`, a pointer, a class with no destructor) it does nothing and warns (SC305W). Not supported yet ([SC116E](/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported)): a fixed-size array, a local of an `eval fn`, the variable of a C-style `for`, and a call inside a `finally { }` block. In a generic function, `finally()` on a local of type `T` runs the destructor in each instance whose type has one and does nothing for a type without one.
 
-A move out of a local ends it too: a [move is destructive](/docs/language/ownership/#moved-from-state), so nothing is destroyed for the moved-from local at the end of its scope, and `finally()` on it afterwards is the same error as any other use of a moved-from binding. A heap object is destroyed with `@destroy` (see [Freeing memory](#freeing-memory)). The destructor itself, `fn op finally(self)`, is unchanged.
+A move out of a local of a Kairo MOVE class ends it too: a [move is destructive](/docs/language/moves/#destructive-moves) in the cases listed there (a plain function body, a whole local moved by value), so nothing is destroyed for the moved-from local at the end of its scope. In the other cases the moved-from object is destroyed as in C++. `finally()` on a moved-from local is the same error as any other use of a moved-from binding. A heap object is destroyed with `@destroy` (see [Freeing memory](#freeing-memory)). The destructor itself, `fn op finally(self)`, is unchanged.
 
 ### Constructors and destructors never panic
 
@@ -98,7 +98,7 @@ heap.init()
 @destroy heap // runs the destructor, then frees the object through the allocator
 ```
 
-`@destroy` runs the destructor, which here frees the buffer owned by the `data` member, and then returns the object's own storage to the allocator. (Running a destructor without freeing, `x.finally()`, is planned for 0.3.)
+`@destroy` runs the destructor, which here frees the buffer owned by the `data` member, and then returns the object's own storage to the allocator. To run a destructor without freeing the storage, see [Running cleanup early](#running-cleanup-early).
 
 Memory that comes from or goes to C++ code uses C++'s own allocation: `@cxx::new T(args)` is a plain C++ `new T(args)` (it returns an `unsafe *T`), and `@cxx::delete p` is `delete p`. See [C++ memory](/docs/language/c-cpp-memory/).
 

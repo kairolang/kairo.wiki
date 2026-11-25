@@ -122,8 +122,8 @@ The `...` prefix on a parameter name accepts any number of arguments of the same
 ```kairo
 fn sum(...xs: i32) -> i32 {
     var total = 0
-    for i in 0..xs.len {
-        total += xs.data[i]
+    for i in 0..xs.size() {
+        total += xs[i]
     }
     return total
 }

@@ -141,7 +141,7 @@ A subclass outside the module uses a `prot` member the way C++ allows a protecte
 
 `prot` statics and nested types have no such restriction.
 
-The C++ that Kairo generates keeps these levels: a `priv` member is `private:` and a `prot` one `protected:`, and the class names its file's functions and types as friends. C++ has no "module" access, so in a file under a `module.k` a `prot` member is `public:` in C++, and Kairo alone keeps it to the module. A C++ program that includes the module sees the members as Kairo has them (see [What crosses an include](/docs/language/c-cpp-exposing/#what-crosses-an-include)).
+C++ code that includes the file sees these levels: a `priv` member is `private:` and a `prot` one `protected:`, and the class names its file's functions and types as friends. C++ has no "module" access, so in a file under a `module.k` a `prot` member is `public:` to C++, and Kairo alone keeps it to the module. A C++ program that includes the module sees the members as Kairo has them (see [What crosses an include](/docs/language/c-cpp-exposing/#what-crosses-an-include)).
 
 ### Default visibility
 
@@ -359,7 +359,7 @@ class <T> Stack {
     }
 
     fn pop(self) panic -> T {
-        if self.items.length() == 0 {
+        if self.items.size() == 0 {
             panic StackUnderflow {}
         }
         return self.items.pop()
@@ -475,7 +475,7 @@ A method may be named `test`, and a C++ method named `test` can be called; `test
 
 ## `inline` Methods
 
-`inline` puts the body in the interface: importers compile it themselves. Use it for small functions on hot paths, and for functions the C++ compiler calls on your behalf (coroutine promises and awaiters).
+`inline` puts the body in the interface: importers compile it themselves. Use it for small functions on hot paths, and for functions the compiler calls on your behalf (coroutine promises and awaiters).
 
 ```kairo
 pub class Gate {
@@ -484,7 +484,7 @@ pub class Gate {
 }
 ```
 
-Every module that uses `Gate` compiles `is_open` itself, so a call to it can be inlined there. Every `inline` method of a class goes with the class, whether or not Kairo code calls it, because the C++ compiler may call methods Kairo never sees (`await_ready`, `initial_suspend`, ...). The class definition itself is unchanged: the bodies are emitted after it, outside it. See [Functions](/docs/language/functions-declarations/#inline) for the rules.
+Every module that uses `Gate` compiles `is_open` itself, so a call to it can be inlined there. Every `inline` method of a class goes with the class, whether or not Kairo code calls it, because the compiler may call methods no Kairo code names (`await_ready`, `initial_suspend`, ...). See [Functions](/docs/language/functions-declarations/#inline) for the rules.
 
 `inline` is allowed on `virtual` and `override` methods. If every virtual method of a class is `inline`, the class has no key function, so its vtable is emitted in every object that uses the class. That is correct; it costs only size.
 

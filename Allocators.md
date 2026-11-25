@@ -29,7 +29,41 @@ How it works, and what is fixed for compatibility, is under [The global allocato
 
 An allocator with RAII semantics it frees everything it allocated when it leaves scope.
 
+`@create`, `alloc_raw` / `free_raw` and `string` follow the open scope. The vector, the hash map and the hash set do too:
+
+- A container built inside an open scope takes its block from the innermost scope, and grows and frees through it.
+- A container whose block came from elsewhere keeps that allocator when it grows inside another scope: growth, a rehash and replacing a block go to the owner of the old block.
+- An empty container has no block, so its first block comes from the scope in effect when it is first allocated.
+- Zeroed allocation in a scope is the scope's allocation plus a clear.
+- A container that outlives its scope dangles, the same Tier N escape as a pointer below. The escape check does not follow container or string values, so no warning is given.
+
+Coroutine frames and direct C `malloc` calls are not scope-aware.
+
 A pointer allocated through a scoped allocator that escapes the allocator's scope is [**Tier N**](/docs/language/tether-proof-model/#the-residual-table). The arena frees the memory at scope end; no smart pointer and no runtime check rescues a pointer to freed arena memory (and across threads, the free races the access). The escape increments the allocation's epoch at the scope close, so the escaping pointer fails C1 by the same machinery as any other dangling pointer. The only fix is restructuring: allocate through the global allocator, or move the scoped boundary outward.
+
+### Arena allocators
+
+`@set_scoped_allocator(A)` on a [function or block](/docs/language/attributes-builtin/#set_scoped_allocator) opens a scope of `A` for its body. On a class or struct, each object owns an arena of `A`, freed when the object is destroyed, and every method of the type allocates from it. For that, `A` implements `ArenaAllocator`: the five static allocator functions plus static `arena_open`, `arena_close`, `arena_enter`, `arena_leave` and `arena_range`.
+
+| Function | Job |
+|---|---|
+| `arena_open() -> usize` | Makes a new, empty arena and returns its handle, never 0 |
+| `arena_close(arena)` | Frees every block of the arena, and the arena |
+| `arena_enter(arena) -> usize` | Makes `arena` the one `alloc` serves; returns the handle it replaces (0 when none) |
+| `arena_leave(previous)` | Makes `previous` current again |
+| `arena_range(arena) -> (unsafe *u8, unsafe *u8)` | The half-open address range `[lo, hi)` of the arena's blocks, fixed for its life |
+
+```kairo
+@set_scoped_allocator(Arenas)
+class Log {
+    pub var text: string
+    fn add(self, s: string) { self.text.push_str(s) }   // allocates from this Log's arena
+}
+```
+
+The object carries two hidden fields (16 bytes) and is move-only unless it writes a `@copy` constructor. A derived class does not inherit the arena. Nested scopes of one allocator type work: a function that calls itself under `@set_scoped_allocator(A)` opens one scope per call, and a single range serves them all.
+
+**The escape.** A value that owns arena memory and leaves its object (a copy of a string or vector field returned, a field moved out) points into an arena that is freed with the object. This is undefined behaviour, and no diagnostic reports it yet. Keep such values inside the object, or copy them into global memory before they leave.
 
 ### Freestanding allocator
 
@@ -70,16 +104,16 @@ unsigned char *kairo_global_realloc(unsigned char *ptr, size_t old_size, size_t 
 unsigned char *kairo_global_alloc_zeroed(size_t size, size_t align);
 ```
 
-- The runtime defines all five **weakly**, as `System`: mimalloc's allocation, free, realloc and zeroed allocation up to an alignment of `2 * sizeof(void *)`, its aligned variants past it. `resize` grows nothing and keeps any shrink, except a shrink from above 128 words to 128 words or less, which it refuses (`false`) so `realloc` moves the block: mimalloc's small free cannot release a block from a large page.
+- The runtime defines all five **weakly**, as `System`: mimalloc's allocation, free, realloc and zeroed allocation up to an alignment of `2 * sizeof(void *)`, its aligned variants past it. `resize` grows a block in place within mimalloc's block, or within a large block's mapping, and keeps any shrink. It refuses (`false`) a shrink from above 128 words to 128 words or less, so `realloc` moves the block: mimalloc's small free cannot release a block from a large page. On Linux, a block of 128 KiB or more may be a mapping, and a shrink of one to below 128 KiB is refused too.
 - The file that writes `@set_global_allocator(A)` defines all five **strongly**, each a forwarder to `A`'s static function of the same name. A strong definition beats a weak one, so the program gets `A`. Two strong definitions are the duplicate-symbol error described above.
 - C or C++ code can supply the global allocator the same way: define the five symbols (with C linkage) in any object of the link.
 - Without LTO, a call through `Global` is one direct call to the symbol. With LTO the forwarder, and `A`'s functions where they are inline, inline into the caller.
 
-The contract is `Allocator`'s: `align` is a power of two and `size` is never 0 (the front end handles both before an allocator is reached); `free` gets the size and alignment the block was made with, or the new size of its last successful `resize`/`realloc`; failure is a null return, never an abort; a failed `resize` or `realloc` leaves the block as it was; every function is thread-safe. `resize` never moves the block (`false`: nothing changed); `realloc` may (null: nothing changed). The names, the argument order and these types are fixed across compiler versions, so objects built by different Kairo releases, and hand-written C, link together.
+The contract is `Allocator`'s: `align` is a power of two and `size` is never 0 (the front end handles both before an allocator is reached); `free` gets the size and alignment the block was made with, or the new size of its last successful `resize`/`realloc`; failure is a null return, never an abort; a failed `resize` or `realloc` leaves the block as it was; every function is thread-safe. `resize` never moves the block (`false`: nothing changed); `realloc` may (null: nothing changed). Every function returns with the [scoped-allocator](#scoped-allocator) stack as it found it: one that opens a scope closes it before it returns. The optimiser relies on this: it treats a call to the global allocator as one that cannot open or close a scope, so the choice a `@create` made between the innermost scope and the global allocator still holds at the `@destroy` after it. The names, the argument order and these types are fixed across compiler versions, so objects built by different Kairo releases, and hand-written C, link together.
 
 ### `ScopeFrame`
 
-A [scoped allocator](#scoped-allocator) in effect is one `ScopeFrame` on the stack of the function that opened it, linked into a per-thread stack (`scope_top`; a plain global on targets with no threads). Allocation goes to the top frame; `free` goes to the frame whose range holds the address, or to the global allocator when none does. Code built by different compiler versions shares this stack, so the frame's layout is ABI: seven pointer-sized fields, in this order, with no padding between them:
+A [scoped allocator](#scoped-allocator) in effect is one `ScopeFrame` on the stack of the function that opened it, kept in a per-thread stack of chunks of 16 frames each (a plain global on targets with no threads), so the frames of nested scopes are contiguous within a chunk. Allocation goes to the top frame; `free` goes to the frame whose range holds the address, or to the global allocator when none does. Code built by different compiler versions shares this stack, so the frame's layout is ABI: eight pointer-sized fields, in this order, with no padding between them (64 bytes on a 64-bit target):
 
 | # | Field     | Type                                                          |
 |---|-----------|---------------------------------------------------------------|
@@ -89,7 +123,8 @@ A [scoped allocator](#scoped-allocator) in effect is one `ScopeFrame` on the sta
 | 3 | `realloc` | `unsigned char *(*)(unsigned char *ptr, size_t old, size_t new, size_t align)` |
 | 4 | `lo`      | `unsigned char *`, the first address the allocator hands out   |
 | 5 | `hi`      | `unsigned char *`, one past the last                           |
-| 6 | `prev`    | `ScopeFrame *`, the frame below, or null                       |
+| 6 | `agg_lo`  | `unsigned char *`, the lowest `lo` of this frame and every frame below it |
+| 7 | `agg_hi`  | `unsigned char *`, the highest `hi` of this frame and every frame below it |
 
 The four functions are the allocator's static functions, with the same contract as the global symbols. `lo`/`hi` are the allocator's `range()` when the scope opened. Reordering, removing or retyping a field is an ABI break between objects built by different compiler versions.
 
@@ -97,7 +132,7 @@ The four functions are the allocator's static functions, with the same contract 
 
 ### Sharing the heap with C and C++
 
-On ELF targets (Linux, FreeBSD, NetBSD) and on WebAssembly, the bundled mimalloc also replaces `malloc` and `free` for the whole program, so C, C++ and Kairo share one heap and a block may cross between them: a block `System` allocated may be released by C's `free`. On Windows and Apple targets it does not (those keep the CRT heap and malloc zones): there a block Kairo allocates is freed by Kairo, and a block C or C++ allocates is freed by C or C++.
+On ELF targets (Linux, FreeBSD, NetBSD) and on WebAssembly, the bundled mimalloc also replaces `malloc` and `free` for the whole program, so C, C++ and Kairo share one heap and a block may cross between them: a block `System` allocated may be released by C's `free`, with one exception. On Linux a Kairo block of 128 KiB or more may be a mapping of its own, outside mimalloc, so that it can grow without a copy; C's `free` or `realloc` of such a block crashes. Release a large Kairo block with Kairo (`free_raw`, `@destroy`, or by dropping its owner). Kairo freeing a block C allocated, of any size, works everywhere. On Windows and Apple targets it does not (those keep the CRT heap and malloc zones): there a block Kairo allocates is freed by Kairo, and a block C or C++ allocates is freed by C or C++.
 
 ## Allocators and C++
 
@@ -111,3 +146,7 @@ In the C++ an including file sees (a `kcc` `#include "x.k"`, an `--emit-headers`
 - [Allocators & Ownership (C++)](/docs/language/c-cpp-memory/)
 - [Unsafe](/docs/language/unsafe/)
 - [Built-in Attributes](/docs/language/attributes-builtin/#create-and-destroy)
+
+## Optimisation
+
+Above `-O0`, an allocation made through the global heap directly (`@create(in: Global)`, `@alloc(in: Global)`) is optimised like `malloc` and `free`: an allocation that is never used is removed with its free, and stores into memory freed right after are dropped. An allocation that is removed cannot fail. Scoped, arena and user allocators are never treated this way; `--disable-kairo-pass=alloc-model` turns it off.

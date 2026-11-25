@@ -131,10 +131,7 @@ extend Point impl Draw {
 }
 ```
 
-The compiler verifies at the `extend` declaration that all interface requirements are satisfied. Missing methods are a compile error.
-
-> [!NOTE]
-> The current compiler does not report missing methods at the `extend` declaration yet. See [Implementation Status](/docs/status/#not-diagnosed).
+The compiler verifies at the `extend` declaration that all interface requirements are satisfied. A requirement that is not met is SC162E at the `impl` clause, with a note for each missing requirement and a fix-it that inserts a stub for each missing method. When only associated types are missing, the error is SC161E.
 
 A type can conform to multiple interfaces through separate `extend` blocks:
 
@@ -253,7 +250,7 @@ extend Point {
 }
 ```
 
-An extension member with no modifier is `priv`, or `prot` when the `extend` block's file is under a `module.k`, like any other declaration; the members of an `extend X impl I` block are the exception, `pub` unless marked, since they implement the interface wherever the conformance is used. A `priv` extension member is visible only inside the file that contains the `extend` block, not everywhere the type is visible. `prot` reaches every file of the module.
+An extension member with no modifier is `priv`, or `prot` when the `extend` block's file is under a `module.k`, like any other declaration; the members of an `extend X impl I` block are the exception, `pub` unless marked, since they implement the interface wherever the conformance is used. A `priv` extension member is visible in the file that contains the `extend` block and in the type's own body (the methods declared inside the type, in the type's file), and nowhere else the type is visible. `prot` reaches every file of the module.
 
 An `extend` in another file of the type's module reads the type's `prot` members (written, or unmarked under the `module.k`), so a large class can be split across the files of one module; its `priv` members stay with the file that declares the type.
 
@@ -292,7 +289,7 @@ The error names the file whose extension declares the member and offers the impo
 
 ## Extensions that exist only where a name is declared
 
-An extension whose `requires` clause asks [`__builtin_is_declared<P>()`](/docs/library/core/intrinsics/#__builtin_is_declared) exists only in the files that declare `P`. A library can then bridge to a C++ type without importing its header: the members are there in a file that imports the header, and absent, with nothing of the C++ type in its generated code, in a file that does not.
+An extension whose `requires` clause asks [`__builtin_is_declared<P>()`](/docs/library/core/intrinsics/#__builtin_is_declared) exists only in the files that declare `P`. A library can then bridge to a C++ type without importing its header: the members are there in a file that imports the header, and absent, with nothing that refers to the C++ type, in a file that does not.
 
 ```kairo
 // bridge.k: imports no C++ header

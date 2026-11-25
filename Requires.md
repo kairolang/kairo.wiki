@@ -41,7 +41,7 @@ error: requires expression is not compile-time evaluable
 
 Multiple conditions are combined with boolean operators in a single expression:
 
-Kairo decides the clause for the arguments a declaration is used with: `T impl I` and `T derives B` are truth values and combine with `!`, `&&`, `||` and parentheses. A false clause is an error at the use (SC300E) naming the part that is false. Among overloads, one whose clause is false for the call is not a candidate, so `requires T impl I` and `requires !(T impl I)` never tie; a clause that cannot be decided (an `eval fn`, the `sizeof` of a struct) is checked by the C++ compiler.
+Kairo decides the clause for the arguments a declaration is used with: `T impl I` and `T derives B` are truth values and combine with `!`, `&&`, `||` and parentheses. A false clause is an error at the use (SC300E) naming the part that is false. Among overloads, one whose clause is false for the call is not a candidate, so `requires T impl I` and `requires !(T impl I)` never tie; a clause that cannot be decided (an `eval fn`, the `sizeof` of a struct) is not decided during type checking: a false clause is reported later, when the declaration is instantiated.
 
 ### Choosing among overloads
 
@@ -49,7 +49,7 @@ Among overloads, one whose clause is false is not a candidate. Of the rest, a mo
 
 ```kairo
 fn safe_index(arr: [i32], i: i32) -> i32
-  requires i >= 0 && i < arr.length() {
+  requires i >= 0 && i < arr.size() {
     return arr[i]
 }
 ```
@@ -85,7 +85,7 @@ fn <T> save(data: T) requires T impl Serialize { ... }
 
 An `X impl I` conjunct of a `requires` clause, on a function, a member, an extension or a class, gives the body `I`'s members on `X`, as a bound in the parameter list does. `X` may be an associated type.
 
-Either way, the bounds are all a generic body can rely on. The body is checked once, where it is defined, against its bounds, never per instantiation. Calling a method no bound declares is a compile error in the generic itself, even if every type it is ever instantiated with happens to have that method. See [Type parameter constraints](/docs/language/generics/#type-parameter-constraints) and [Generic Bodies](/docs/language/interfaces/#generic-bodies).
+Either way, the bounds are all a generic body can rely on. The body is checked once, where it is defined, against its bounds, never per instantiation. Calling a method no bound declares is a compile error in the generic itself, even if every type it is ever instantiated with happens to have that method. A call inside the body to a bounded function, constructor or cast is checked the same way: the callee's own `requires` clause is read, imported or not, and the caller's bounds must grant it, or the call is an error in the generic itself (R051E or R025E). See [Type parameter constraints](/docs/language/generics/#type-parameter-constraints) and [Generic Bodies](/docs/language/interfaces/#generic-bodies).
 
 ### Unifying types: `__builtin_is_same`
 
@@ -232,8 +232,8 @@ struct PortRange {
 }
 
 fn parse_port(input: string) panic -> i32
-  requires input.length() > 0 {
-    var port = std::parse<i32>(input)
+  requires input.size() > 0 {
+    var port = input.try_parse<i32>()
     if port < 0 || port > 65535 {
         panic PortRange { port: port }
     }
@@ -269,7 +269,7 @@ class <T> InlineBuffer
 // Requires on an interface method
 interface Validator {
     fn validate(self, input: string) -> bool
-      requires input.length() > 0
+      requires input.size() > 0
 }
 
 // Requires with eval function

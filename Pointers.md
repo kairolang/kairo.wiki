@@ -171,12 +171,14 @@ p = p - 1                // ok: back to the last element
 ```kairo
 var v: [i32] = [1, 2, 3]
 var sum = 0
-for var *it = v.begin(); it != v.end(); ++it { sum += *it }   // 6
+var *first = &v[0]
+var *last = first + v.size()
+for var *it = first; it != last; ++it { sum += *it }   // 6
 ```
 
 A pointer to `void` has no element size and cannot be stepped. A nullable pointer (`*T?`) must be checked first.
 
-A safe pointer must always stay within its allocation or exactly one past its end. Forming one outside that range (`&arr[0] - 1`, `&arr[0] + 5`) is a compile error when Tether can see it statically, and a runtime check at the arithmetic when the offset is runtime data. Both checks are planned with Tether; today the arithmetic compiles unchecked. See [Forming versus dereferencing](/docs/language/tether-bounds/#forming-versus-dereferencing-and-one-past-the-end).
+A safe pointer must always stay within its allocation or exactly one past its end. Forming one outside that range (`&arr[0] - 1`, `&arr[0] + 5`) is a compile error when Tether can see it statically, and a runtime check at the arithmetic when the offset is runtime data. Both checks are planned with Tether; today the arithmetic compiles unchecked, and a predicate that does it is never run on elements ahead of a scan. See [Forming versus dereferencing](/docs/language/tether-bounds/#forming-versus-dereferencing-and-one-past-the-end).
 
 Pointer-to-pointer arithmetic (`p1 - p2`) is not permitted on safe pointers use `unsafe *T` for that.
 

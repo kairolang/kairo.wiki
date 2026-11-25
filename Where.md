@@ -191,29 +191,13 @@ Overloads in one `where` group may differ in `panic`. A call through the group m
 
 ## Where and unsafe
 
-`where` constraints and `unsafe` overloads are in separate namespaces. Safe overloads dispatch among themselves based on `where` conditions. Unsafe overloads are selected explicitly by the caller with the `unsafe` keyword and do not participate in `where`-based dispatch:
+An `unsafe` function takes no part in `where` dispatch: a `where` clause on one is an error (SC228E).
 
 ```kairo
-// Safe dispatch: where selects between these
-fn access(data: [i32], index: i32) -> i32
-  where index >= 0 && index < data.length() {
-    return data[index]
-}
-
-fn access(data: [i32], index: i32) -> i32 {
-    return 0   // fallback
-}
-
-// Unsafe overload: separate namespace, caller selects explicitly
-fn access(data: [i32], index: i32) unsafe -> i32 {
-    return data[index]   // no bounds check
-}
-
-var a = access(data, 5)          // safe dispatch
-var b = unsafe access(data, 5)   // unsafe overload, no where dispatch
+fn access(i: i32) unsafe -> i32 where i >= 0 { return i }   // error [SC228E]
 ```
 
-See [Unsafe](/docs/language/unsafe/) for the unsafe overload model.
+An unsafe function beside safe ones with the same parameter types is not supported yet: it is one function declared twice (R039E). See [Unsafe functions](/docs/language/unsafe/#unsafe-functions).
 
 ---
 
@@ -231,7 +215,7 @@ class <T> Buffer
 // compile error: where on an interface method interfaces are zero-cost, use requires
 interface Validator {
     fn validate(self, input: string) -> bool
-      where input.length() > 0
+      where input.size() > 0
 }
 ```
 
@@ -258,8 +242,8 @@ struct NotPositive {
 }
 
 fn parse_positive(input: string) panic -> i32
-  where input.length() > 0 {
-    var n = std::parse<i32>(input)
+  where input.size() > 0 {
+    var n = input.try_parse<i32>()
     if n <= 0 { panic NotPositive { value: n } }
     return n
 }
@@ -268,13 +252,11 @@ fn parse_positive(input: string) -> i32 {
     return 0
 }
 
-// Where coexisting with unsafe overload
+// Dispatch at the call
 fn divide(a: i32, b: i32) -> i32 where b != 0 { return a / b }
 fn divide(a: i32, b: i32) -> i32               { return 0 }
-fn divide(a: i32, b: i32) unsafe -> i32        { return a / b }  // no check
 
 var result = divide(10, 0)          // 0 (fallback)
-var fast   = unsafe divide(10, 2)   // 5 (unsafe, no dispatch)
 ```
 
 ## See also

@@ -1,5 +1,5 @@
 
-import '../../../styles/math.css';
+import '@/styles/math.css';
 
 # Proof Model
 

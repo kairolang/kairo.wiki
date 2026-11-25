@@ -37,15 +37,18 @@ var @inout y: i32  // compile error
 
 ## How `x: T` is passed
 
-For a plain `x: T` parameter of a Kairo function, the compiler picks between passing by value and passing by `const T&`. Scalars, pointers, `fn` values and trivially copyable records go by value. A record that is not trivially copyable (a `string`, a vector, a map, a class with a copy constructor) goes by `const T&` when the function never mutates the parameter (reading it, or iterating it with a loop that has no `*x` binder, is not a mutation): no assignment to it or a field of it, no non-`const` method call on it, no `&x`, no `@inout` or `@move` argument, no `return x`, no use in a closure. A parameter the body does mutate gets its own copy, as before, and a `@move` class always goes by value, since taking ownership is the point. This is why Kairo has no separate mode for `const T&`.
+For a plain `x: T` parameter of a Kairo function, the compiler picks between passing by value and passing by `const T&`. Only a function that stays in its own translation unit is eligible: a `priv` function (written, or through an enclosing `priv` scope, or by default outside a module) or a function local to another function. A function other files can call (`pub`, `prot`, `internal`, `ffi`) keeps the written by-value signature, because another file declares it from that signature alone and the body must not change how it is called. Scalars, pointers, `fn` values and trivially copyable records go by value. A copyable record that is not trivially copyable (a class with a copy constructor) goes by `const T&` when the function never mutates the parameter (reading it, or iterating it with a loop that has no `*x` binder, is not a mutation): no assignment to it or a field of it, no non-`const` method call on it, no `&x`, no `@inout` or `@move` argument, no `return x`, no use in a closure. A parameter the body does mutate gets its own copy, as before, and a `@move` class always goes by value, since taking ownership is the point. A move-only type (a `string`, a vector, a map, a set, a `@move` class) is passed by value and moved in: the compiler infers no reference for it and does not warn. This is why Kairo has no separate mode for `const T&`.
 
 When the compiler passes a parameter by reference this way, it warns that the parameter is never mutated and offers a fix-it that adds `const`:
 
 ```kairo
-fn length(s: string) -> usize { return s.length() }
-//        ^ warning: parameter 's' is never mutated; declare it 'const'
-fn length(const s: string) -> usize { return s.length() }   // same code, no warning
+// Name is a class with a copy constructor
+fn size_of(n: Name) -> usize { return n.size() }
+//         ^ warning: parameter 'n' is never mutated; declare it 'const'
+fn size_of(const n: Name) -> usize { return n.size() }   // same code, no warning
 ```
+
+The warning is reported for every function, including one that keeps the by-value signature: there, writing `const` is how the parameter is passed by reference.
 
 A `const` parameter is a reference to the caller's object for the whole call. If the function changes that object some other way while the call runs, through `self` or a pointer, the parameter sees the change. A by-value copy would not.
 
@@ -164,7 +167,7 @@ The same holds for `*p` and for operators that return a reference, such as `cout
 - **Copy-only class:** `@move` is a compile error.
 - **Generic `T`:** `@move` is the only way to declare that the function consumes its argument. The body can then consume `x` whatever `T` turns out to be.
 
-In every case the call counts as the consuming use, and any later use of the argument in the caller is a [use-after-move error](/docs/language/ownership/#moved-from-state).
+In every case the call counts as the consuming use, and any later use of the argument in the caller is a [use-after-move error](/docs/language/moves/#use-after-move-sc052e).
 
 ## Imported-only forms
 
@@ -184,6 +187,7 @@ Kairo also deliberately has no call-site marker for `@move` and no separate mode
 - [Generators](/docs/language/functions-generators/)
 - [Function Declarations](/docs/language/functions-declarations/)
 - [Ownership](/docs/language/ownership/)
+- [Moves](/docs/language/moves/)
 - [Built-in Attributes](/docs/language/attributes-builtin/#inout)
 - [Pointers](/docs/language/pointers/)
 - [C/C++ Interop](/docs/language/c-cpp/)

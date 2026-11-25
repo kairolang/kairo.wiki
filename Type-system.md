@@ -181,7 +181,7 @@ The following conversions are all explicit (require `as`):
 - [Base-to-derived pointer (downcast)](/docs/language/casting/#downcasting-base-to-derived)
 - Any pointer to a different pointer type
 - Integer narrowing or float-to-integer
-- Slice to vector (`s as [T]`; it allocates)
+- Slice to vector (`[T]::from_slice(s)`; it allocates)
 
 ---
 
@@ -346,7 +346,7 @@ Collection literal syntax maps to built-in types:
 
 | Syntax | Type | Description |
 |---|---|---|
-| `[T]` | Vector | Growable contiguous array that owns a heap copy of its elements (ptr + len + cap) |
+| `[T]` | Vector | Growable contiguous array that owns its elements on the heap (pointer + length) |
 | `[T;]` | Slice | Non-owning view over contiguous elements (ptr + len) |
 | `[T; N]` | Array | Fixed-size, stored inline, `N` must be compile-time; not copyable or assignable |
 | `{K: V}` | Map | Hash map |

@@ -52,7 +52,7 @@ user.name   // compile error: user has not been null-checked
 
 ### Narrowing
 
-The compiler tracks, at every point in a function, whether each nullable variable or field path (`user`, `req.body`, `a.b.c`) is **known non-null**, **known null**, or **maybe null**. A known non-null nullable is used as its `T` directly, with no syntax at the use. Reading the value of a maybe-null or known-null one (member access, a dereference, an operator, passing it where a `T` is expected) is a compile error, in every build mode. No mode inserts a hidden check; the null path is always written in the source. Uses that do not need the value are fine in any state: assigning it, passing it to a `T?` parameter, and `?`, `== null`, `??`, `?.`, `===`, `unwrap!()`.
+The compiler tracks, at every point in a function, whether each nullable variable or field path (`user`, `req.body`, `a.b.c`) is **known non-null**, **known null**, or **maybe null**. A known non-null nullable is used as its `T` directly, with no syntax at the use. Reading the value of a maybe-null or known-null one (member access, a dereference, an operator, a cast, a range bound, a subscript index or stored value, the left of `in`, a `match` scrutinee, passing it where a `T` is expected) is a compile error, in every build mode. No mode inserts a hidden check; the null path is always written in the source. Uses that do not need the value are fine in any state: assigning it, passing it to a `T?` parameter, a cast to a nullable type (`x as i64?` converts the value and keeps null; see [Casting](/docs/language/casting/#nullable-to-nullable)), and `?`, `== null`, `??`, `?.`, `===`, `unwrap!()`.
 
 A nullable of a generic parameter or an associated type (`T?`, `T::Item?`) narrows as a concrete one does; an unproven such argument is SC265E in the generic body.
 
@@ -186,7 +186,7 @@ fn report() {
 
 ### Matching on a nullable
 
-A [`match`](/docs/language/pattern-matching/#matching-a-nullable) on a `T?` must answer `case null` first; every later arm, `default` included, sees the value as non-null, and `case var v` binds the unwrapped `T`.
+A [`match`](/docs/language/pattern-matching/#matching-a-nullable) on a `T?` must answer `case null` first; every later arm, `default` included, sees the value as non-null, and `case var v` binds the unwrapped `T`. A match on a nullable already proven non-null matches its `T` and needs no `case null`; a first `case null` arm there is accepted and never runs.
 
 ### Safe access (`?.`)
 

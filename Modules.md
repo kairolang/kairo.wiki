@@ -25,7 +25,7 @@ Nested files create nested module names via `::`. A file at `utils/io.k` is acce
 
 ### Module paths are C++ namespaces
 
-A module's path is exactly its C++ namespace. `utils/strings.k` in a library named `utils` is `utils::strings` in Kairo and `namespace utils::strings` in the [emitted C++](/docs/language/c-cpp-exposing/#what-a-kairo-declaration-looks-like-in-c); a `module codec { }` block inside it is `utils::strings::codec`. The mapping is fixed by the file's location in its library or [search directory](#search-directories-and-library-names), not by how any importer spelled the import, not by an alias, and not by the directory a library happens to be checked out in. So the C++ name of a declaration is the same in every build of the same tree.
+A module's path is exactly its C++ namespace. `utils/strings.k` in a library named `utils` is `utils::strings` in Kairo and `namespace utils::strings` in the [C++ a Kairo declaration looks like to C++ code](/docs/language/c-cpp-exposing/#what-a-kairo-declaration-looks-like-in-c); a `module codec { }` block inside it is `utils::strings::codec`. The mapping is fixed by the file's location in its library or [search directory](#search-directories-and-library-names), not by how any importer spelled the import, not by an alias, and not by the directory a library happens to be checked out in. So the C++ name of a declaration is the same in every build of the same tree.
 
 This holds for the files you compile, too. A `.k` named on the command line, or included from C++, is a module like any other, with the path an import of it gets: compiled from `project/`, `utils/io.k` is `utils::io` whether it is compiled, imported or included. So `kcc -c utils/io.k` in one run defines `utils::io::read_file`, and a `main.k` compiled in another run that imports `utils::io` links against it. A path segment that is not a valid C++ identifier is rewritten into one (`operator.k` is `namespace operator_`).
 
@@ -280,7 +280,7 @@ import std::io::println
 println("hello")
 ```
 
-[**Core language primitives**](/docs/language/primitives/) (`i32`, `string`, `bool`, `[T]`, etc.) and **built-in syntax** (`if`, `for`, `match`, etc.) are always available without any import. Only **standard library functions and types** (`std::io::println`, `std::parse`, `std::Shared`, etc.) require an explicit import.
+[**Core language primitives**](/docs/language/primitives/) (`i32`, `string`, `bool`, `[T]`, etc.) and **built-in syntax** (`if`, `for`, `match`, etc.) are always available without any import. Only **standard library functions and types** (`std::io::println`, `std::mem::create`, `std::Shared`, etc.) require an explicit import.
 
 See [Imports](/docs/language/imports/) for import syntax and the `pub import` pattern for re-exporting.
 

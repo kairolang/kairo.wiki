@@ -102,9 +102,9 @@ fn process(animal: *Animal) {
 }
 ```
 
-Both forms perform a runtime type check using the [vtable](/docs/language/classes-inheritance/#virtual-dispatch) (the class must have at least one `virtual` method), compiled to C++'s `dynamic_cast`. Downcasting a non-polymorphic class is a compile error. Inside a generic body, a pointee that is a type parameter works only with the checked form (`a as (*T)?`); the asserting form is an error there for now.
+Both forms perform a runtime type check using the [vtable](/docs/language/classes-inheritance/#virtual-dispatch) (the class must have at least one `virtual` method). Downcasting a non-polymorphic class is a compile error. The checked form also takes a nullable pointer: `maybe_animal as *Dog?` is null when `maybe_animal` is null ([Nullable to Nullable](#nullable-to-nullable)). Inside a generic body, a pointee that is a type parameter works only with the checked form (`a as (*T)?`); the asserting form is an error there for now.
 
-**The CRTP downcast** is the one exception that needs no vtable. Inside a generic base whose parameter is bounded by `derives` on the base itself, `&self as *X` (or `*const X`) is allowed without `unsafe`: the bound proves every `X` derives the base, so the target is known statically, and the cast compiles to C++'s `static_cast`, which also adjusts the pointer when the base is not the first one:
+**The CRTP downcast** is the one exception that needs no vtable. Inside a generic base whose parameter is bounded by `derives` on the base itself, `&self as *X` (or `*const X`) is allowed without `unsafe`: the bound proves every `X` derives the base, so the target is known statically, and the cast also adjusts the pointer when the base is not the first one:
 
 ```kairo
 class <X derives Counter<X> impl Weighted> Counter {
@@ -123,7 +123,7 @@ The bound may also reach the source through a chain of bases (`X derives Stmts<X
 
 Casting to `unsafe *T` reinterprets the pointer with no type checking equivalent to C++'s `reinterpret_cast`. The compiler performs no validation.
 
-The one exception is a cast between a class and one of its bases, in either direction (`unsafe *Derived as unsafe *Base`, or back). There the cast moves the pointer to the base subobject, exactly as the implicit upcast does, and compiles to C++'s `static_cast`. A first base usually sits at offset 0, so a plain reinterpret would happen to work for it; for any other base it would point into the wrong fields. The downcast is still unchecked: the caller vouches that the object really is the derived class.
+The one exception is a cast between a class and one of its bases, in either direction (`unsafe *Derived as unsafe *Base`, or back). There the cast moves the pointer to the base subobject, exactly as the implicit upcast does. A first base usually sits at offset 0, so a plain reinterpret would happen to work for it; for any other base it would point into the wrong fields. The downcast is still unchecked: the caller vouches that the object really is the derived class.
 
 Casting a safe pointer to a raw pointer `*T as unsafe *U` requires an [`unsafe` block](/docs/language/unsafe/#unsafe-blocks). This is the point where [Tether](/docs/language/tether-bounds/#provenance-and-epochs) loses provenance: after the cast the compiler can no longer relate the pointer to the allocation it came from, so the loss is made visible at the source:
 
@@ -188,10 +188,10 @@ Every pointer cast is classified by what it does to *provenance* the compiler's 
 | `n as *T` | **Compile error** | | Safe pointers require provenance an integer cannot supply |
 | `*T as unsafe *U` | Allowed, requires `unsafe` block | Lost | The provenance-loss point keep it visible |
 | `unsafe *T as unsafe *U` | Allowed, no `unsafe` | Already absent | Nothing left to lose |
-| `unsafe *Derived as unsafe *Base` (or back) | Allowed, as above | As above | Adjusted to the base subobject (`static_cast`), not reinterpreted |
+| `unsafe *Derived as unsafe *Base` (or back) | Allowed, as above | As above | Adjusted to the base subobject, not reinterpreted |
 | `*Derived as *Base` | Implicit | Preserved | Same allocation, adjusted offset |
 | `*Base as *Derived` | Allowed, runtime check | Preserved | Vtable check, crashes (`as *Derived`) or yields null (`as *Derived?`) |
-| `&self as *X` in `class <X derives B<X>> B` | Allowed, no runtime check | Preserved | The `derives` bound proves the relation; compiled to `static_cast` |
+| `&self as *X` in `class <X derives B<X>> B` | Allowed, no runtime check | Preserved | The `derives` bound proves the relation |
 
 The two error rows are deliberate refusals rather than warnings. `ptr as u8` has an honest spelling (`ptr as usize as u8`) that says the same thing in two steps, and `n as *T` has no honest spelling at all a safe pointer's guarantees cannot be reconstructed from a number.
 
@@ -249,7 +249,7 @@ extend <T> ParseResult<T> {
 
 ## Nullable to Non-Nullable
 
-Casting a nullable value `T?` to its underlying type `T` is a compile error:
+Casting a nullable value `T?` that may be null to its underlying type `T` is a compile error:
 
 ```kairo
 var x: i32? = null
@@ -266,12 +266,41 @@ There is no collapsing cast in Kairo. A cast that quietly produced a default-con
 
 Both read at the call site as a decision about null. `x as i32` reads as a type conversion and hides one.
 
+A nullable the compiler has [proven non-null](/docs/language/nullables/#narrowing) is already its `T`, so a cast reads the value and converts it like any other `T`:
+
+```kairo
+fn body_size(length: i64?) -> usize {
+    if length? && length > 0 {
+        return length as usize   // length is an i64 here
+    }
+    return 0
+}
+```
+
 ```kairo
 var count: i32? = lookup_count()
 
 var n = count ?? 0            // explicit: absent means zero
 var m = unwrap!(count)        // explicit: absent is a bug, abort
 ```
+
+## Nullable to Nullable
+
+A cast to a nullable target keeps null. `x as U?` with `x: T?` converts the value when there is one and gives null when there is none, so it needs no null check first. Any conversion `T as U?` has works here: numeric, `op as`, a converting constructor, a closed enum, a checked downcast:
+
+```kairo
+fn label(code: i32?) -> string? {
+    return code as string?           // null stays null, 42 becomes "42"
+}
+
+fn as_dog(a: *Animal?) -> *Dog? {
+    return a as *Dog?                // null, or not a Dog: null
+}
+```
+
+The operand is evaluated once. A conversion that `T` does not have is still an error: `flag as Box?` with `flag: bool?` fails as `true as Box?` would.
+
+A cast to a non-nullable target still needs the value. `code as string` with an unchecked `code: i32?` is a compile error that names the three ways out: check `code` first, supply a value with `??`, or cast to `string?` to keep the null.
 
 See [Nullables](/docs/language/nullables/#nullable-types) for the rest of the nullable operations (`?.`, `??`, `unwrap!()`, null checking).
 
@@ -321,11 +350,11 @@ class Celsius {
 var c = 21.5 as Celsius     // calls Celsius(21.5)
 ```
 
-The standing example is [slice to vector](/docs/language/collections/#conversions-between-the-three). A vector has a constructor that takes a slice, so the cast copies the elements into a new vector:
+A slice is copied into a new vector with `[T]::from_slice(s)`, not with a cast: `s as [T]` is error SC027E, and its fix-it writes the `from_slice` call (see [slice to vector](/docs/language/collections/#conversions-between-the-three)):
 
 ```kairo
 var s: [i32;] = [1, 2, 3]
-var v = s as [i32]          // allocates and copies
+var v = [i32]::from_slice(s)   // allocates and copies
 ```
 
 If the source type declares `op as` for `T` and `T` also has a matching constructor, `op as` wins.
@@ -355,9 +384,10 @@ If the source type declares `op as` for `T` and `T` also has a matching construc
 | ADT enum to int | N/A | Compile error | Use `extend` method |
 | User-defined | `x as TargetType` | Depends on `op as` | Calls user code |
 | Through a constructor | `x as T` | Depends on the constructor | Calls `T`'s one-parameter constructor |
-| Slice to vector | `s as [T]` | Safe | Allocates and copies |
+| Slice to vector | `[T]::from_slice(s)` | Safe | Not a cast; allocates and copies |
 | `T` to `T?` | Implicit | Safe | N/A |
 | `T?` to `T` | Not a cast | Compile error | Use `??` or `unwrap!()` |
+| `T?` to `U?` | `x as U?` | As `T as U?` | Null stays null; the value converts |
 
 ---
 

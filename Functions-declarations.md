@@ -21,7 +21,7 @@ fn background() async -> Data          { /* ... */ }
 |---|---|---|---|
 | `const` | `fn f(...) const` (after the parameters) | `const self` | A method does not modify `self` (see [Variables](/docs/language/variables/#the-const-binding-rule)); a free const function reads only its inputs (see [Const functions](#const-functions)) |
 | `volatile` | Yes | Yes | Prevents certain compiler optimizations; for hardware interaction |
-| `unsafe` | Yes | Yes | [Separate overload namespace](/docs/language/unsafe/#unsafe-function-overloads) for alternative implementations |
+| `unsafe` | Yes | Yes | The body is an unsafe context. See [Unsafe functions](/docs/language/unsafe/#unsafe-functions) |
 | `eval` | Yes | Yes | Must be evaluable at compile time. See [Eval](/docs/language/eval/) |
 | `async` | Yes | Yes | Asynchronous execution. See [Concurrency](/docs/language/concurrency/) |
 | `panic` | Yes | Yes | May panic; callers must handle. `panic(E1, E2)` declares the set. See [Panic](/docs/language/panic/) |
@@ -30,7 +30,7 @@ fn background() async -> Data          { /* ... */ }
 
 ### `inline`
 
-`inline` puts the body in the interface: importers compile it themselves. Use it for small functions on hot paths, and for functions the C++ compiler calls on your behalf ([coroutine promises and awaiters](/docs/language/concurrency/#custom-awaitables)).
+`inline` puts the body in the interface: importers compile it themselves. Use it for small functions on hot paths, and for functions the compiler calls on your behalf ([coroutine promises and awaiters](/docs/language/concurrency/#custom-awaitables)).
 
 ```kairo
 pub inline fn twice(x: i32) -> i32 { return x * 2 }
@@ -44,7 +44,7 @@ Every module that can see the declaration gets the definition and compiles it, s
 
 ### Const functions
 
-A free function marked `const` after its parameters, `fn f(...) const`, reads strictly its inputs: no global memory, nothing through a pointer. It is a function in the mathematical sense, like `sin` or `abs`, and the compiler may merge two calls with the same arguments, hoist a call out of a loop, or drop one whose result is unused. In the generated C++ it is `[[gnu::const]]`. A function that keeps this promise without writing `const` is found and treated the same way by default ([function hints](/docs/language/attributes-builtin/#function-hints); `-fno-infer-purity` turns it off).
+A free function marked `const` after its parameters, `fn f(...) const`, reads strictly its inputs: no global memory, nothing through a pointer. It is a function in the mathematical sense, like `sin` or `abs`, and the compiler may merge two calls with the same arguments, hoist a call out of a loop, or drop one whose result is unused. In LLVM IR it is `memory(none)`. A function that keeps this promise without writing `const` is found and treated the same way by default ([function hints](/docs/language/attributes-builtin/#function-hints); `-fno-infer-purity` turns it off).
 
 ```kairo
 fn lerp(a: f64, b: f64, t: f64) const -> f64 {
@@ -87,10 +87,10 @@ Not all modifiers can be combined:
 | Combination | Valid | Reason |
 |---|---|---|
 | `const` + `volatile` | ok: | |
-| `const` + `unsafe` | | `unsafe:` implies a separate overload with different invariants |
+| `const` + `unsafe` | ok: | `fn f(...) const unsafe` (either order) on a free function, `fn m(const self) unsafe` on a method |
 | `const` + `eval` | | `eval:` implies compile-time evaluation `const self` is meaningless |
 | `const` + `async` | ok: | |
-| `unsafe` + any other | ok: | `unsafe:` creates a separate overload the other modifiers apply to both versions as appropriate |
+| `unsafe` + any other | ok: | |
 | `eval` + `unsafe` | ok: | `eval` and `unsafe` are orthogonal modifiers |
 | `eval` + any other (except `unsafe`) | | `eval` implies compile-time evaluation incompatible with runtime modifiers |
 | `async` + `const` | ok: | |

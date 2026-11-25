@@ -238,6 +238,40 @@ fn <T impl Source<IOError>> twice(src: T) panic -> i32 {   // panics with IOErro
 }
 ```
 
+A static requirement may panic and return `Self`. A conformer's result is the requirement's with `Self` replaced by the conformer. A panic set that names `Self`, and a method (non-static) requirement that panics and returns `Self`, are [SC116E](/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported).
+
+```kairo
+struct BadInput {
+    var at: i32
+}
+
+interface Parse {
+    static fn parse(const text: string) panic(BadInput) -> Self
+}
+
+class Digit impl Parse {
+    var v: i32
+    fn Digit(self, v: i32) { self.v = v }
+
+    static fn parse(const text: string) panic(BadInput) -> Digit {
+        if text.size() != 1 || text[0] < '0' || text[0] > '9' {
+            panic BadInput { at: 0 }
+        }
+        var c = text[0] as i32
+        return Digit(c - 48)
+    }
+}
+
+fn <T impl Parse> read(const text: string) panic(BadInput) -> T {
+    return T::parse(text)
+}
+
+fn main() -> i32 {
+    var d = try read<Digit>("7") catch e: BadInput => Digit(-1)   // 7
+    return d.v
+}
+```
+
 ---
 
 ## See also

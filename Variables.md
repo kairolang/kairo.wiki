@@ -211,7 +211,7 @@ const static NAME: string = "k"  // same thing, other order
 static const *ROOT = &limit      // *i32 that cannot be re-pointed
 ```
 
-Seen from C++, a namespace-scope `static const` is a `const` variable, a function-local one is `static const`, and a class member is a `static const` data member. `eval` is already `const`, so `eval const` and `const eval` are accepted and mean exactly `eval`. See [Modules](/docs/language/modules/) for `static` at module scope.
+At file scope a `static const` with a constant initializer is a `constant` global in LLVM IR. `eval` is already `const`, so `eval const` and `const eval` are accepted and mean exactly `eval`. See [Modules](/docs/language/modules/) for `static` at module scope.
 
 ---
 
@@ -234,7 +234,7 @@ fn next_id() -> u64 {
 }
 ```
 
-`thread` combines with `const` the way `static` does. A `thread` binding without an initializer is default-initialized per thread under the rules in [Default Initialization](#default-initialization). Access is `name` at file scope and `Self::name` / `Type::name` at class scope, the same as `static`. Seen from C++, a `thread` binding is a `thread_local` variable (`static thread_local` in a class or a function body). `static thread` is accepted as another spelling of `thread`.
+`thread` combines with `const` the way `static` does. A `thread` binding without an initializer is default-initialized per thread under the rules in [Default Initialization](#default-initialization). Access is `name` at file scope and `Self::name` / `Type::name` at class scope, the same as `static`. A `thread` binding is a `thread_local` global in LLVM IR. `static thread` is accepted as another spelling of `thread`.
 
 ---
 
@@ -244,7 +244,7 @@ Constants can shadow previous bindings of the same name. Each `const` declaratio
 
 ```kairo
 const raw = "42"
-const raw = std::parse<i32>(raw)   // shadows string with i32 valid
+const raw = raw.parse<i32>() ?? 0   // shadows string with i32 valid
 const raw = raw * 2                // shadows again valid
 ```
 
@@ -286,11 +286,12 @@ struct Color {
 }
 
 var color = Color { r: 255, g: 128, b: 0 }
-var {r, g, b} = color
-// r = 255, g = 128, b = 0
+var {r, g, b} = color   // error [SC116E]: not yet supported
 ```
 
-Destructured names must match the field names in the struct definition. The binding order follows the definition order.
+Destructuring a struct by field name is not yet supported ([SC116E](/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported)). Bind the fields one at a time instead: `var r = color.r`.
+
+Tuple destructuring works as shown above.
 
 ### Discards
 
@@ -298,7 +299,6 @@ Use `_` to ignore values you don't need. `_` is not a variable it cannot be refe
 
 ```kairo
 var (x, _, z) = (1, 2, 3)     // discard the second element
-var {r, _, _} = color         // keep only r
 
 for _ in 0..10 {
     // loop body doesn't need the index

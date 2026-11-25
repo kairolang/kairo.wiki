@@ -1,15 +1,17 @@
 
 # Unsafe
 
-The `unsafe` keyword appears in three distinct contexts in Kairo, each serving a different purpose:
+The `unsafe` keyword appears in these contexts in Kairo:
 
 | Context | Meaning |
 |---|---|
 | `unsafe { ... }` | Block that suspends Tether tracking |
+| `unsafe e` | The same unsafe context for one expression |
+| `unsafe &x` | The address of `x` as a raw pointer |
 | `unsafe *T` | Raw pointer type with no compiler tracking |
-| `fn foo() unsafe -> T` | Separate function overload namespace |
+| `fn foo() unsafe -> T` | A function whose body is an unsafe context |
 
-These are independent mechanisms that share a keyword. An `unsafe` block does not make all pointers raw, and a raw pointer does not require an `unsafe` block to use.
+An unsafe context is an `unsafe` block, the expression prefix `unsafe e`, or the body of an unsafe function. An `unsafe` block does not make all pointers raw, and a raw pointer does not require an `unsafe` block to use.
 
 ---
 
@@ -20,7 +22,8 @@ An `unsafe { ... }` block suspends [Tether](/docs/language/tether/) for all oper
 - Tether does not track pointer lifetimes or provenance
 - Tether does not insert automatic destructors or smart pointer promotions
 - `forget!()` is available to permanently drop pointers from Tether tracking
-- `unsafe &x` can create raw pointers from safe bindings
+
+`unsafe &x`, the address of a safe binding as a raw pointer, needs no unsafe context: it is allowed anywhere.
 
 ```kairo
 var *x = @create i32(42)   // Tether-tracked safe pointer
@@ -35,7 +38,24 @@ unsafe {
 
 ### `unsafe` as an expression
 
-In expression position the form is `unsafe (e)`. `unsafe { e }` there reads as a one-element set literal and is an error ([S073E](/docs/language/diagnostics/#s073e-unsafe--e--in-an-expression)) with a fix-it to `unsafe (e)`. The statement block `unsafe { ... }` is unchanged:
+In expression position, `unsafe` followed by an expression makes that expression an unsafe context, as an `unsafe` block does for its statements. It does nothing else: it does not change which function a call reaches or the type of any argument.
+
+The prefix binds like a unary operator. It covers one operand together with its calls, member accesses and indexing, so `unsafe f(x)` covers the call and its arguments. A cast or a binary operator needs parentheses, `unsafe (e)`:
+
+```kairo
+ffi "c++" import "my_code.hh"   // void add_one(int* p);
+
+fn main() {
+    var x = 41
+    var *p = &x
+
+    unsafe add_one(p as unsafe *i32)          // the prefix covers the call and its arguments
+    var unsafe *q = unsafe (p as unsafe *i32) // a cast or a binary operator needs the parentheses
+    // var unsafe *r = unsafe p as unsafe *i32  // error: the prefix covers only 'p' (SC023E)
+}
+```
+
+`unsafe { e }` in expression position reads as a one-element set literal and is an error ([S073E](/docs/language/diagnostics/#s073e-unsafe--e--in-an-expression)) with a fix-it to `unsafe (e)`. The statement block `unsafe { ... }` is unchanged:
 
 ```kairo
 var a = unsafe (1 + 2)   // expression form
@@ -44,7 +64,7 @@ unsafe { a = 5 }         // statement block
 
 ### When unsafe blocks are required
 
-An `unsafe` block is required when calling a [C/C++ function](/docs/language/c-cpp-calling/#pointers-and-references) that takes or returns raw pointers:
+An unsafe context is required for operations the compiler cannot check, such as a cast to or from a raw pointer (`p as unsafe *T`; SC023E otherwise). Passing a raw pointer to a [C/C++ function](/docs/language/c-cpp-calling/#pointers-and-references) does not need one by itself; making the pointer with a cast does:
 
 ```kairo
 ffi "c++" import "native.hh";
@@ -59,11 +79,11 @@ fn main() {
 }
 ```
 
-An [`inline "asm"`](/docs/language/c-cpp/) block is also only allowed inside an `unsafe` block or an unsafe function; anywhere else it is an error (SC296E) with a fix-it that wraps it.
+An [`inline "asm"`](/docs/language/c-cpp/) block is also only allowed inside an `unsafe` block or an unsafe function; anywhere else it is an error (SC296E) with a fix-it that wraps it. Code generation does not emit `inline "asm"` yet: a program containing one stops with an internal compiler error (see [Calling C/C++](/docs/language/c-cpp-calling/)).
 
 ### When unsafe blocks are NOT required
 
-Calling C/C++ functions that use safe parameter types does not require an `unsafe` block:
+Calling a C/C++ function does not by itself require an `unsafe` block, whatever its parameter types:
 
 | C++ parameter type | Requires `unsafe` block |
 |---|---|
@@ -73,9 +93,9 @@ Calling C/C++ functions that use safe parameter types does not require an `unsaf
 | `std::unique_ptr<T>` | No |
 | `std::shared_ptr<T>` | No |
 | `std::weak_ptr<T>` | No |
-| Raw pointers (`T*`, `void*`) | Yes |
+| Raw pointers (`T*`, `void*`) | No: `unsafe &x` makes the argument anywhere; a cast such as `p as unsafe *T` needs an unsafe context |
 
-The FFI layer reads C++ declaration signatures and maps C++ smart pointers to Kairo's Tether-tracked equivalents automatically. `std::unique_ptr<T>` maps to `std::Unique<T>`, `std::shared_ptr<T>` maps to `std::Shared<T>`, `std::weak_ptr<T>` maps to `std::Weak<*T>`. A mismatch between Tether's promotion and the C++ function's expected smart pointer type is a compile error.
+C++ smart pointers are imported class templates (`cxx::std::unique_ptr<i32>` is the C++ type itself), and `.get()` returns an `unsafe *T`. They are not mapped to Kairo pointer types: that mapping is part of [Tether](/docs/language/tether-internals/#cc-interop), which is not in this release (see the [coverage matrix](/docs/language/c-cpp/#coverage-matrix)).
 
 See [C/C++ Interop](/docs/language/c-cpp/) for the full FFI model.
 
@@ -113,7 +133,7 @@ fn init_engine() {
 ```
 
 > [!CAUTION]
-> `forget!()` does not free memory it tells Tether to stop tracking the pointer. If the pointer is not freed by other means (C++ code, manual `std::free()`, etc.), the memory leaks. Use `forget!()` only when transferring ownership across the FFI boundary.
+> `forget!()` does not free memory it tells Tether to stop tracking the pointer. If the pointer is not freed by other means (C++ code, manual `std::free()`, etc.), the memory leaks. On Linux, do not pass a Kairo block of 128 KiB or more to C's `free` or `realloc` ([Sharing the heap with C and C++](/docs/language/allocators/#sharing-the-heap-with-c-and-c)); hand it back to Kairo to free. Use `forget!()` only when transferring ownership across the FFI boundary.
 
 ---
 
@@ -143,57 +163,49 @@ See [Pointers](/docs/language/pointers/#raw-pointers-unsafe-t) for the full poin
 
 Reading or writing through an `unsafe *T` whose `T` is an integer wider than a byte or a floating-point type is defined even when the memory holds another type: such a pointer may alias any object. A safe `*T` keeps the usual rule (it points to a `T`).
 
-## Unsafe Function Overloads
+## Unsafe Functions
 
-The `unsafe` modifier on a function creates a [separate overload](/docs/language/functions-overloading/#unsafe-overloads) in its own namespace. The caller explicitly selects the unsafe variant with the `unsafe` keyword:
-
-```kairo
-fn sort(data: [i32]) -> [i32] {
-    // safe: bounds-checked, stable sort
-    return stable_sort(data)
-}
-
-fn sort(data: [i32]) unsafe -> [i32] {
-    // unsafe: unstable sort, may reorder equal elements
-    return quick_sort(data)
-}
-
-var a = sort(my_data)           // calls the safe version
-var b = unsafe sort(my_data)    // calls the unsafe version
-```
-
-### What `unsafe` means on a function
-
-`unsafe` on a function does **not** mean "unsafe memory." Tether still guarantees memory safety in both safe and unsafe overloads. The `unsafe` qualifier signals that the function may not uphold semantic invariants that the safe version does stability, ordering, precision, idempotency, or any other contract beyond memory safety.
-
-The caller writing `unsafe sort(...)` is explicitly acknowledging: "I know this version has weaker guarantees and I accept the trade-off."
-
-### Overload resolution
-
-Safe and unsafe overloads live in separate namespaces. They can have identical parameter types because the dispatch is determined by the presence or absence of the `unsafe` keyword at the call site:
+The `unsafe` modifier after a function's parameters makes its whole body an unsafe context, as if it were wrapped in an `unsafe` block. A call to an unsafe function is written like any other call: it needs no `unsafe` at the call site.
 
 ```kairo
-fn process(x: i32) -> i32 { ... }        // safe
-fn process(x: i32) unsafe -> i32 { ... }  // unsafe different namespace
+import std::io
 
-process(42)          // calls safe version
-unsafe process(42)   // calls unsafe version
+fn as_raw(p: *i32) unsafe -> unsafe *i32 {
+    return p as unsafe *i32     // allowed: the body is an unsafe context
+}
+
+fn main() {
+    var x = 41
+    var unsafe *r = as_raw(&x)  // called like any other function
+    *r = 42
+    io::println(f"x = {x}")     // x = 42
+}
 ```
+
+An unsafe function whose parameter types differ from every other overload's is an ordinary overload, and `unsafe` before a call does not choose between overloads ([`unsafe` as an expression](#unsafe-as-an-expression)).
+
+> [!NOTE]
+> **Not yet: an unsafe overload beside a safe one.** In the design, `unsafe` on a function puts it in a separate overload namespace: a safe and an unsafe function with the same parameter types coexist, the unsafe one may give up semantic guarantees of the safe one (stability, ordering, precision), and `unsafe sort(x)` selects it. The compiler does not implement this. The pair below is one function declared twice with different qualifiers: R039E (`'sort' redeclared with a different 'unsafe' qualifier`) and R029E for free functions, R041E for methods.
+>
+> ```kairo
+> fn sort(data: [i32]) -> [i32] { /* stable */ }
+> fn sort(data: [i32]) unsafe -> [i32] { /* unstable */ }   // error: R039E
+> ```
 
 ### Modifier restrictions
 
-`unsafe` combines with every other function modifier except [`eval`](/docs/language/eval/#eval-functions):
+`unsafe` combines with every other function modifier:
 
 | Combination | Valid |
 |---|---|
-| `unsafe` + `const` | Yes |
-| `unsafe` + `eval` | No |
+| `unsafe` + `const` | Yes: `fn f(...) const unsafe` (either order) on a free function, `fn m(const self) unsafe` on a method |
+| `unsafe` + `eval` | Yes |
 | `unsafe` + `async` | Yes |
 | `unsafe` + `panic` | Yes |
 | `unsafe` + `inline` | Yes |
 | `unsafe` + `volatile` | Yes |
 
-`unsafe` is an overload qualifier: the other modifiers apply to the safe and unsafe versions alike. See [Functions](/docs/language/functions-declarations/#modifier-compatibility) for the full modifier compatibility table.
+See [Functions](/docs/language/functions-declarations/#modifier-compatibility) for the full modifier compatibility table.
 
 ---
 
@@ -207,14 +219,13 @@ Kairo's safety model has a clear boundary:
 
 **With `unsafe *T` pointers:** No tracking regardless of whether the code is inside an `unsafe` block. The pointer is permanently untracked by its type.
 
-**With `unsafe` function overloads:** Memory safety is still guaranteed by Tether. Only semantic invariants beyond memory safety are relaxed.
+**Inside an `unsafe` function:** the body is an unsafe context, as inside `unsafe { }`.
 
 ```
                     Memory safe?    Tether tracked?    Who manages lifetime?
 Normal code         Yes             Yes             Compiler (Tether)
 unsafe { }          Programmer      No              Programmer
 unsafe *T           Programmer      No              Programmer
-fn foo() unsafe     Yes             Yes             Compiler (Tether)
 ```
 
 ---
@@ -256,20 +267,6 @@ fn write_register(addr: usize, value: u32) {
 }
 ```
 
-### Unsafe overload for performance
-
-```kairo
-fn bounds_check(arr: [i32], index: i32) -> i32 {
-    assert index >= 0 && index < arr.length(), "out of bounds"
-    return arr[index]
-}
-
-fn bounds_check(arr: [i32], index: i32) unsafe -> i32 {
-    // caller guarantees index is valid skip the check
-    return arr[index]
-}
-```
-
 ---
 
 ## Summary
@@ -286,12 +283,13 @@ unsafe {
 var raw: unsafe *i32 = unsafe &some_value
 *raw = 100   // no null check
 
-// Unsafe overload separate dispatch namespace
-fn compute(x: f64) -> f64 { /* precise */ }
-fn compute(x: f64) unsafe -> f64 { /* fast approximation */ }
+// Unsafe function: its body is an unsafe context
+fn as_raw(p: *i32) unsafe -> unsafe *i32 { return p as unsafe *i32 }
 
-var precise = compute(3.14)
-var fast = unsafe compute(3.14)
+// Unsafe expression: one operand, here a call and its arguments
+var n = 7
+var *np = &n
+unsafe c_function(np as unsafe *i32)
 
 // forget!() drop pointer from Tether
 var *data = @create Buffer(1024)

@@ -101,6 +101,8 @@ The float suffixes are `f16`, `bf16`, `f32`, `f64`, `f80`, `f128`, `f256` and `f
 
 Overflow produces `inf`, underflow produces `0.0`. Operations that produce `NaN` (e.g., `0.0 / 0.0`, `sqrt(-1.0)`) propagate `NaN` per IEEE 754 no crash, no trap. Test for `NaN` with `x.is_nan()` (or `x != x`): a `NaN` compares unequal to everything, itself included, so `x == f64::NAN` is always `false`. An infinity is an ordinary value to compare with: `x == f64::INFINITY`. See [Limits](#limits).
 
+Within one expression, a multiply and an add on a hardware float may fuse into one rounding (an FMA), as in C and C++: `a * b + c` can round once. Fusion never crosses statements, and `--fp-contract=off` turns it off ([Compliance](/docs/compilence/#floating-point-ieee-754-2019)). `x.fma(b, c)` always rounds once.
+
 > [!NOTE]
 > `f256` and `f512` are not natively supported on any current hardware and are implemented entirely in software (no LLVM type exists at these widths). Like extended-width integers, they are stack-allocated value types. Expect them to be far slower than hardware floats: on x86_64 at `-O2`, an `f256` add or multiply takes about 0.2 to 0.3 µs and a divide about 0.4 µs; `f512` up to about twice that.
 
@@ -281,26 +283,17 @@ The count of a `byte` shift is any integer type. The shift is that of an unsigne
 
 | Type | Size | Encoding |
 |---|---|---|
-| `string` | 4 words (32 bytes on 64-bit) | UTF-8 |
+| `string` | 2 words (16 bytes on 64-bit) | UTF-8 |
 
-A `string` is a UTF-8 byte sequence. `string(ptr, len)` checks the bytes and stops the program on invalid UTF-8; `string::from_utf8(ptr, len)` returns `null` instead; `string::from_bytes_unchecked(ptr, len)` copies the bytes without checking, for text that must round-trip as it is (source text, command-line words, file paths). A string built that way is for storing, comparing and printing back; iterating its characters is not meaningful when the bytes are not UTF-8.
+A `string` is a UTF-8 byte sequence. `string(ptr, len)` checks the bytes and stops the program on invalid UTF-8; `string::from_utf8(bytes)` takes a `[const u8;]` and returns `null` instead, and `string::try_from_utf8(bytes)` raises `Utf8Error` (`at`, `kind`: `InvalidLead`, `InvalidContinuation`, `Truncated` or `TooLong`; message `invalid UTF-8: <reason> at byte N`); `string::from_bytes_unchecked(ptr, len)` copies the bytes without checking, for text that must round-trip as it is (source text, command-line words, file paths). A string built that way is for storing, comparing and printing back; iterating its characters is not meaningful when the bytes are not UTF-8.
 
-Its fields are public:
+`size()` is the length in bytes and `codepoints()` the number of codepoints the bytes encode; `size() == codepoints()` means the string is ASCII. A string literal is a borrowed view of static storage: it allocates nothing, and its `capacity()` is `0`. An owned string has heap memory behind it. Both kinds keep a NUL byte after the last byte, so the string can be [passed to C as a C string](/docs/language/c-cpp-calling/#strings-and-const-char).
 
-```kairo
-struct string {
-    var data:   *const u8   // the bytes
-    var len:    usize       // length in bytes
-    var cp_len: usize       // number of codepoints the bytes encode
-    var cap:    usize       // heap capacity in bytes; 0 for a borrowed string
-}
-```
-
-`len` counts bytes, not characters; `cp_len` counts codepoints, and `len == cp_len` means the string is ASCII. A string literal is a borrowed view of static storage: it allocates nothing, and its `cap` is `0`. An owned string has `cap` bytes of heap memory behind `data`. Both kinds keep a NUL byte after the last byte, so `data` can be [passed to C as a C string](/docs/language/c-cpp-calling/#strings-and-const-char).
+A `string` is move-only: `var b = a` moves `a`, and `a.copy()` is the explicit duplicate. See [String](/docs/library/core/string/) for the members.
 
 ```kairo
-var greeting = "Hello, Kairo! 📣"   // len 18, cp_len 15, no allocation
-var name     = "Name"               // len 4, cp_len 4
+var greeting = "Hello, Kairo! 📣"   // size() 18, codepoints() 15, no allocation
+var name     = "Name"               // size() 4, codepoints() 4
 ```
 
 String literals written next to each other, separated only by spaces, tabs or newlines, are one string, whatever their prefixes (a [byte string](#byte-strings) joins only with byte strings): `"a" "b"`, `"a" r"\b"` and `"total: " f"{n}" " items"` are each a single literal. Each piece keeps its own prefix, so a raw piece keeps its backslashes and an `f` piece has its own `{...}` holes. If any piece is an f-string, the whole is the formatted `string` you would get by joining the pieces with `+`, holes evaluated left to right. Otherwise it stays a compile-time literal. A prefix must touch its quote (`f "b"` is a name and a string), and a character literal never joins. A literal suffix on any piece belongs to the whole string, as in C++: `"12" "3"_km` passes `"123"` to `operator""_km`, and so does `"12"_km "3"`. Because a suffix on one piece reads as if it were only that piece's, the compiler warns (SC276W) on every joined string with a suffix, with a fix-it that writes it as one literal (`"123"_km`) when the pieces can be joined as text: all have the first piece's prefix, none is an `f` or triple-quoted piece or comes from a macro, and joining does not change an escape. Two pieces with different suffixes are an error (SC277E), and a joined string with an `f` piece takes no suffix at all (SC074E).
@@ -315,30 +308,27 @@ Escapes in a string or character literal: `\n \r \t \v \f \a \b \' \" \\`, `\xHH
 
 `$`, a backtick, `\` outside a literal and DEL are not part of any token. A run of them is one error (S011E) where it reaches code; inside a macro argument that is stringified or dropped it is not an error, and `stringify!` spells it as written.
 
-Because UTF-8 is a variable-width encoding, indexing by codepoint (`s[i]`) complexity depends on how the string was constructed. For string literals, the compiler pre-populates a breadcrumb cache at codegen time mapping codepoint positions to byte offsets, making indexing O(1) with zero runtime cost. For strings constructed at runtime from a raw pointer, no cache is available and indexing is O(n). Indexing by byte (`s.bytes[i]` ) is always O(1) but returns raw `u8` bytes, not characters.
+`s[i]` is the `char` that starts at byte offset `i`, so the index is a byte offset and the lookup is O(1). A string has no element writes: `s[i] = x` is an error. `s.bytes()` is the string's bytes as a `[const u8;]`.
 
 ```kairo
 var s = "Hello 📣"
-s.bytes[0]    // byte: 0x48 ('H') O(1)
-s[6]          // char: '📣' codepoint indexing, O(1) for literals (compiler cache), O(n) for runtime-constructed strings
+s.bytes()[0]  // byte: 0x48 ('H')
+s[6]          // char: '📣', the character that starts at byte 6
 
 for ch in s {
-    // ch is char decoded codepoint, yielded sequentially
+    // ch is a char (a decoded codepoint), yielded sequentially
 }
 ```
 
 A `s[i]` off a character boundary, or past the end, stops the program with a message that names the index and the length: `index 2 is not on a char boundary of text of length 6`. See [Bounds checks](/docs/language/collections/#bounds-checks).
 
-> [!IMPORTANT]
-> The stdlib API for strings is still being finalized. Detailed documentation for string methods will be added in a future update.
-
 ### Byte strings
 
-`b"..."` is a byte string: a `[const u8;]`, a read-only view of the literal's bytes in static storage. It is not a `string`: nothing is allocated or copied, `len` is the number of bytes, and no terminator is counted.
+`b"..."` is a byte string: a `[const u8;]`, a read-only view of the literal's bytes in static storage. It is not a `string`: nothing is allocated or copied, `size()` is the number of bytes, and no terminator is counted.
 
 ```kairo
 const MAGIC: [const u8;] = b"\x7fELF"   // 4 bytes
-var s = b"a\x00\xff"                     // s.len == 3, s[2] == 255
+var s = b"a\x00\xff"                     // s.size() == 3, s[2] == 255
 ```
 
 A byte string is written in ASCII, and each escape is one byte: `\n \r \t \v \f \a \' \" \\`, `\0` and the other octal escapes up to `\377`, and `\xNN`. `\u`, `\U` and `\b` are errors (S029E, S032E), and so is a non-ASCII character (S097E): write its bytes as `\xNN`. Adjacent byte strings join (`b"ab" b"cd"`); a byte string does not join with a string. `b` combines with no other prefix (there is no raw or format byte string) and takes no literal suffix. The `b` must touch the quote: `b "x"` is the name `b` and a string. It converts where a `[const u8;]` does; it does not convert to `string`, `[u8;]` or a pointer, and it is not an `eval` value yet.

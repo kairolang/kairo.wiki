@@ -402,7 +402,7 @@ The setter takes `self`, one index and the value (by value or `const`). For one 
 
 C++ sees the setter as the member `__kairo_op_put`. It gets no `operator[]` overload.
 
-A type that declares no `op []=` keeps the single `op []` of [Places and values](#places-and-values---). The builtin containers are such types today.
+A type that declares no `op []=` keeps the single `op []` of [Places and values](#places-and-values---). `HashMap` declares the read form, the place form and the setter; `Vector` declares the read and place forms.
 
 C++ sees the forms as `__kairo_op_get` and `__kairo_op_set`, and the class gets `operator[]` overloads that forward to them: `T& operator[](I)` to the place form and `const T& operator[](I) const` to a `const self` read form. When both forms would be the same C++ overload, `operator[]` is the place form and the read form is `__kairo_op_get`.
 

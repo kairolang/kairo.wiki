@@ -37,23 +37,14 @@ See [Primitives](/docs/language/conversion-lattice/#list-literal-arguments) for 
 
 ## Unsafe overloads
 
-The `unsafe` modifier creates a separate overload in its own namespace. Safe and unsafe versions of the same function coexist the caller explicitly selects which one to invoke:
+`unsafe` on a function does not make a separate overload. A safe and an unsafe function with the same parameter types are one function declared twice, and the second declaration is an error (R039E and R029E for free functions, R041E for methods). The `unsafe` prefix at a call, `unsafe add(10, 20)`, makes the call an unsafe context and selects nothing.
 
 ```kairo
-fn add(a: i32, b: i32) -> i32 {
-    return a + b
-}
-
-fn add(a: i32, b: i32) unsafe -> i32 {
-    return a << 1 + b << 1   // faster but semantically different
-}
-
-var x = add(10, 20)          // calls the safe version
-var y = unsafe add(10, 20)   // calls the unsafe overload
+fn add(a: i32, b: i32) -> i32 { return a + b }
+fn add(a: i32, b: i32) unsafe -> i32 { return a + b }   // error [R039E]: redeclared with a different 'unsafe' qualifier
 ```
 
-> [!NOTE]
-> `unsafe` overloads are not "unsafe memory" Tether still guarantees memory safety. The `unsafe` qualifier signals that the function may not uphold other invariants that the safe version does. See [Unsafe](/docs/language/unsafe/) for the full unsafe model.
+> **Not yet: an unsafe overload beside a safe one.** In the design, the two coexist in separate namespaces and `unsafe add(10, 20)` selects the unsafe one. See [Unsafe functions](/docs/language/unsafe/#unsafe-functions).
 
 A generic overload whose `requires` clause (or bound) is false for the deduced arguments is not viable.
 

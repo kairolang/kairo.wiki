@@ -3,9 +3,9 @@
 
 ## The Toolchain Model
 
-Kairo ships two drivers, `kairo` and `kcc`, written in Kairo (the compiler compiles itself). Both embed the **same pinned Clang** (an LLVM 22 fork). Neither invokes a system compiler.
+Kairo ships two drivers, `kairo` and `kcc`, written in Kairo (the compiler compiles itself). Both embed the **same pinned Clang** (an LLVM 23 fork). Neither invokes a system compiler.
 
-A release archive holds `bin/` (`kairo`, `kcc`, `kld`, `kfmt`, `ksys`, `llvm-symbolizer`, `llvm-ar`, `llvm-ranlib`, `llvm-lib`) and `lib/` (including `lib/clang/22`). There are no `clang` or `clang++` binaries: `kairo` and `kcc` run clang in-process and `kld` runs lld in-process. The `lib/` tree holds Clang's resource directory with compiler-rt, and the builtin, std and runtime sources). Archives exist for static musl Linux (x86_64, i686, aarch64, armv7, riscv64), Windows (MinGW; x86_64, i686, aarch64, armv7), FreeBSD (x86_64, aarch64), NetBSD (x86_64) and macOS (x86_64 10.15+, arm64 11+). Only x86_64 Linux is run by the test suite. `<prefix>/sysroot` holds the host's own prebuilt sysroots; every other target's is built on first use by [ksys](/docs/toolchain/ksys/) from `<prefix>/share/kairo/sysroot` and cached.
+A release archive holds `bin/` (`kairo`, `kcc`, `kld`, `kfmt`, `ksys`, `kals`, `llvm-symbolizer`, `llvm-ar`, `llvm-ranlib`, `llvm-lib`) and `lib/` (including `lib/clang/23`). There are no `clang` or `clang++` binaries: `kairo` and `kcc` run clang in-process and `kld` runs lld in-process. The `lib/` tree holds Clang's resource directory with compiler-rt, and the builtin, std and runtime sources). Archives exist for static musl Linux (x86_64, i686, aarch64, armv7, riscv64), Windows (MinGW; x86_64, i686, aarch64, armv7), FreeBSD (x86_64, aarch64), NetBSD (x86_64) and macOS (x86_64 10.15+, arm64 11+); [Installation](/docs/install/#prebuilt-package) lists the file names. Only x86_64 Linux is run by the test suite. `<prefix>/sysroot` holds the host's own prebuilt sysroots; every other target's is built on first use by [ksys](/docs/toolchain/ksys/) from `<prefix>/share/kairo/sysroot` and cached.
 
 ### `kairo`: the Kairo compiler
 
@@ -136,7 +136,7 @@ A `--target` build ignores all of them.
 Kairo links its own libc++. A host C++ library built against GCC's libstdc++ is not ABI-compatible with it wherever `std::` types cross the boundary (`std::string`, containers, exceptions). Host C libraries are fine. For a C++ library, build it with the toolchain (`kcc`) or use its C API.
 
 > [!NOTE]
-> Cross-compiling to a GCC or MSVC target does not mean invoking GCC or MSVC. `kairo` and `kcc` produce object code for those platforms' ABIs directly, using the pinned Clang and the curated sysroot.
+> Cross-compiling to a GCC or MSVC target does not mean invoking GCC or MSVC. `kairo` and `kcc` produce object code for those platforms' ABIs directly, using the bundled LLVM and the curated sysroot.
 
 ### How `kcc` works
 
@@ -173,14 +173,14 @@ kairo main.k -o main --cache-dir build/cache   # first run: every file compiled
 kairo main.k -o main --cache-dir build/cache   # no change: every object reused
 ```
 
-The unit is one file. Every run still parses and type-checks the whole program; a reused file skips code generation and the C++ compile behind it, which is most of a build. A file's object is keyed by what its compile would be given, worked out after type checking:
+The unit is one file. Every run still parses and type-checks the whole program; a reused file skips code generation and the compile behind it, which is most of a build. A file's object is keyed by what its compile would be given, worked out after type checking:
 
 - Editing the body of an ordinary function recompiles only its own file.
 - Changing something an importer compiles against recompiles the file and the importers that use it: a signature, a default argument, a generic or `inline` body, a class's layout (private fields included), or a fact the compiler inferred from a body, such as a function's purity. A declaration no importer uses recompiles nobody else.
 - Editing a C or C++ header the program imports recompiles every Kairo file of the program.
-- Anything that changes objects recompiles everything: another compiler build, another target, or an option that reaches code generation (`-O`, `-g`, `-D`, `-f` flags, sanitizers). `-A`, a Kairo-only `-W`, `--error-format` and link options (`-l`, `-L`, `--rpath`, `--static`) recompile nothing. For now a `-W` that reaches Clang (`-Wall`, say) recompiles everything too, because a reused object must report the same C++ warnings and those are not stored yet.
+- Anything that changes objects recompiles everything: another compiler build, another target, or an option that reaches code generation (`-O`, `-g`, `-D`, `-f` flags, sanitizers). `-A`, a Kairo-only `-W`, `--error-format` and link options (`-l`, `-L`, `--rpath`, `--static`) recompile nothing. For now a `-W` that reaches code generation (`-Wall`, say) recompiles everything too, because a reused object must report the same warnings and those are not stored yet.
 
-A reused file still reports its warnings: type checking runs every time, and the compiler's own code-generation warnings are produced again. A file Clang warns about is never stored, so it is compiled, and warns, on every run.
+A reused file still reports its warnings: type checking runs every time, and the compiler's own code-generation warnings are produced again. A file that produces a warning is never stored, so it is compiled, and warns, on every run.
 
 Each object carries its cache key in a section the linker drops (`.kairo.cache` on ELF, `__KAIRO,__cache` on Mach-O, `.kcache` on COFF), so the linked program is byte-identical to a clean build's. Without `-g` the key holds no path of the machine, so a cache directory can be copied to another checkout or machine and is used wherever the keys match. An object whose record is missing, damaged or names another key is never used: the file is compiled again and the entry replaced. Builds with different options or targets keep their objects side by side under `<dir>/kairo-cache-v<N>/`.
 
@@ -194,7 +194,7 @@ On a terminal, a build shows one status line, such as `[codegen 41/338, 297 reus
 |---|---|
 | `--progress=auto\|always\|never\|lines` | the status line described above; `auto` (default) only on a terminal |
 | `--sema-threads=N` | threads that type-check import groups in parallel; 0 (default) follows `--threads`, 1 runs one at a time |
-| `--codegen-threads=N` | threads of the per-file C++ compiles; 0 (default) follows `--threads`, never more than the file count |
+| `--codegen-threads=N` | threads of the per-file compiles; 0 (default) follows `--threads`, never more than the file count |
 | `--interface-pch=auto\|on\|off` | share one precompiled copy of the Kairo interfaces between files; `auto` (default) builds it only for larger programs |
 | `--cache-dir <dir>`, `--force-recompile` | [incremental compilation](#incremental-compilation) |
 | `-Wconst-self` | opt-in lint: a method that never mutates `self` should be declared `const self` (with a fix-it) |
@@ -235,7 +235,7 @@ An unknown option is an error (`error: unknown argument: '--fno-float-prec'`), a
 
 ### Exceptions
 
-C++ exceptions are on in a Kairo translation unit's C++ on a hosted target, and off on a freestanding one (no OS in the triple, `--freestanding`, kernel mode) unless `-fexceptions` is given; `-fno-exceptions` turns them off. Separately, `-funwind` / `-fno-unwind` (the default) decide whether Kairo functions are `noexcept`: see [Exceptions & Panics](/docs/language/c-cpp-exceptions/#c-exceptions-through-kairo-frames). Use one `-funwind` setting for every Kairo module and `kcc` host in a program.
+C++ exceptions are on in a Kairo translation unit on a hosted target, and off on a freestanding one (no OS in the triple, `--freestanding`, kernel mode) unless `-fexceptions` is given; `-fno-exceptions` turns them off. Separately, `-funwind` / `-fno-unwind` (the default) decide whether a panic can unwind through Kairo functions: see [Exceptions & Panics](/docs/language/c-cpp-exceptions/#c-exceptions-through-kairo-frames). Use one `-funwind` setting for every Kairo module and `kcc` host in a program.
 
 ### Hardening, symbol and code-model flags
 
@@ -248,7 +248,7 @@ These use Clang's names. A toggle is `-f<name>` / `-fno-<name>`, and a setting w
 | `--cf-protection=` | `-fcf-protection=` | `none`, `branch`, `return`, `full` (x86 CET) |
 | `--zero-call-used-regs=` | `-fzero-call-used-regs=` | `skip`, `used-gpr-arg`, `used-gpr`, `used-arg`, `used`, `all-gpr-arg`, `all-gpr`, `all-arg`, `all` |
 | `--trivial-auto-var-init=` | `-ftrivial-auto-var-init=` | `uninitialized`, `zero`, `pattern` |
-| `-f[no-]delete-null-pointer-checks` | the same | on by default |
+| `-f[no-]delete-null-pointer-checks` | the same | off by default: null checks after a dereference are kept |
 | `--tls-model=` | `-ftls-model=` | `global-dynamic`, `local-dynamic`, `initial-exec`, `local-exec` |
 | `--visibility=` | `-fvisibility=` | `default`, `hidden`, `protected` |
 | `-f[no-]visibility-inlines-hidden` | the same | off by default |

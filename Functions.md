@@ -321,8 +321,8 @@ fn <...T> log(...args: T) { /* ... */ }
 fn process(x: i32) -> i32 { /* ... */ }
 fn process(x: string) -> string { /* ... */ }
 
-// Unsafe overload
-fn process(x: i32) unsafe -> i32 { /* ... */ }
+// Unsafe function: its body is an unsafe context
+fn raw_process(x: i32) unsafe -> i32 { /* ... */ }
 
 // Method with modifiers
 class Server {

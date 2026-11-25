@@ -9,7 +9,7 @@ Collections are built-in generic types with literal syntax. There are three sequ
 | `[T;]` | Slice | no | pointer + length over storage owned by something else |
 | `[T]` | Vector | yes | a heap copy of its elements |
 
-Maps and sets are heap-allocated.
+Maps and sets are heap-allocated. Vectors, maps and sets are move-only, as is `string`: `var b = a` moves `a`, and `a.copy()` is the explicit duplicate.
 
 ## Arrays `[T; N]`
 
@@ -21,7 +21,7 @@ rgb[0] = 10
 // rgb.push(42)  // compile error: fixed size
 ```
 
-An array is **not a value type**. It cannot be copied, assigned, passed by value, or returned. It can be a local, a field, or an element of another array; it can be viewed by a slice, pointed to, and passed as a `const` or [`@inout` parameter](/docs/language/functions-parameter-modes/). Each of the following is a compile error, and each diagnostic names the fix: The same error (SC045E) is reported at a call that passes an array to a generic parameter taken by value (`fn <T> f(a: T)`). A constant index outside `0..N-1` is a compile error (SC291E). A generic function that copies its `T` cannot be called with a fixed array (SC083E at the call). A vector, set or map literal copies its elements; a literal of move-only elements is not supported yet (SC182E).
+An array is **not a value type**. It cannot be copied, assigned, passed by value, or returned. It can be a local, a field, or an element of another array; it can be viewed by a slice, pointed to, and passed as a `const` or [`@inout` parameter](/docs/language/functions-parameter-modes/). Each of the following is a compile error, and each diagnostic names the fix: The same error (SC045E) is reported at a call that passes an array to a generic parameter taken by value (`fn <T> f(a: T)`). A constant index outside `0..N-1` is a compile error (SC291E). A generic function that copies its `T` cannot be called with a fixed array (SC083E at the call). A vector, set or map literal of copyable elements copies them; a vector literal of move-only elements moves them in.
 
 ```kairo
 var a = [1, 2, 3]              // [i32; 3]
@@ -53,6 +53,15 @@ var a = [1, 2, 3, 4]
 var mid = a[1..3]    // [i32;] viewing a[1] and a[2]
 ```
 
+An array has the members of its slice, with the same names and results as a slice and a vector: `size()`, `is_empty()`, `get`, `at`, `first`, `last`, `contains`, `sort`, `reverse`, `fill` and the rest. `a.m(args)` means `a[0..].m(args)`, so a member that changes elements changes the array. `size()` is a compile-time constant. A member that changes the length (`push`, `insert`) does not exist on an array, and the error says the array has a fixed size. A `const` array has only the members that read. The pointer accessor is `data()` / `data_mut()`, as on a slice.
+
+```kairo
+var a: [i32; 3] = [3, 1, 2]
+a.sort()               // a is [1, 2, 3]
+a.size()               // 3
+a.push(4)              // error: no member 'push' in '[i32; 3]': an array has a fixed size
+```
+
 ## Slices `[T;]`
 
 A view over contiguous elements: a pointer and a length. A slice does not own the storage it points into and never frees it.
@@ -73,7 +82,7 @@ total(a)                       // a viewed as [i32;]
 
 ## Vectors `[T]`
 
-A growable, owning, contiguous array. Layout: `ptr + len + cap` (24 bytes). A vector owns a heap copy of its elements.
+A growable, owning, contiguous array. Layout: two words, a pointer and a length (the capacity is stored in the heap block before the first element). A vector owns its elements on the heap.
 
 ```kairo
 var nums: [i32] = [1, 2, 3]
@@ -102,7 +111,7 @@ A slice never becomes a vector implicitly, because that allocates. Write the con
 
 ```kairo
 var s: [i32;] = [1, 2, 3]
-var v = s as [i32]             // copies the elements into a new vector
+var v = [i32]::from_slice(s)   // copies the elements into a new vector
 ```
 
 ## List literals
@@ -177,7 +186,7 @@ struct Packet {
 | From | To | How |
 |---|---|---|
 | list literal | `[T; N]`, `[T;]`, `[T]` | implicit, when the target asks for it |
-| slice `[T;]` | vector `[T]` | explicit only: `s as [T]` (allocates) |
+| slice `[T;]` | vector `[T]` | explicit only: `[T]::from_slice(s)` (allocates) |
 | array `[T; N]` | slice `[T;]` | implicit, a view (no copy); a `const` array only to `[const T;]` |
 | vector `[T]` | slice `[T;]` | implicit, a view (no copy) |
 | array `[T; N]` | array `[T; N]` | never: arrays are not copyable |

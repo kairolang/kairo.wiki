@@ -59,6 +59,8 @@ increment()
 count   // 2
 ```
 
+Inside the closure each captured name is a `*T`, whether or not its declaration spells a type, so members are reached with `->`: `items->push(x)`. Writing `items.push(x)` is R027E.
+
 ### Const Pointer Capture
 
 To capture variables by const pointer, use `|const *name, ...|` in the capture list. The closure can read but not modify the originals:

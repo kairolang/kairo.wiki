@@ -72,6 +72,26 @@ match result {
 
 The value a `match` tests is read where it is, so a `var` binding is a copy of what it matched. Binding a value that cannot be copied with `var` is SC182E, with a fix-it to `const`, which binds it without a copy: write `case var v` as `case const v`.
 
+A binder of a type that cannot be copied has one more option. When an arm moves it out (as the arm's value, in a `return`, as a by-value argument, or as an initializer) and the `match` owns what it tests, the binder takes the payload by move. The match owns a temporary, a non-`const` local and a by-value parameter. The tested value is then moved-from from that point, and reading it afterwards is SC052E, with a note at the `match`:
+
+```kairo
+enum <K, V> Res { Found { key: K, value: V }, Empty }
+
+fn take(s: string) -> usize { return s.size() }
+fn take_res(r: Res<i32, string>) -> usize { return 1 }
+
+fn run(r: Res<i32, string>) -> usize {
+    var n: usize = match r {
+        case .Found(var value) => take(value)   // r's payload moves into 'value'
+        default                => 0
+    }
+
+    return n + take_res(r)                       // error SC052E: 'r' is used after being moved
+}
+```
+
+Over any other value (a `const` parameter, what a pointer points at) the same move is SC182E, and so is moving out a `const` binder that cannot be copied.
+
 You can omit fields you do not need exhaustive field extraction is not required:
 
 ```kairo
@@ -163,7 +183,7 @@ var kind = match http_status {
 
 ## Matching a nullable
 
-A `match` on a [nullable](/docs/language/nullables/) `T?` must answer null first: its first arm is `case null`, on its own and with no `where` guard. A first arm that is anything else is a compile error (not a warning). When the match has no `case null` at all, the fix-it inserts `case null { }` at the top (in expression form, where the arm needs a value, the error says to add `case null => <value>`); when `case null` is further down, or shares its arm with other patterns, the error points at it. Because null is answered once, at the top, every later arm, `default` included, sees the value as non-null:
+A `match` on a [nullable](/docs/language/nullables/) `T?` that may be null must answer null first: its first arm is `case null`, on its own and with no `where` guard. A first arm that is anything else is a compile error (not a warning). When the match has no `case null` at all, the fix-it inserts `case null { }` at the top (in expression form, where the arm needs a value, the error says to add `case null => <value>`); when `case null` is further down, or shares its arm with other patterns, the error points at it. Because null is answered once, at the top, every later arm, `default` included, sees the value as non-null:
 
 ```kairo
 match port {                    // port: i32?
@@ -184,6 +204,8 @@ var label = match port {
 ```
 
 A `where` guard narrows its arm the same way an `if` condition does. After the `match`, the value's null state is the merge of every arm that can fall through. A second `case null` is an error: the first arm already answered null. Exhaustiveness is checked over `T`, so a `bool?` with `case null`, `case true` and `case false` needs no `default`.
+
+A nullable the compiler has [proven non-null](/docs/language/nullables/#narrowing) (after `if !port? { return }`, say) is matched as its `T`: no `case null` is needed, and a first `case null` arm there is accepted and never runs.
 
 ## `match` as an expression
 

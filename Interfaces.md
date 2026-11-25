@@ -84,6 +84,23 @@ extend Point impl Serialize {
 
 See [Extends](/docs/language/extends/) for the full `extend` system.
 
+### Declared `impl` is checked at its clause
+
+A class, struct or union that declares `impl I`, and an `extend X impl I`, is checked where it is declared. A requirement of `I`, or of an interface `I` derives, that the type does not meet is SC162E at the `impl` clause, with a note at each missing requirement and a fix-it that inserts a stub for each missing method. A member of the right name with another signature gets a note instead of a stub. When only associated types are missing, the error is SC161E.
+
+```kairo
+interface Shape {
+    fn area(const self) -> i32
+    fn name(const self) -> i32
+}
+
+class Sq impl Shape {            // error SC162E: 'Sq' declares 'impl Shape' but does not conform to it
+    pub fn area(const self) -> i32 { return 1 }
+}
+```
+
+The check sees what the declaring file sees: its own members, and the extensions of the files it imports. A generic type is checked at its declaration only for what no type argument can change: a method with no member of its name, or an associated type it neither declares nor has a default for. A signature or bound that reads a type parameter is checked at each instance, at the use. Two implementations of one conformance in different files are each complete where declared; the clash is SC163E at a use that sees both.
+
 ### Structural conformance
 
 Explicit `impl` is not required. A type that has all the required methods with matching signatures satisfies the interface implicitly. The check happens at the point of use:

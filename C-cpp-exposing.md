@@ -188,7 +188,7 @@ packet::Frame<int> c = packet::Frame<int>::Idle();
 
 ## Tuples Across the Boundary
 
-Kairo [tuples](/docs/language/collections/#tuples-t1-t2-) such as `(i32, f32)` are emitted as the struct template `::builtin::TupleN<T0, T1, ...>` (`::builtin::Tuple2<int, float>`), one instance per distinct element-type list. Field order is source order: the fields are `_0`, `_1`, ..., and `.0` lowers to a plain member access.
+Kairo [tuples](/docs/language/collections/#tuples-t1-t2-) such as `(i32, f32)` appear to C++ as the struct template `::builtin::TupleN<T0, T1, ...>` (`::builtin::Tuple2<int, float>`), one instance per distinct element-type list. Field order is source order: the fields are `_0`, `_1`, ..., and `.0` lowers to a plain member access.
 
 This makes tuples first-class across the boundary: a C++ TU can name the type, take a reference to it, return it, and specialize on it.
 

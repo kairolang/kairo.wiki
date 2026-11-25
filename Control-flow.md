@@ -39,7 +39,7 @@ var z = if a == b => 2 else if b > 2 => 1 else => 0
 
 The form is `if cond => value else if cond => value else => value`. Every arm is one expression, and the final `else` is mandatory. All arms must produce the same type.
 
-When the arms have a [move-only](/docs/language/ownership/#move-types) type, an arm that names a local or a by-value parameter moves it into the value. An arm that names a field, an element, a `const` parameter or a pointer's target is [SC182E](/docs/language/diagnostics/#sc182e-an-if-arm-that-cannot-be-moved-or-copied): copy it or borrow it instead.
+When the arms have a [move-only](/docs/language/ownership/#move-types) type, an arm that names a local or a by-value parameter moves it into the value. An arm that names a field, an element, a `const` parameter or a pointer's target is [SC182E](/docs/language/diagnostics/#sc182e-a-value-that-cannot-be-copied-or-moved-out): copy it or borrow it instead.
 
 ```kairo
 fn pick(c: bool, m: M) -> M {

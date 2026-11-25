@@ -118,11 +118,12 @@ Eval bodies must be deterministic and free of side effects. The following are no
 | Comparisons | `==`, `!=`, `<`, `>`, `<=`, `>=` |
 | Control flow | `if`/`else`, `for`, `while`, `loop`, `match` |
 | Local variables | `var`, `const` within the eval body |
-| Calling other `eval` functions | `eval fn` calls |
+| Calling other `eval` functions | `eval fn` calls; a C++ `constexpr` or `consteval` function from an `ffi` header |
+| C++ `constexpr` variables | `eval MASK: u32 = K_EPOLLIN \| K_EPOLLRDHUP` with `constexpr unsigned K_EPOLLIN = EPOLLIN;` in the header, static members included ([C/C++ interop](/docs/language/c-cpp/)) |
 | `sizeof`, `alignof` | Type size queries |
 | `typeof` (type position) | Compile-time type resolution |
 | Struct/enum construction (trivial) | Literal aggregate initialization |
-| String literals | `eval NAME = "Kairo"`, `NAME.len`, a `string` parameter or result of an `eval fn` (not f-strings, which format into a heap buffer) |
+| String literals | `eval NAME = "Kairo"`, a `string` parameter or result of an `eval fn` (not f-strings, which format into a heap buffer) |
 | Fixed-size arrays (`[T; N]`) | Stack-like allocation in the evaluator |
 
 ---
@@ -145,7 +146,7 @@ eval if defined!(__linux__) {
 
 A chain may also continue with `else eval if`: `eval if a { } else eval if b { } else { }` is the nested `else { eval if b { } else { } }`, and each condition is decided as in that form. In a function body it may follow a run-time `if`: in `if n > 5 { } else eval if MODE == 2 { } else { }` the `eval if` part is decided inside the `else` branch.
 
-Outside a function body the condition decides which declarations exist. It may use literals, `eval` constants (including ones an earlier `eval if` declared), `!`, `&&`, `||`, comparisons, integer arithmetic, [`defined!`](/docs/language/macros-builtin/#conditional), and type facts: `sizeof` and `alignof` of builtins, pointers, arrays, and plain enums and structs of them, and `is_trivially_copyable!(T)` / `is_trivially_destructible!(T)` of any concrete type. A condition that reads a type fact is decided once types are known, and the compiler checks its answer against C++'s, so the branch kept is the one C++ would keep. Its branches may declare functions, constants and fields, not types. Calling an `eval fn` there is an error, and so is a type fact that depends on a generic parameter: a generic's members are the same for every instantiation, so select a type instead, with a partial specialization chosen by a `requires` clause. Inside a function body a condition that depends on a generic parameter (`sizeof T`) is decided per instance, and only the taken branch is instantiated. A function-body condition on a type fact of a concrete type (`sizeof`, `alignof`, `is_trivially_copyable!`, `is_trivially_destructible!`) discards its untaken branch, and the kept branch is checked against clang's answer by a static assertion.
+Outside a function body the condition decides which declarations exist. It may use literals, `eval` constants (including ones an earlier `eval if` declared), `!`, `&&`, `||`, comparisons, integer arithmetic, [`defined!`](/docs/language/macros-builtin/#conditional), and type facts: `sizeof` and `alignof` of builtins, pointers, arrays, and plain enums and structs of them, and `is_trivially_copyable!(T)` / `is_trivially_destructible!(T)` of any concrete type. A condition that reads a type fact is decided once types are known, and the branch kept matches the size and alignment the program has at run time. Its branches may declare functions, constants and fields, not types. Calling an `eval fn` there is an error, and so is a type fact that depends on a generic parameter: a generic's members are the same for every instantiation, so select a type instead, with a partial specialization chosen by a `requires` clause. Inside a function body a condition that depends on a generic parameter (`sizeof T`) is decided per instance, and only the taken branch is instantiated. A function-body condition on a type fact of a concrete type (`sizeof`, `alignof`, `is_trivially_copyable!`, `is_trivially_destructible!`) discards its untaken branch.
 
 ```kairo
 eval if sizeof usize == 8 {

@@ -28,7 +28,7 @@ MyKairoClass *p = new MyKairoClass("hi");
 delete p;   // runs Kairo's destructor, then returns memory to Kairo's global allocator
 ```
 
-This works because Kairo emits the class, and therefore emits the [destructor](/docs/language/classes-lifecycle/#destructors---op-finally). `~MyKairoClass` performs Kairo's destruction semantics; C++'s `delete` sequences destructor-then-deallocate, which is the same pair of operations Kairo spells as [`@destroy p`](/docs/language/classes-lifecycle/#freeing-memory). A block `@create` made may be freed by a C++ `delete`, and a block C++ `new` made may be freed by `@destroy`.
+This works because Kairo defines the class, and therefore the [destructor](/docs/language/classes-lifecycle/#destructors---op-finally). `~MyKairoClass` performs Kairo's destruction semantics; C++'s `delete` sequences destructor-then-deallocate, which is the same pair of operations Kairo spells as [`@destroy p`](/docs/language/classes-lifecycle/#freeing-memory). A block `@create` made may be freed by a C++ `delete`, and a block C++ `new` made may be freed by `@destroy`.
 
 The throwing `operator new` forms never return null and never throw: when memory runs out the program stops with `kairo: out of memory` (exit 134), as Kairo's own default out-of-memory hook does. The `std::nothrow_t` forms return null. One limit: a polymorphic type's deleting destructor lives in the module's own object, so a C++ `delete` through a base pointer with a virtual destructor frees with the global `::operator delete`.
 
@@ -40,7 +40,7 @@ A class-specific `operator new` takes precedence over a global replacement. A C+
 
 ### The operators bind to the *global* allocator, always
 
-Kairo's [scoped allocator](/docs/language/allocators/#scoped-allocator) mechanism works by swapping the allocator the process is currently using. The emitted `operator new` and `operator delete` deliberately **bypass** that indirection and address the global allocator directly.
+Kairo's [scoped allocator](/docs/language/allocators/#scoped-allocator) mechanism works by swapping the allocator the process is currently using. The class-specific `operator new` and `operator delete` deliberately **bypass** that indirection and address the global allocator directly.
 
 This matters when C++ runs `delete p` on a globally-allocated Kairo object while a Kairo scoped allocator is active. If `operator delete` followed the ambient allocator, that object would be handed to the arena's deallocator instead of the global one. Binding to the global allocator unconditionally makes the pairing correct regardless of what is active at the call site.
 
@@ -48,9 +48,9 @@ The invariant that makes this sound: **objects reachable from C++ were allocated
 
 ### Memory that belongs to C++: `@cxx::new` and `@cxx::delete`
 
-`@create` and `@destroy` use Kairo's allocator. Memory that crosses into or comes from C++ code and must follow C++'s own allocation (a type a C++ library allocates and frees itself, a pointer a C++ API takes ownership of) uses the `@cxx::` forms, which lower to plain C++ expressions:
+`@create` and `@destroy` use Kairo's allocator. Memory that crosses into or comes from C++ code and must follow C++'s own allocation (a type a C++ library allocates and frees itself, a pointer a C++ API takes ownership of) uses the `@cxx::` forms, which call C++'s own `operator new` and `operator delete`:
 
-| Kairo | C++ it becomes | Result |
+| Kairo | C++ equivalent | Result |
 |---|---|---|
 | `@cxx::new T(args)` | `new T(args)` | `unsafe *T` |
 | `@cxx::new [T; n]` | `new T[n]` | `unsafe *T` |

@@ -30,6 +30,7 @@ struct ParseError {
 `op panic` is optional. It takes `const self` and returns `string`. A panic can never reach `main` unhandled, so Kairo itself never needs an error's message; the message is shown only on the C++ side, where [`value_or_throw`](/docs/language/c-cpp-exceptions/#converting-to-an-exception) turns an error into an exception whose `what()` uses it. Without `op panic`, `what()` gives the type name and source location instead. Raising, propagating and catching an error never call it.
 
 - Panicking a type that isn't movable is a compile error, at the `panic`, at a [declared set](#declared-panic-sets) or at a `catch e: T` that names it.
+- The library's raising forms use builtin error types that need no import: `ParseError`, `Utf8Error`, `KeyExists` and `AllocError`. See [the `X` and `try_X` rule](/docs/library/core/string/#fallible-operations-x-and-try_x).
 - A type you don't own (a primitive, another module's type) can get `op panic` from an [`extend`](/docs/language/extends/).
 - A C++ type can be panicked too: it is just a value. It can't define a Kairo operator, so its `what()` is always the type name and location. Catching C++ *exceptions* is a separate mechanism; see [Exceptions](/docs/language/c-cpp-exceptions/#exceptions).
 
@@ -62,11 +63,11 @@ Add `panic` after the parameter list to indicate a function may produce an error
 
 ```kairo
 fn parse_port(input: string) panic -> i32 {
-    if input.length() == 0 {
+    if input.size() == 0 {
         panic EmptyInput {}
     }
 
-    var port = std::parse<i32>(input)
+    var port = input.try_parse<i32>()
 
     if port < 0 || port > 65535 {
         panic RangeError { value: port }
@@ -76,7 +77,7 @@ fn parse_port(input: string) panic -> i32 {
 }
 ```
 
-The `panic` statement inside the function body raises an error. The function's **panic set**, the error types it can produce, is inferred from its body: here `EmptyInput` and `RangeError`, plus whatever `std::parse` can propagate. To fix the set instead of inferring it, write it out: see [Declared Panic Sets](#declared-panic-sets).
+The `panic` statement inside the function body raises an error. The function's **panic set**, the error types it can produce, is inferred from its body: here `EmptyInput` and `RangeError`, plus whatever `try_parse` can propagate. To fix the set instead of inferring it, write it out: see [Declared Panic Sets](#declared-panic-sets).
 
 ---
 
@@ -97,7 +98,7 @@ fn load_config(path: string) -> Config {
         std::io::println(f"bad port: {e.value}")
         port = 8080
     } catch {
-        port = 8080   // EmptyInput, and anything std::parse propagates
+        port = 8080   // EmptyInput, and anything try_parse propagates
     }
 
     return Config(port)
@@ -245,7 +246,7 @@ fn process(path: string) panic -> Data {
 
     var content = read_file(path)
 
-    if content.length() == 0 {
+    if content.size() == 0 {
         panic EmptyInput {}
     }
 
@@ -517,7 +518,7 @@ A bad cast or a null unwrap is a programmer error, not a recoverable condition. 
 
 ## Codegen
 
-Panics compile to zero-cost tagged return values. There are no [unwinding tables](/docs/language/attributes-builtin/#unwinding), no runtime exception handler, and no stack unwinding. A function marked `panic` returns a tagged union holding either the success value or one of the errors in its set, together with the source location where the error was raised. Every Kairo function, panicking or not, stays `noexcept` in its generated C++.
+Panics compile to zero-cost tagged return values. There are no [unwinding tables](/docs/language/attributes-builtin/#unwinding), no runtime exception handler, and no stack unwinding. A function marked `panic` returns a tagged union holding either the success value or one of the errors in its set, together with the source location where the error was raised. Every Kairo function, panicking or not, is `nounwind` in LLVM IR.
 
 At a call site, the compiler tests the tag where the call is, so arguments still run left to right and a call on the right of `&&` or `||` still runs only when that side is evaluated. On success, execution continues with the value. An error the caller doesn't handle is returned to its own caller as it is, keeping its tag and source location; the payload is moved, or copied as raw bytes when the two results have the same layout. A call in tail position (`return g()`) needs no test at all.
 
@@ -525,7 +526,7 @@ At a call site, the compiler tests the tag where the call is, so arguments still
 
 An override of a `virtual` method returns its base method's result type, whatever its own (smaller) set: callers through the base and through the derived type see one function.
 
-A generic function is one C++ template for every instantiation, and its result names its type parameters. The C++ compiler orders that set at each instantiation, removing a type that appears twice, into the same order every other function with that set uses, so a generic function's result and a concrete caller's are one type. The compiler checks that ordering against its own at each instantiation it sees. A function value whose type allows more errors than the function it holds (or any, when the function cannot panic) is wrapped where it is converted.
+A generic function is compiled once per instantiation. Its result names its type parameters, and at each instantiation the compiler orders that set, removing a type that appears twice, into the same order every other function with that set uses, so a generic function's result and a concrete caller's are one type. A function value whose type allows more errors than the function it holds (or any, when the function cannot panic) is wrapped where it is converted.
 
 This means:
 
@@ -535,7 +536,7 @@ This means:
 - No Kairo function throws; only a C++ exception can unwind through Kairo code
 
 > [!NOTE]
-> The same `try`/`catch` syntax can also catch an exception thrown by C++ code called inside the `try` (`catch e: cxx::std::exception`). That path does use the platform unwinder: the `try` becomes a C++ `try` inside the still-`noexcept` function. See [Exceptions](/docs/language/c-cpp-exceptions/#c-to-kairo) in C/C++ Interop.
+> The same `try`/`catch` syntax can also catch an exception thrown by C++ code called inside the `try` (`catch e: cxx::std::exception`). That path does use the platform unwinder: the exception is caught inside the function. See [Exceptions](/docs/language/c-cpp-exceptions/#c-to-kairo) in C/C++ Interop.
 >
 > C++ code calling a panicking Kairo function gets the tagged union by value and reads it with `::builtin::ok`, `value`, `is<E>`, `error<E>` and `site`, or converts it to an exception with `::builtin::value_or_throw`. See [Kairo to C++](/docs/language/c-cpp-exceptions/#kairo-to-c-kairo-never-throws).
 

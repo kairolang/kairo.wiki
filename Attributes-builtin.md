@@ -18,7 +18,7 @@ A built-in attribute is one the compiler handles itself, with no `macro @name` d
 | [`@deprecated`](#deprecated) | any declaration | none, or one string | A warning at every use |
 | [`@no_warn(CODE, ...)`](#no_warn) | any declaration | one or more warning codes | Drop those warnings inside the declaration |
 | [`@unwind`](#unwind-and-no_unwind) | function, method | none | Let a C++ exception pass through |
-| [`@no_unwind`](#unwind-and-no_unwind) | function, method | none | Keep the function `noexcept`, even under `-funwind` |
+| [`@no_unwind`](#unwind-and-no_unwind) | function, method | none | Keep the function non-unwinding, even under `-funwind` |
 | [`@hot_path`](#hot_path-and-cold_path) | function, method | none | Optimize for speed |
 | [`@cold_path`](#hot_path-and-cold_path) | function, method | none | Optimize for size, keep out of the way |
 | [`@pure`](#pure) | function, method | none | The result depends only on inputs and readable memory |
@@ -31,8 +31,11 @@ A built-in attribute is one the compiler handles itself, with no `macro @name` d
 | [`@copy`](#copy-and-move) | constructor | none | The copy constructor |
 | [`@move`](#copy-and-move) | constructor, parameter | none | The move constructor; on a parameter, take the argument by move |
 | [`@inout`](#inout) | parameter | none | The parameter is the caller's object, written back |
-| [`@create`](#create-and-destroy) | expression | none | Allocate and construct a `T` |
-| [`@destroy`](#create-and-destroy) | expression | none | Destroy and free what a pointer points at |
+| [`@create`, `@try_create`](#the-allocation-attributes) | expression | `in: A` | Allocate and construct a `T` |
+| [`@destroy`](#the-allocation-attributes) | expression | `in: A` | Destroy and free what a pointer points at |
+| [`@alloc`, `@alloc_zeroed`](#the-allocation-attributes) | expression | `count:`, `size:`, `align:`, `in: A` | Allocate storage without constructing |
+| [`@free`, `@resize`, `@resize_in_place`, `@try_resize_in_place`](#the-allocation-attributes) | expression | `size:`, `new_size:`, `align:`, `in: A` | Free or resize a block |
+| [`@set_scoped_allocator(A)`](#set_scoped_allocator) | function, block, class, struct | `A`: an allocator type | Allocations in the body (or the object) come from `A` |
 | [`@cxx::new`, `@cxx::delete`](#cxxnew-and-cxxdelete) | expression | none | C++'s own `new` and `delete` |
 | [`@set_global_allocator(A)`](#set_global_allocator) | a line of its own at file scope | `A`: an allocator type | The program's global allocator is `A` |
 
@@ -59,13 +62,13 @@ struct F { var a: u8; @align(8) var b: u8 }     // b at offset 8; sizeof 16
 
 A misplaced use is SC143E (`'@packed' applies only to a class, struct or union`; `'@align' applies only to a class, struct, union, field or variable`).
 
-The layout the compiler computes for `sizeof` and `alignof` in a declaration-scope `eval if` is the same one the generated C++ has, so a branch chosen on a record's size matches the size at run time. A heap allocation of an `@align(N)` type through `create` is N-aligned: it asks the allocator for `alignof T`.
+The layout the compiler computes for `sizeof` and `alignof` in a declaration-scope `eval if` is the same one the compiled code has, so a branch chosen on a record's size matches the size at run time. A heap allocation of an `@align(N)` type through `create` is N-aligned: it asks the allocator for `alignof T`.
 
 See [Classes](/docs/language/classes/#memory-layout-and-allocation) and [Structures](/docs/language/structures/#memory-layout) for layout details.
 
 ### `@relocatable`
 
-`@relocatable` says the record may be moved by copying its bytes, so a record with a destructor or a `@move` / `@copy` constructor is passed and returned the way a plain struct of the same layout is: in registers when it is small enough, where it would otherwise go through memory. A by-value parameter of such a type is destroyed by the function that receives it, not by the caller. It lowers to clang's `[[clang::trivial_abi]]`.
+`@relocatable` says the record may be moved by copying its bytes, so a record with a destructor or a `@move` / `@copy` constructor is passed and returned the way a plain struct of the same layout is: in registers when it is small enough, where it would otherwise go through memory. A by-value parameter of such a type is destroyed by the function that receives it, not by the caller. In LLVM IR a small such record is passed as an integer register value, not through a pointer.
 
 ```kairo
 @relocatable
@@ -218,14 +221,14 @@ fn g() -> i32 { var y: i32 = 1 as i32; return y }   // warning: redundant cast
 | Attribute | Description | Applies to |
 |---|---|---|
 | `@unwind` | Let a C++ exception pass through this function | Functions, methods |
-| `@no_unwind` | Keep the function `noexcept`, even under `-funwind` | Functions, methods |
+| `@no_unwind` | Keep the function non-unwinding, even under `-funwind` | Functions, methods |
 
-Every Kairo function is `noexcept` in its generated C++ declaration and definition: a C++ exception that reaches a Kairo frame terminates the program (`std::terminate`). `@unwind` removes the `noexcept` from one function, so a C++ exception thrown by a C++ callee unwinds through it to the next frame up. The `-funwind` flag removes it from every Kairo function, closures included; `@no_unwind` keeps it on one function even then. Marking one function both is an error (SC267E), and `@no_unwind` wins.
+Every Kairo function is `nounwind` in LLVM IR: a C++ exception that reaches a Kairo frame terminates the program (`std::terminate`). `@unwind` removes `nounwind` from one function, so a C++ exception thrown by a C++ callee unwinds through it to the next frame up. The `-funwind` flag removes it from every Kairo function, closures included; `@no_unwind` keeps it on one function even then. Marking one function both is an error (SC267E), and `@no_unwind` wins.
 
 ```kairo
-fn add(a: i32, b: i32) -> i32 { return a + b }   // C++: int add(int a, int b) noexcept
-@unwind fn relay(x: i32) -> i32 { return x }     // C++: int relay(int x)
-@no_unwind fn keep(x: i32) -> i32 { return x }   // C++: int keep(int x) noexcept
+fn add(a: i32, b: i32) -> i32 { return a + b }
+@unwind fn relay(x: i32) -> i32 { return x }
+@no_unwind fn keep(x: i32) -> i32 { return x }
 ```
 
 Writing `@unwind` or `@no_unwind` on any one declaration of a function covers all of them: a [forward declaration](/docs/language/functions-declarations/#forward-declarations), the declaration inside a class, or the [out-of-line definition](/docs/language/classes-out-of-line/).
@@ -247,10 +250,10 @@ See [Exceptions](/docs/language/c-cpp-exceptions/#exceptions) for how C++ except
 
 ### `@hot_path` and `@cold_path`
 
-| Attribute | Description | C++ | Applies to |
+| Attribute | Description | LLVM IR | Applies to |
 |---|---|---|---|
-| `@hot_path` | The function runs often: optimize it for speed and keep it close to other hot code | `[[gnu::hot]]` | Functions, methods |
-| `@cold_path` | The function runs rarely (error handling, setup): optimize it for size and keep it out of the way | `[[gnu::cold]]` | Functions, methods |
+| `@hot_path` | The function runs often: optimize it for speed and keep it close to other hot code | `hot` | Functions, methods |
+| `@cold_path` | The function runs rarely (error handling, setup): optimize it for size and keep it out of the way | `cold` | Functions, methods |
 
 ```kairo
 @hot_path fn next(state: *u64) -> u64 { *state = *state * 6364136223846793005 + 1; return *state }
@@ -261,9 +264,9 @@ See [Exceptions](/docs/language/c-cpp-exceptions/#exceptions) for how C++ except
 
 ### `@pure`
 
-| Attribute | Description | C++ | Applies to |
+| Attribute | Description | LLVM IR | Applies to |
 |---|---|---|---|
-| `@pure` | The function's result depends only on its inputs and memory it can read, and it writes nothing else | `[[gnu::pure]]` | Functions, methods |
+| `@pure` | The function's result depends only on its inputs and memory it can read, and it writes nothing else | `memory(read)` | Functions, methods |
 
 ```kairo
 struct Vec3 { var x: f64; var y: f64; var z: f64 }
@@ -287,13 +290,15 @@ static counter: i32 = 0
 
 Reading globals and reading through pointers is allowed; that is the difference between `@pure` and a [const function](/docs/language/functions-declarations/#const-functions), which may read only its own inputs. A `@pure` function whose result changes between calls with the same arguments because something else wrote the memory it reads is fine: the optimizer only merges calls when no write could have happened in between.
 
-By default the compiler also finds the functions that keep the const or `@pure` promise without saying so, by the same rules, and gives them the same C++ attribute, on their declaration in every file that imports them. `-fno-infer-purity` turns this off.
+By default the compiler also finds the functions that keep the const or `@pure` promise without saying so, by the same rules, and gives them the same attribute, on their declaration in every file that imports them. `-fno-infer-purity` turns this off.
+
+A named predicate the compiler proves has no effect, cannot stop the program, has no loop and reads through no pointer but its arguments may also be run by `std::iter` on elements past the one that ends a scan. `find`, `position`, `any`, `all`, `skip_while` and `take_while(p).count()` over a slice of numbers (or its `rev()`) test 32 elements at a time with such a predicate. The answer is the same as a loop over the items gives. Two things differ: a thread that writes those later elements during the scan races with it, and the predicate runs up to 32 times more often. A predicate that must see only the elements up to the deciding one should be a closure, or contain a loop or an effect.
 
 ### `@no_inline`
 
-| Attribute | Description | C++ | Applies to |
+| Attribute | Description | LLVM IR | Applies to |
 |---|---|---|---|
-| `@no_inline` | Never inline the function: it keeps its own symbol and its own code, as for a benchmark kernel or a rarely taken path kept out of its caller | `__attribute__((noinline))` | Functions, methods |
+| `@no_inline` | Never inline the function: it keeps its own symbol and its own code, as for a benchmark kernel or a rarely taken path kept out of its caller | `noinline` | Functions, methods |
 
 ```kairo
 @no_inline fn k(a: i32, b: i32) -> i32 { return a + b }
@@ -301,11 +306,11 @@ By default the compiler also finds the functions that keep the const or `@pure` 
 
 ## Calling conventions
 
-| Attribute | Description | C++ | Applies to |
+| Attribute | Description | LLVM IR | Applies to |
 |---|---|---|---|
-| `@preserve_most` | The callee saves nearly every general-purpose register: for a rarely taken slow path called from hot integer code | `__attribute__((preserve_most))` | `priv` functions and methods |
-| `@preserve_all` | As `@preserve_most`, and the callee also saves the floating-point and vector registers | `__attribute__((preserve_all))` | `priv` functions and methods |
-| `@preserve_none` | The callee saves nothing: for tail-call-heavy dispatch, such as an interpreter's opcode handlers | `__attribute__((preserve_none))` | `priv` functions and methods |
+| `@preserve_most` | The callee saves nearly every general-purpose register: for a rarely taken slow path called from hot integer code | `preserve_mostcc` | `priv` functions and methods |
+| `@preserve_all` | As `@preserve_most`, and the callee also saves the floating-point and vector registers | `preserve_allcc` | `priv` functions and methods |
+| `@preserve_none` | The callee saves nothing: for tail-call-heavy dispatch, such as an interpreter's opcode handlers | `preserve_nonecc` | `priv` functions and methods |
 
 ```kairo
 @preserve_most
@@ -362,7 +367,7 @@ struct Name {
     }
 }
 
-fn greet(who: string) -> usize { return who.length() }
+fn greet(who: string) -> usize { return who.size() }
 
 fn main() -> i32 {
     var n = Name { first: "Ada", last: "Lovelace" }
@@ -438,14 +443,30 @@ fn main() -> i32 {
 
 Anywhere else (`var y: @inout i32`, `var @inout z: i32`) is S069E; before a function it is SC143E (`'@inout' is a parameter passing mode`). See [Parameter passing modes](/docs/language/functions-parameter-modes/).
 
-### `@create` and `@destroy`
+### The allocation attributes
 
-| Attribute | Description | Applies to |
+Each allocation attribute is an expression attribute that stands for a call of a function in the builtin allocation library, which needs no import. Every form takes `in: A` to name the allocator; without it the allocator in effect is used (the innermost open [scoped allocator](/docs/language/allocators/#scoped-allocator), else the global one).
+
+| Attribute | Without `in:` | With `in: A` |
 |---|---|---|
-| `@create T(args)` | Allocate and construct a `T`: sugar for `create<T>(args)` | Expressions |
-| `@destroy p` | Destroy and free what `p` points at: sugar for `destroy(p)` | Expressions |
+| `@create Box(1)`, `@create P { x: 1 }` | `create<T>(...)` | `create_in<T, A>(...)` |
+| `@try_create Box(1)`: `*Box`, raises `AllocError` | `try_create<T>(...)` | `try_create_in<T, A>(...)` |
+| `@destroy p`, `@destroy(p)` | `destroy(p)` | `destroy_with<A>(p)` |
+| `@alloc Box`: `Uninitialized<Box>?` | `alloc_storage<T>()` | `alloc_in<T, A>()` |
+| `@alloc(count: n) Box` | `create_slice<T>(n)` | `create_slice_in<T, A>(n)` |
+| `@alloc(size: n, align: 8)` | `alloc_raw(n, 8)` | `alloc_bytes<A>(n, 8)` |
+| `@alloc_zeroed(size: n, align: 8)` | `alloc_raw_zeroed(n, 8)` | `alloc_zeroed<A>(n, 8)` |
+| `@free p` | `free_storage(p)` | `free_storage_with<A>(p)` |
+| `@free(size: n, align: 8) p` | `free_raw(p, n, 8)` | `free_bytes<A>(p, n, 8)` |
+| `@resize(size: old, new_size: n, align: 8) p` | `resize_raw(...)` | `resize_bytes<A>(...)` |
+| `@resize_in_place(size: old, new_size: n, align: 8) p`: `bool` | `resize_raw_in_place(...)` | `resize_in_place<A>(...)` |
+| `@try_resize_in_place(size: old, new_size: n, align: 8) p`: raises `AllocError` | `try_resize_raw_in_place(...)` | `try_resize_in_place<A>(...)` |
 
-Both are expression attributes: the operand follows on the same line, and the allocator in effect at that point is used. `@create` with no operand is S052E.
+`@free p` takes a `*T`, an `Uninitialized<T>` or an `UninitializedSlice<T>`. `size:` and `align:` describe the block as it is; `new_size:` is the size asked for.
+
+The operand follows on the same line. `@create` and `@try_create` take a construction, a call of the type or an initializer; `@alloc` takes a type; `@destroy` and `@free` take one pointer. `@create` with no operand is S052E. A pointer, array or tuple type is not a name, so it is given one with `type` first (`@create [T](...)` is SC364E); a primitive is accepted (`@alloc(count: n) u8`).
+
+An attribute takes no generic arguments. `@create<T>(args)` is S001E (`'@create' takes no generic arguments`) with a fix-it to `@create T(args)`, and `@destroy<T>(p)` is S001E with a fix-it to `@destroy(p)`. A type argument belongs to the type: `@create Box<i32>(1)`. An operand the form cannot take is SC364E, and an argument list it does not take is SC365E (a missing, unknown or repeated keyword, a positional argument, a combination no form has, an `in:` that is not a type).
 
 ```kairo
 class Config {
@@ -461,7 +482,98 @@ fn main() -> i32 {
 }
 ```
 
+An explicit allocator:
+
+```kairo
+var *a = @create(in: A) Box(1)
+var *b = try @try_create(in: A) Box(2) catch e: AllocError => a   // A is out of memory
+@destroy(in: A) a
+```
+
+`@create` is fatal when memory runs out. `@try_create` follows the [`X` and `try_X` rule](/docs/library/core/string/#fallible-operations-x-and-try_x): it returns the object, or raises `AllocError` with nothing constructed. `AllocError` is a builtin name and carries the request: `size()`, `align()`, and the message `allocation failed: N bytes at alignment A`.
+
+`@resize_in_place` resizes a block without moving it and gives `true` on success. `@try_resize_in_place` raises `AllocError` (the size asked for) where that gives `false`, and leaves the block as it was.
+
+```kairo
+import std::io
+import std::mem::try_create
+
+class Box {
+    pub var v: i32
+    pub fn Box(self, v: i32) { self.v = v }
+}
+
+fn main() -> i32 {
+    var *a = @create Box(1)
+    try {
+        var *c = try_create<Box>(3)
+        io::println(f"{c->v}")
+        @destroy c
+    } catch e: AllocError {
+        io::println(f"{e.size()} {e.align()}")
+    }
+    var unsafe *p = @alloc(size: 64, align: 8)
+    var shrunk = @resize_in_place(size: 64, new_size: 32, align: 8) p
+    try {
+        @try_resize_in_place(size: 32, new_size: 1 << 40, align: 8) p
+    } catch e: AllocError {
+        io::println(f"{shrunk} {e.size()} {e.align()}")
+    }
+    @free(size: 32, align: 8) p
+    @destroy a
+    return 0
+}
+```
+
+**Changed in 0.3.0.** `@resize_in_place` is the `bool` form that was `@try_resize`, and `@try_create` raises `AllocError` where it returned null.
+
 See [Heap Allocation](/docs/language/pointers/#heap-allocation) and [Allocators](/docs/language/allocators/).
+
+### `@set_scoped_allocator`
+
+`@set_scoped_allocator(A)` takes one argument, the allocator type, and goes on a function, a block, a class or a struct.
+
+On a **function** or a **block**, an `AllocatorScope<A>` opens at the start and closes on every exit (a `return`, the end of the block, a `break` or `continue` out of it, a panic). Everything allocated in the body through the allocator in effect comes from `A`. `A` must be a `ScopedFullAllocator`: the five static allocator functions plus `enter`, `leave` and `range`. Several attributes on one node open one scope each; the last one written is the innermost.
+
+```kairo
+@set_scoped_allocator(ArenaA)
+fn build() -> i64 {
+    var *n = @create Node(1i64)      // from ArenaA
+    ...
+}
+
+fn work() {
+    @set_scoped_allocator(ArenaB) {
+        var *n = @create Node(2i64)  // from ArenaB
+        @destroy n
+    }                                // the scope closes here
+}
+```
+
+An expression-bodied function needs a written return type (`fn size() -> usize = 4`), because the scope opens in a block body and a block body does not infer the return type.
+
+On a **class** or **struct**, each object owns an arena of `A`, and every method of the type allocates from it: the constructors, the destructor's body, operators, `const`, generic and out-of-line methods, and the methods of an `extend` of the type. A static method does not. The arena is freed when the object is destroyed. `A` must implement `ArenaAllocator` (see [Allocators](/docs/language/allocators/#arena-allocators)).
+
+```kairo
+@set_scoped_allocator(Arenas)
+class Log {
+    pub var text:  string
+    pub var items: [i32]
+
+    fn add(self, n: i32) {
+        self.items.push(n)       // grows inside this object's arena
+    }
+}
+```
+
+- The object holds two hidden fields (16 bytes).
+- The type is move-only unless it writes a `@copy` constructor; a copy gets an arena of its own.
+- A class that derives from it does not inherit the attribute.
+- One attribute per type. On an `extend` it is SC366E: put it on the type.
+
+Errors: SC366E for an attribute with no argument, several arguments, a keyword argument or a non-type argument, for a function with no body, for an expression body with no written return type (a method of an arena type included), for an `extend`, and for a second attribute on one type. SC367E for a `yield` inside a scoped function or block, or in a generator method of an arena type. SC143E where the attribute does not apply at all. An `extend` method of an arena type whose `A` is the type's own generic parameter is SC116E.
+
+A value that owns arena memory and leaves its object (returning a copy of a field, moving a field out of the object) outlives the arena: this is the scoped-allocator escape, undefined behaviour with no diagnostic. A pointer from a function or block scope that visibly outlives it is SC225W.
 
 ## Interop
 

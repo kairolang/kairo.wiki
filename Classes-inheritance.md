@@ -66,7 +66,7 @@ class Derived derives prot Base { ... }   // all base members become protected
 class Derived derives priv Base { ... }   // all base members become private
 ```
 
-The narrowing applies to members reached through `Derived`. This includes members named through the class: `Derived::make()`, `Derived::LIMIT` and a nested `Derived::Inner` are narrowed exactly as `d.x` is. The conversion from `*Derived` to `*Base` stays available everywhere, and through a `*Base` the members have their own visibility again. (In the generated C++ the base is public and the members are narrowed with `private:` / `protected:` using-declarations, so a C++ program sees the same thing.)
+The narrowing applies to members reached through `Derived`. This includes members named through the class: `Derived::make()`, `Derived::LIMIT` and a nested `Derived::Inner` are narrowed exactly as `d.x` is. The conversion from `*Derived` to `*Base` stays available everywhere, and through a `*Base` the members have their own visibility again.
 
 ### Multiple inheritance
 
@@ -100,7 +100,7 @@ class Derived derives Base {
 
 The qualified call is not virtual: `Base::method(self)` runs `Base`'s version even when `method` is `virtual` and overridden further down. A derived method with the same parameters (and the same `const self` or plain `self`) overrides or hides the base's. An override keeps the base method's parameter passing: `const x: T` is passed by reference and `x: T` by value, and an `override` that writes one where the base writes the other overrides nothing (SC150E, with a note at the base method). So, so `d.method()` on a derived value calls the derived one; a base overload with different parameters stays callable on the derived value (Kairo merges the overload sets, as C++ does with a `using` declaration). A C++ class keeps C++'s lookup: a name it declares hides the base's unless its definition says `using Base::name;`.
 
-A derived method meant to replace a hook its generic base calls through `self.dyn()` (the [mixin pattern](/docs/language/generics/#mixins-a-base-that-calls-its-derived-class)) must take the hook's exact parameters. One with the same name and number of parameters but a different parameter type (`*Node?` for `unsafe *Node`) is a second overload, and the base's `self.dyn()->hook(n)` keeps calling the base's own `hook`. The compiler warns (SC278W), with notes at the base's hook and at the call, and a fix-it when only the pointer's safety, nullability or `const` differs. `*T` and `unsafe *T` count as the same parameter here (both are `T*` in C++), so that pair does replace the hook. To keep a deliberate second overload, put `@no_warn(SC278W)` on it.
+A derived method meant to replace a hook its generic base calls through `self.dyn()` (the [mixin pattern](/docs/language/generics/#mixins-a-base-that-calls-its-derived-class)) must take the hook's exact parameters. One with the same name and number of parameters but a different parameter type (`*Node?` for `unsafe *Node`) is a second overload, and the base's `self.dyn()->hook(n)` keeps calling the base's own `hook`. The compiler warns (SC278W), with notes at the base's hook and at the call, and a fix-it when only the pointer's safety, nullability or `const` differs. `*T` and `unsafe *T` count as the same parameter here (both are plain pointers to `T`), so that pair does replace the hook. To keep a deliberate second overload, put `@no_warn(SC278W)` on it.
 
 ### Protected members from another file
 
@@ -237,6 +237,8 @@ shape->area()   // 78.539... dynamic dispatch
 ```
 
 `virtual` creates a vtable slot. `override` in the derived class replaces the entry in that slot. A class only has a vtable pointer (8 bytes at offset 0) if it declares or inherits at least one `virtual` method. Non-polymorphic classes have no vtable overhead.
+
+Above `-O0` (and not at `-Os` / `-Oz`), a virtual call whose possible targets in the same module are two to four small methods compiles to a compare of the object's vtable pointer (or of the loaded slot) against each one, with the matching body inlined; any other object, a C++ subclass or a class from another module included, takes the ordinary indirect call. Calls through a class whose overrides live in other modules stay indirect.
 
 A `virtual` method that may [panic](/docs/language/panic/) must declare its panic set (`virtual fn load(self) panic(IOError) -> Data`), since it is the contract for every override. An `override` may leave its own set inferred, but that set must be a subset of the base method's. See [Declared Panic Sets](/docs/language/panic/#declared-panic-sets).
 

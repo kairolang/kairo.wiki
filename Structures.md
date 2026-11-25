@@ -61,7 +61,7 @@ var teal = Color::from_hex(0x008080)
 
 ## Visibility
 
-All struct members default to `pub`. You can explicitly mark a member `priv` or `prot`, but the compiler emits a warning if you need access control on fields, a [class](/docs/language/classes/) is the better fit. Kairo enforces a `priv` field, but in the generated C++ a struct's fields stay public: a struct is a plain aggregate with the C layout, and a private field would change how C and MSVC pass it.
+All struct members default to `pub`. You can explicitly mark a member `priv` or `prot`, but the compiler emits a warning if you need access control on fields, a [class](/docs/language/classes/) is the better fit. Kairo enforces a `priv` field in its own checks, but a struct's fields stay public in its layout: a struct is a plain aggregate with the C layout, and a private field would change how C and MSVC pass it.
 
 ```kairo
 struct Packet {
@@ -264,7 +264,7 @@ This keeps aggregate initialization unambiguous and avoids layout questions that
 
 ## Destructuring
 
-Struct fields can be destructured into individual bindings:
+Destructuring a struct by field name is not yet supported ([SC116E](/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported)). Read the fields one at a time:
 
 ```kairo
 struct Color {
@@ -274,11 +274,13 @@ struct Color {
 }
 
 var color = Color { r: 255, g: 128, b: 0 }
-var { r, g, b } = color
+var r = color.r
+var g = color.g
+var b = color.b
 // r = 255, g = 128, b = 0
 ```
 
-Use `_` to discard fields you do not need. See [Variables](/docs/language/variables/#destructuring) for the full destructuring syntax.
+Tuples can be destructured; see [Variables](/docs/language/variables/#destructuring).
 
 ---
 

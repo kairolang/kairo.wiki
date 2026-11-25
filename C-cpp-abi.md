@@ -67,7 +67,7 @@ Later compiler stages emit *more* information, not different information, so the
 
 | Stage | Emits |
 |---|---|
-| Stage 1.5 (the current, self-hosted compiler) | Declarations, definitions, ordering, mangling. |
+| Stage 1 (the current, self-hosted compiler) | Object code with mangled symbols, and `--emit-headers` headers. |
 | Stage 2 (planned) | The same, plus lifetime, aliasing, and ownership attributes derived from Tether analysis. |
 
 Objects from either stage are ABI-compatible. Stage 2's additions give the C++ side more static checking, not a different layout.
@@ -76,14 +76,11 @@ Objects from either stage are ABI-compatible. Stage 2's additions give the C++ s
 
 ## Declaration Ordering
 
-C++ requires a type to be complete before it is used by value. Kairo does not impose that ordering on the programmer (declarations may appear in any order in a `.k` file), so the emitter reconstructs a valid order.
-
-Emission proceeds in four phases:
+C++ requires a type to be complete before it is used by value. Kairo does not impose that ordering on the programmer (declarations may appear in any order in a `.k` file), so an `--emit-headers` header orders its declarations validly, in three phases:
 
 1. Forward declarations for every user type, in any order. This satisfies every pointer and reference edge.
 2. Function and method declarations, in any order.
 3. Type definitions, in dependency order over **by-value** edges only: value members, bases, fixed-array elements, and template arguments that land by value.
-4. Function bodies, in source order.
 
 A cycle in the phase-3 graph is a genuine error: a type whose definition requires its own layout has no finite size. It is diagnosed on the Kairo side with the full cycle path:
 

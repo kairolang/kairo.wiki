@@ -81,6 +81,20 @@ var a = [1, 2, 3]
 var b = a                      // error
 ```
 
+### SC162E note: `'[Mv]' is not a COPY type, and its 'copy' is declared only where 'Mv impl Copyable'`
+
+This note follows SC162E "`'[Mv]' does not conform to 'Copyable'`" when a generic type's `copy` is declared in a bounded extension, which gives it only to instances whose argument meets the bound:
+
+```kairo
+extend <T impl Copyable> Vector<T> {
+    fn copy(const self) -> Self { ... }
+}
+var a: [Mv] = ...              // Mv has no copy
+var b = a.copy()               // SC162E, with this note at the use and one at the bound
+```
+
+A second note at the bound says which argument does not conform. **Fix:** make the argument type conform, or do not copy the container.
+
 ### `an array is not assignable; assign its elements, or go through a slice`
 
 ```kairo
@@ -105,6 +119,24 @@ fn g() -> [i32; 3] { ... }     // error
 fn g() -> [i32] { ... }        // ok
 fn g(@inout out: [i32; 3]) { } // ok
 ```
+
+### SC027E: a slice does not cast to a vector
+
+Message: `a slice does not cast to a vector; copy it with '[T]::from_slice'`
+
+Copying a slice into a vector allocates, so it is a call, not a cast. The fix-it rewrites the whole cast:
+
+```kairo
+fn f(s: [i32;]) -> usize {
+    var v = s as [i32]               // error SC027E
+    var w = [i32]::from_slice(s)     // ok
+    return v.size() + w.size()
+}
+```
+
+When the vector's elements differ from the slice's (`s as [i64]` from `[i32;]`) the message is `a slice does not cast to a vector, and '[i32;]' does not hold the elements of '[i64]'` and there is no fix-it, since `from_slice` copies the elements as they are. A nullable target (`s as [i32]?`) is refused the same way. See [Casting](/docs/language/casting/#conversion-through-a-constructor).
+
+---
 
 ---
 
@@ -141,7 +173,7 @@ fn root(x: f64) -> f64 { return 0.0 }                 // ok: the fallback
 
 ### `'where' is not allowed on ...`
 
-A `where` clause is runtime dispatch among overloads, so it is an error on a type (`'where' is not allowed on a class`, with a fix-it to `requires`), on an interface method, on an `unsafe` overload (unsafe overloads are a separate namespace), and on a closure. A guarded overload also needs a body (`a guarded overload of '{f}' needs a body`).
+A `where` clause is runtime dispatch among overloads, so it is an error on a type (`'where' is not allowed on a class`, with a fix-it to `requires`), on an interface method, on an `unsafe` function (SC228E: unsafe functions take no part in `where` dispatch), and on a closure. A guarded overload also needs a body (`a guarded overload of '{f}' needs a body`).
 
 ### `every overload in the 'where' dispatch of '{f}' must have the same {what}`
 
@@ -277,6 +309,26 @@ extend Bits { fn zero(self) { } }   // error SC361E
 ```
 
 **Fix:** write a free function, or wrap the union in a struct and extend that. See [Extends](/docs/language/extends/#what-can-be-extended).
+
+### SC001W: a `@move` constructor never writes its source
+
+Message: `the '@move' constructor of '{X}' never writes 'other', so both objects keep the resource and the destructor runs on each`
+
+A `@move` constructor with a body that only reads `other`, in a class with a destructor, leaves source and target holding the same address, and the destructor then runs on both. The warning appears only when the class holds a pointer: a pointer field, directly or inside a by-value part that has no destructor of its own (a fixed array, a nullable, a tuple, a trivially destroyed struct), or a base class that holds one. A field whose type has a destructor (a `string`, a vector) releases what it holds itself, and a field whose type is a generic parameter is not counted. A class of plain numbers is not reported.
+
+```kairo
+class Owns {
+    var p: unsafe *i32
+
+    fn Owns(self) { self.p = &null }
+    @move fn Owns(self, other: Self) { self.p = other.p }   // warning SC001W
+    fn op finally(self) { /* releases self.p */ }
+}
+```
+
+**Fix:** in the constructor, reset every pointer the source holds, including one inside an array or tuple field (`other.p = &null`).
+
+---
 
 ---
 
@@ -820,9 +872,9 @@ pub fn C::m(self) -> i32 { return 1 }   // error R071E
 
 **Fix:** remove the keyword from the definition; the fix-it does. To change the member's visibility, write the keyword on the in-class declaration.
 
-### I003E: `the emitted C++ refuses an access Kairo accepted ...`
+### I003E: `code generation refuses an access Kairo accepted ...`
 
-An internal error: Kairo admitted a member access and the generated C++ refused it. It names clang's own message. Please report it with the source; meanwhile making the member `pub` works around it.
+An internal error: Kairo admitted a member access and code generation refused it. The error includes the underlying compiler's message. Please report it with the source; meanwhile making the member `pub` works around it.
 
 ---
 
@@ -1004,7 +1056,7 @@ A [partial specialization selected by `requires`](/docs/language/requires/#parti
 
 **Fix:** select by the pattern instead, or test a builtin type's size.
 
-### SC001E: `every overload in the 'where' dispatch of '{f}' must have the same {what}; C++ sees them as one function`
+### SC001E: `every overload in the 'where' dispatch of '{f}' must have the same {what}; they compile to one function`
 
 Besides the return type and `const self`, a [`where` group of generic functions](/docs/language/where/#fallback-requirement) must agree on its type parameters' names and its bounds (`generic parameter names`, `bounds`). A second overload with no `where` clause is R029E, a redefinition.
 
@@ -1059,7 +1111,7 @@ An [eval class](/docs/language/generics/#eval-classes-as-value-parameters) used 
 
 ### SC132E: a declaration-scope `eval if` depends on a type parameter
 
-An [`eval if`](/docs/language/eval/#eval-if) outside a function body chooses which declarations exist. A generic is emitted as one C++ template for every instance, and C++ has no `if constexpr` at class scope, so a generic's members cannot differ from one instance to another. A condition that reads a type parameter (`is_trivially_copyable!(T)`, `sizeof T`) would need exactly that.
+An [`eval if`](/docs/language/eval/#eval-if) outside a function body chooses which declarations exist. A generic's members are the same for every instance, so they cannot differ from one instance to another. A condition that reads a type parameter (`is_trivially_copyable!(T)`, `sizeof T`) would need exactly that.
 
 ```kairo
 class <T> Holder {
@@ -1073,7 +1125,7 @@ class <T> Holder {
 
 A condition inside a generic that names no parameter (`is_trivially_copyable!(Plain)`, `sizeof usize < 8`) is decided once, after types are resolved. The note (SC132N) spells the partial specialization to write instead.
 
-**Fix:** select a type: declare each member set as a partial specialization chosen by a `requires` clause (`class <T> Holder<T> requires <condition>`). In a function body an `eval if` on a type parameter is `if constexpr` and needs no change.
+**Fix:** select a type: declare each member set as a partial specialization chosen by a `requires` clause (`class <T> Holder<T> requires <condition>`). In a function body an `eval if` on a type parameter is decided per instantiation and needs no change.
 
 ### SC341E: `__builtin_is_declared` is not written as a query of one path
 
@@ -1284,7 +1336,13 @@ fn total(@inout xs: [i32]) -> i32 {   // warning SC274W
 }
 ```
 
-A by-value parameter of a record type that is never mutated is SC224W, which is on by default.
+A by-value parameter of a copyable record type that is never mutated is SC224W, which is on by default. A MOVE record is exempt, since taking ownership is the point of the parameter, and so is a trivially copyable record:
+
+```
+parameter 'x' is never mutated; declare it 'const'
+```
+
+The fix-it adds `const`. For a `priv` function or one local to another function the parameter is then passed as `const T&` either way, because the compiler already infers it. For a function other files can call (`pub`, `prot`, `internal`, `ffi`) the written by-value form is kept, so adding `const` is what makes the parameter a reference. See [How `x: T` is passed](/docs/language/functions-parameter-modes/#how-x-t-is-passed).
 
 **Fix:** replace `@inout` with `const` (the fix-it does), then drop the `&` at each call: `total(&v)` becomes `total(v)`. The fix-it edits only the declaration, so the calls report an error until they are changed.
 
@@ -1295,7 +1353,7 @@ A by-value parameter of a record type that is never mutated is SC224W, which is 
 
 ### SC290E: a destructor cannot be `eval`
 
-`eval fn op finally` is rejected: a compile-time object is never destroyed, and C++ has no constant-evaluated destructor to map it to.
+`eval fn op finally` is rejected: a compile-time object is never destroyed.
 
 ### SC291E: a constant index past a fixed array's extent
 
@@ -1344,7 +1402,7 @@ fn main() -> yield i32 { }   // error SC112E
 - `by the call to 'native', whose body cannot be read and is taken to move it`: a function with no body. Write its parameter `@move` if it takes the value, or `const` if it only reads it.
 - `by the call to 'steal'`, with a note in a C++ header: the C++ body moves out of a `T&` or `T*` argument.
 
-Assign a new value to the storage before using it again. See [Ownership](/docs/language/ownership/#moving-a-part).
+Assign a new value to the storage before using it again. See [Moves](/docs/language/moves/#moving-a-part).
 
 ### SC298E: a loop binder the `op in` does not bind
 
@@ -1376,7 +1434,7 @@ A type's `op in (self)` and `op in (const self)` must both yield values, both `*
 
 ### CL002E: a C++ template instantiated from this Kairo code does not compile
 
-`instantiating function template specialization 'count_of<Bag>' here does not compile in C++: no member named 'count' in 'Bag'`. The error is placed at the Kairo call; clang's own message is the reason and its location in the header is a note. `--diag-cxx-chain` prints every instantiation step. C++ reports a failing instantiation once, at its first use.
+`instantiating function template specialization 'count_of<Bag>' here does not compile in C++: no member named 'count' in 'Bag'`. The error is placed at the Kairo call; the reason is the message from instantiating the imported C++ template, and its location in the header is a note. `--diag-cxx-chain` prints every instantiation step. C++ reports a failing instantiation once, at its first use.
 
 ### SC303E: a local is used after `finally()`
 
@@ -1414,9 +1472,33 @@ A specialization for every instance (`extend <T> G<T> { fn <> m<i32>... }`) and 
 
 An interface is a set of requirements with no values of its own. A pointer to an interface not declared `virtual` is this error too. It cannot be the type of a variable, parameter, field or return value, an element or generic argument, or the operand of `sizeof` / `alignof`. Bound a generic parameter with it (`fn <T impl Shape> f(x: T)`).
 
+### SC162E: a declared `impl` does not hold
+
+`'Sq' declares 'impl Shape' but does not conform to it: it has no 'name' with the requirement's signature`. Reported at the `impl` clause of a class, struct or union, or of an `extend X impl I`, with a note at each missing requirement in the interface and a fix-it that inserts a stub for each missing method. It is `SC161E` when only associated types are missing. A generic type is checked only for what no type argument can change. See [Declared `impl` is checked at its clause](/docs/language/interfaces/#declared-impl-is-checked-at-its-clause).
+
 ### SC162E: an unmarked member does not satisfy an interface
 
 `'Bump' does not conform to 'Allocator': its 'alloc' is not public`. A member with no visibility written is not public, so it does not make its type conform. Write `pub` on the member. The same code reports `cannot choose an overload here: 'Cfg' has a 'copy' that would implement 'CopiesItself', but it is not public`, with a fix-it adding `pub`.
+
+### S001E: generic arguments on an allocation attribute
+
+`'@create' takes no generic arguments` / `'@destroy' takes no generic arguments`. `@create<T>(args)` is written `@create T(args)` (the fix-it); `@destroy<T>(p)` is written `@destroy(p)` or `@destroy p` (the fix-it removes the arguments), since `@destroy` infers the type from the pointer. See [`@create` and `@destroy`](/docs/language/attributes-builtin/#create-and-destroy).
+
+### SC364E: an allocation attribute with an operand it cannot take
+
+`@create` and `@try_create` take a construction, `@create T(args)` or `@create T { field: value }`; `@alloc` takes a type and constructs nothing; `@destroy` takes one pointer. Each applies to the one unary expression after it, so a member of the new object is reached through parentheses: `(@create T(args))->member`, which the fix-it writes. `@create Config(8080).port`, `@create 3`, `@alloc Config(8080)`, `@destroy(a) b` and `@create [T](...)` (a type that is not a name; give it a `type` alias) are this error.
+
+### SC365E: an allocation attribute given arguments it does not take
+
+The allocation attributes take keyword arguments only, each form a fixed set: `count:`, `size:`, `new_size:`, `align:`, and `in: A` on every form. A missing, unknown or repeated keyword, a positional argument (`@create(Arena) T()`: write `in: Arena`), a combination no form has (`@alloc(size: 64)` needs `align:`) and an `in:` that is not a type are this error. See [the allocation attributes](/docs/language/attributes-builtin/#the-allocation-attributes).
+
+### SC366E: `@set_scoped_allocator` written where it does not apply
+
+The attribute takes one type argument and goes on a function with a body, a block, a class or a struct. It is this error with no argument, several, a keyword argument or an argument that is not a type; on a function with no body (a declaration, `= default`, an interface requirement, an `ffi` function); on a function or method with an expression body and no written return type; on an `extend` (the fix-it removes it; put it on the type); twice on one class or struct; and on a class or struct in a build with no allocation module (`--no-prelude`). See [`@set_scoped_allocator`](/docs/language/attributes-builtin/#set_scoped_allocator).
+
+### SC367E: a scoped allocator open across a `yield`
+
+A scope stays in effect for everything the thread runs until it closes, and scopes close in reverse order. A generator that yields inside a `@set_scoped_allocator` function or block, or a generator method of a class or struct with the attribute, would hand control back with its scope open. Open the scope on a block with no `yield`, or write the generator as a free function that takes the object. A generator declared inside a scoped function is not inside the scope.
 
 ## Characters and String Literals
 
@@ -1696,7 +1778,7 @@ priv fn slow_path(n: usize) { }
 a calling convention cannot be set on {kind}
 ```
 
-`{kind}` is a constructor, a destructor, an operator, `'main'`, a generator, an `'async'` function, a closure or an `'eval fn'`. Code Kairo does not write calls each of these (C++ object lifetime, the C runtime, the coroutine machinery, a lambda's call operator, the constant evaluator), and it always calls with the C convention.
+`{kind}` is a constructor, a destructor, an operator, `'main'`, a generator, an `'async'` function, a closure or an `'eval fn'`. Code Kairo does not write calls each of these (object lifetime, the C runtime, coroutine support, closure calls, the constant evaluator), and it always calls with the C convention.
 
 ```kairo
 priv class Buffer {
@@ -1750,7 +1832,7 @@ priv fn grow_slow(n: usize) { }  // fine
 '@preserve_most' is not available on {triple}
 ```
 
-LLVM implements the three conventions on x86-64 and AArch64 only (any operating system). Elsewhere clang would drop the attribute with a warning and call with the C convention, so Kairo makes it an error.
+LLVM implements the three conventions on x86-64 and AArch64 only (any operating system). Elsewhere the attribute would be dropped with a warning and the call would use the C convention, so Kairo makes it an error.
 
 **Fix:** remove the attribute, or keep the declaration that carries it in code built only for x86-64 and AArch64.
 
@@ -1804,9 +1886,22 @@ class D derives Base {
 
 `'in' needs an 'op in' on 'Plain' taking a 'i32'`. `x in y` calls the `op in` of `y`'s type that takes `x`. A type with none is rejected where the expression is written, in a generic class too: `v in self` in a method of `class <T> Bag` with no `op in` is SC066E at the definition, not at an instantiation.
 
-### SC182E: an `if` arm that cannot be moved or copied
+### SC182E: a value that cannot be copied or moved out
 
-`cannot copy a value of type 'M'`. An [`if` expression](/docs/language/control-flow/#if-as-an-expression-ternary-equivalent) whose arms have a move-only type moves an arm that names a local or a by-value parameter into the value. An arm that names a field, an element, a `const` parameter or a pointer's target cannot be moved from, and the type has no copy, so it is SC182E. Copy it (`x.copy()`) or borrow it.
+<a id="sc182e-an-if-arm-that-cannot-be-moved-or-copied"></a>
+
+A value is transferred by value (into a variable, a by-value parameter, a `return`, a container, the result of an expression), the transfer cannot move it, and its type cannot be copied. The message says which: `cannot copy a value of type 'File': it declares a move constructor and no copy constructor`, or `cannot move a value of type 'File' out of 'p->a': it is reached through a pointer or a reference`. A note says why the value cannot be moved. The cases:
+
+- **Through a pointer or a reference.** `var a = p->a` would leave `*p` moved-from for every other reader of it. Borrow it (`var *a = &p->a`; the fix-it), copy it, or hand it off with `cxx::std::move(p->a)`. See [Moving out through a pointer or reference](/docs/language/moves/#moving-out-through-a-pointer-or-reference-sc182e).
+- **A `const` value.** A `const` local or parameter is never moved from, so passing one by value copies it.
+- **A borrowing binder.** A `for` or `case` binder over an element that cannot be copied borrows it, so passing it by value copies it. Moving a `case` binder out of a `match` over a value the match does not own (a `const` parameter, a pointer's target) is the same error.
+- **A copying binder.** `case var v` and a plain binder in a binder list (`for (k, v) in m`, `var (a, *b) = t`) copy their part. The fix-it binds it in place: `case const v`, or `const *v` over a pointer part.
+- **An `if` arm or a `??` operand.** An arm, or either side of `x ?? y`, that names a field, an element, a `const` parameter or a pointer's target is copied into the result. A local or a by-value parameter there moves.
+- **A copy the type does not allow.** A deleted copy constructor (the note points at it); a copy constructor whose requirements fail for this type (`copying it copies each 'T', and 'T' cannot be copied`); the derived `a + b` of a type that cannot be copied, which copies `a` (write `a += b`).
+- **Collection literals.** A vector, set or map literal copies its elements out of the literal, so a literal of elements that cannot be copied is SC182E unless it is the whole initializer of a `var` of the collection type. A `const` element is never copied implicitly: write `x.copy()`.
+- **Generic instances.** A transfer out of a `const` place or a pack element copies, and an instance whose type cannot be copied is SC182E at the instantiation, with a note at the copy.
+
+Fix it by borrowing the value (`const`, `*x`, `&x`), by copying it explicitly (`x.copy()`, where the type has a `copy` method), or by moving from a local that owns it.
 
 ---
 

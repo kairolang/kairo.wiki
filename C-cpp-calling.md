@@ -224,11 +224,26 @@ fn syscall_example(fd: i32, buf: *u8, len: usize) -> isize {
 
 ## Pointers and References
 
-Kairo's [pointer model](/docs/language/pointers/) distinguishes safe pointers (`*T`, non-nullable, tracked) from raw pointers (`unsafe *T`, no tracking). Passing any pointer or reference across the FFI boundary requires explicit [`unsafe` context](/docs/language/unsafe/#when-unsafe-blocks-are-required) because the compiler cannot enforce safety guarantees on the C/C++ side.
+Kairo's [pointer model](/docs/language/pointers/) distinguishes safe pointers (`*T`, non-nullable, tracked) from raw pointers (`unsafe *T`, no tracking). A C/C++ pointer parameter (`T*`) imports as `unsafe *T`, and a safe `*T` does not convert to it. The argument is made with `unsafe &x`, which is allowed anywhere, or with a cast such as `p as unsafe *T`, which needs an [unsafe context](/docs/language/unsafe/#when-unsafe-blocks-are-required). The compiler does not check what the C/C++ side does with the pointer.
 
 C++ reference *parameters* (`T&`, `const T&`, `T&&`) are not pointers. They map to Kairo's parameter modes (`@inout x: T`, `x: T`, `@move x: T`). See [Parameter passing modes](/docs/language/functions-parameter-modes/).
 
 So an argument to a non-const `T&` parameter is marked `&x`, as for any `@inout` parameter, and is passed by reference: nothing is copied or moved, and an object of a class derived from `T` binds too. A bare `x` is an error (SC097E) with a fix-it that adds the `&`. A safe `&x` is the marker, so `pick(&x)` calls `pick(int&)` over `pick(int*)`; `pick(unsafe &x)` passes the raw pointer and calls `pick(int*)`.
+
+An array reference follows the same rule: `T (&)[N]` takes `&arr` (an `@inout` parameter), and `const T (&)[N]` takes `arr` bare, like any `const T&`. When `N` (and `T`) are template parameters they are deduced from the Kairo `[T; N]`, so one shim serves every buffer size:
+
+```cpp
+template <size_t N>
+long k_recv(int fd, uint8_t (&buf)[N], size_t off);          // fills buf
+template <size_t N>
+long k_send(int fd, const uint8_t (&buf)[N], size_t len);    // reads buf
+```
+
+```kairo
+var rbuf: [u8; 8192]
+var n = k_recv(fd, &rbuf, 0)     // N = 8192
+k_send(fd, rbuf, n as usize)     // const reference: no &
+```
 
 ```kairo
 ffi "c++" import "sstream"
@@ -278,21 +293,14 @@ ffi "c++" import "my_code.hh";
 fn main() {
     var x = 41
 
-    // compile error: cannot pass reference to C function without unsafe block
-    // add_one(&x)
-
-    unsafe {
-        add_one(unsafe &x)  // strips tracking; caller owns the memory contract
-    }
-
-    // for calling c++ with pointers and back, you must use unsafe blocks;
-    // shorthand syntax is not allowed: `unsafe add_one(unsafe &x)` is a compile error
+    // add_one(&x)         // error: a safe '*i32' does not convert to 'unsafe *i32' (SC063E)
+    add_one(unsafe &x)     // a raw pointer to x; the caller owns the memory contract
 
     io::println(f"x = {x}")  // x = 42
 }
 ```
 
-`unsafe &` creates a [raw pointer](/docs/language/pointers/#creating-raw-pointers) from a safe binding. The compiler relinquishes tracking for that pointer, and the caller is responsible for lifetime and aliasing correctness.
+`unsafe &` creates a [raw pointer](/docs/language/pointers/#creating-raw-pointers) from a safe binding. The compiler relinquishes tracking for that pointer, and the caller is responsible for lifetime and aliasing correctness. It needs no unsafe context, so the call above needs no `unsafe` block. Writing one is allowed and changes nothing: `unsafe { add_one(unsafe &x) }` and the expression form `unsafe add_one(unsafe &x)` are the same call. The `unsafe` prefix makes its operand an unsafe context and does not select an overload; see [`unsafe` as an expression](/docs/language/unsafe/#unsafe-as-an-expression).
 
 ### Heap value, raw pass
 
@@ -408,7 +416,7 @@ Overloaded C++ function templates are chosen as C++ chooses them, SFINAE include
 
 A C++ method with a ref-qualifier is called only on the object it accepts: `int q() &` on a variable, `int q() &&` on a temporary (`make().q()`), and with both declared a temporary calls the `&&` one. A method without a ref-qualifier can be called on either.
 
-A template body is compiled for the arguments a Kairo call gives it only when the C++ is compiled. If it does not compile (a member the type lacks, a copy it cannot make), the error is reported at the Kairo call (CL002E), with clang's message as the reason and its place in the header as a note. `--diag-cxx-chain` prints every instantiation step. C++ reports a failing instantiation once, at its first use.
+A template body is compiled for the arguments a Kairo call gives it only when that call is compiled, after type checking. If it does not compile (a member the type lacks, a copy it cannot make), the error is reported at the Kairo call (CL002E), with clang's message as the reason and its place in the header as a note. `--diag-cxx-chain` prints every instantiation step. C++ reports a failing instantiation once, at its first use.
 
 ## See also
 

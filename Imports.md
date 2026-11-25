@@ -170,7 +170,7 @@ Brings all public symbols from `math` into the current scope. Use sparingly, it 
 
 ### Names the builtin library also defines
 
-Every file sees the builtin library's public names (`string`, `Copyable`, `ParseError`, ...) as if it imported `builtin::*`. That import is consulted last: a name your own import brings, wildcard or named, shadows the builtin one, so declaring a type with a builtin name and importing it is never ambiguous.
+Every file sees the builtin library's public names (`string`, `Copyable`, `ParseError`, ...) as if it imported `builtin::*`. That import is consulted last: a name your own import brings, wildcard or named, shadows the builtin one, so declaring a type with a builtin name and importing it is never ambiguous. A written import beats a builtin name that is not a function set (a type, an interface or a value); functions with the same name still merge into one overload set.
 
 ```kairo
 // errors.k

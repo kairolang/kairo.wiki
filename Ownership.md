@@ -28,7 +28,7 @@ class Buffer {
     fn Buffer(self) = default
 
     @copy
-    fn Buffer(self, const other: Self) = default
+    fn Buffer(self, const other: Self) { self.data = other.data.copy() }
 }
 
 var a = Buffer()
@@ -63,16 +63,7 @@ a.handle               // compile error: a has been moved
 b.handle               // ok: b owns the value
 ```
 
-A move-only value reached through a pointer or a reference cannot be moved out: that would empty the object for every other reader. Copy it, borrow it, or hand it off explicitly with `cxx::std::move`. Locals, by-value parameters and their fields still move.
-
-```kairo
-fn take(p: *Pair) {
-    var a = p->a                  // error SC182E: 'p->a' is reached through a pointer
-    var b = p->a.copy()           // ok: a copy
-    var *c = &p->a                // ok: a borrow
-    var d = cxx::std::move(p->a)  // ok: explicit hand-off, p->a is left empty
-}
-```
+What the compiler checks about moves, and what a moved-from object is, are on [Moves](/docs/language/moves/).
 
 A type cannot define both `@copy` and `@move` (unless both are `= delete`) pick one. A type with neither takes the weakest category its bases and fields allow: COPY if all of them are, MOVE if any is move-only, NON_TRANSFER if any cannot be transferred. Its members are compiler-generated to match.
 
@@ -142,41 +133,7 @@ b.data.size()   // ok: b is still live, inspect got a copy
 
 To let a callee write to the caller's object, or to take ownership of a generic argument, use the `@inout` and `@move` parameter modes. See [Parameter passing modes](/docs/language/functions-parameter-modes/#parameter-passing-modes).
 
-### Last-use move optimization
-
-For MOVE types, Tether detects when a value is passed to a function and never used again. In this case, the value is moved rather than requiring explicit annotation:
-
-```kairo
-var m = UniqueFile()
-foo(m)          // m is moved Tether sees m is not referenced after this line
-// m is invalidated from here
-```
-
-This only applies when the value is genuinely unused after the call. If any subsequent code references the value, it is a compile error (MOVE types cannot be copied).
-
-The same holds for `a + b`: a left operand that is not used again moves into the operator.
-
-```kairo
-var s = build()
-var t = s + tail   // s is moved here, not copied
-```
-
-### `if` expressions
-
-The arms of an [`if` expression](/docs/language/control-flow/#if-as-an-expression-ternary-equivalent) are values. An arm of a MOVE type that names a local or a by-value parameter moves it into the result, and the name cannot be used afterwards. An arm that names a field, an element, a `const` parameter or a pointer's target cannot be moved from without leaving that place moved-from where nothing tracks it, and a MOVE type has no copy, so it is SC182E at the arm. Write `x.copy()` where the type can be copied, or borrow the value.
-
-### Binders
-
-A loop or `case` binder takes its value in one of four ways:
-
-| Binder | Result |
-|---|---|
-| `x: T`, with a written type | converts the element into a new value of `T`, as `var y: T = elem` does; never a borrow |
-| `const x` | borrows the element |
-| `x`, element not copyable | borrows the element read-only |
-| `x`, element COPY | a copy |
-
-See [Loops](/docs/language/control-flow/#for-range-and-iterator) for the loop forms.
+A MOVE value always moves when it is passed by value; there is no annotation to write. Moves has the transfers that move only at a [last use](/docs/language/moves/#last-use-moves), the arms of an [`if` expression](/docs/language/moves/#if-expression-arms), and [loop and `case` binders](/docs/language/moves/#match-and-loop-binders).
 
 ### Pass-by-pointer optimization
 
@@ -334,6 +291,8 @@ buf.data.size()        // ok: buf was copied, original is still live
 file.handle              // compile error: file was moved into the closure
 ```
 
+See [Moves](/docs/language/moves/#closure-captures) for what the compiler checks about a captured move-only value.
+
 ### Capture by pointer (`|*|`)
 
 `|*|` captures all referenced variables by pointer. The closure holds `*T` to each captured variable and reaches it through explicit dereference. Mutations through the pointer affect the original:
@@ -417,142 +376,9 @@ There is no drop-at-last-use optimization for observable destructors. Destructio
 
 ## Moved-From State
 
-After a value is moved, the source binding is **invalidated**. Any use of a moved-from binding is a compile error there is no "valid but unspecified" state like C++:
+After a value is moved, the source is **moved-from**. Using it is a compile error until it is assigned a whole new value; there is no "valid but unspecified" state as in C++. A move by value of a Kairo MOVE class that has a destructor is destructive in the cases listed in [Moves](/docs/language/moves/#which-moves-are-destructive): the moved-from object is not destroyed again, and the destructor runs once, on the last owner. A C++ type keeps C++'s rule: its moved-from object is still destroyed. The move check is part of the compiler and runs in every build; it does not depend on Tether.
 
-```kairo
-var a = UniqueFile()
-var b = a              // move
-
-a.handle               // compile error: a has been moved
-a = UniqueFile()       // ok: a can be reassigned to a new value
-a.handle               // ok: a is live again
-```
-
-A moved-from binding can be reassigned. After reassignment, it is live again with the new value. But between the move and the reassignment, any access is a hard error.
-
-A move is **destructive**: the value's destructor runs once, on the object that owns it last. The moved-from binding holds nothing, so nothing is destroyed for it when its scope ends. When a value is moved on one path and not on another, it is destroyed at the end of its scope only on the path that did not move it. Moving a field leaves the rest of the value to be destroyed as usual, without that field. A C++ type keeps C++'s rule: its moved-from object is still destroyed, in its moved-from state.
-
-### Moving a part
-
-A move does not have to take a whole variable. Moving a field leaves that field moved-from and the rest of the value usable. Using the moved field, or the value as a whole, is an error until the field is assigned again. The same rule covers a field of `self` and a field reached through a pointer:
-
-```kairo
-class Pair {
-    pub var a: UniqueFile
-    pub var b: UniqueFile
-}
-
-var p = Pair()
-var x = p.a            // move: p.a is moved-from
-p.b.handle             // ok: p.b is untouched
-p.a.handle             // compile error: p.a has been moved
-consume(p)             // compile error: p is used while p.a is gone
-p.a = UniqueFile()     // ok: p is whole again
-
-fn take(q: *Pair) {
-    var y = q->a       // move: q->a is moved-from
-    q->b.handle        // ok
-    q->a.handle        // compile error: q->a has been moved
-}
-```
-
-Moving an element out of an array or a container leaves the whole container moved-from, because the compiler does not track which index was taken:
-
-```kairo
-var files: [UniqueFile; 2]
-var first = files[0]   // move: files is moved-from
-files[1].handle        // compile error: files is used after files[0] was moved out of it
-```
-
-To take one element and keep the rest, use a method of the container that leaves it valid.
-
-A function that returns while a part of `self`, of an `@inout` parameter or of what a parameter points at is still moved-from leaves that part moved-from in the caller's object. Nothing is written in the signature: the compiler reads it from the function's body.
-
-```kairo
-class Holder {
-    pub var p: Pair
-
-    fn take_a(self) -> UniqueFile { return self.p.a }   // leaves self.p.a moved-from
-
-    fn swap_a(self, f: UniqueFile) -> UniqueFile {
-        var old = self.p.a
-        self.p.a = f                                    // assigned again: leaves nothing
-        return old
-    }
-}
-
-var h = Holder()
-var a = h.take_a()     // h.p.a is moved-from
-h.p.b.handle           // ok
-h.p.a.handle           // compile error: h.p.a has been moved, by the call to take_a
-h.p.a = UniqueFile()   // ok: h is whole again
-```
-
-A function that moves its argument only on one outcome leaves it moved-from only on that outcome. Three outcomes are told apart: returning `true` or `false`, returning `null` or a value, and panicking or returning.
-
-```kairo
-fn push(self, @inout v: Task) -> bool {
-    if self.full() { return false }   // v untouched
-    self.slot = v                     // v moved
-    return true
-}
-
-if q.push(&t) {
-    // t is moved-from here
-} else {
-    t.run()                           // ok: push returned false, t is whole
-}
-
-while !q.push(&t) { wait() }          // t is whole in the body, moved-from after the loop
-```
-
-The caller sees the outcome when the call is itself the condition of an `if` or a loop, alone or under `!`, `&&`, `||`, `?`, `== null` or `!= null`, and in the `catch` arms of a `try` for a panic. A local initialised from the call (`var ok = q.push(&t)`) carries the outcome too: until it is tested `t` counts as moved, and a test of `ok` marks each branch as a test of the call would, as long as `ok` is not used any other way and `t` is not moved again in between. A function that returns the call's result (`return q.push(&v)`, or `return ok`) moves its argument on the same outcome. A part moved only when the function panics with one type is moved-from only in a `catch` arm that catches that type, or a bare `catch`. Anywhere else, such as a result passed to another function, the argument counts as moved.
-
-```kairo
-var ok = q.push(&t)
-if !ok { t.run() }                            // ok: push returned false
-try { give(&t) } catch e: Other { t.run() }   // ok: give moves t only when it panics with Full
-```
-
-A function declared in Kairo and implemented in C or C++ has no body to read, so the compiler assumes the worst: after the call, a move-only value it could have moved out of is moved-from. That is a non-const receiver, an `@inout` argument, and what a pointer to non-const points at. Declare the parameter `const`, or take a pointer to const, when the function only reads; declare it `@move` when the function takes the value. The error's note at the declaration says the same.
-
-```kairo
-fn native_fill(@inout h: Holder)        // implemented in C++
-fn native_len(const h: Holder) -> usize // implemented in C++
-
-var h = Holder()
-native_len(h)      // ok: const, h is untouched
-native_fill(&h)    // h is taken to be moved-from
-h.p.a.handle       // compile error: h is used after being moved
-h = Holder()       // ok again
-```
-
-> [!NOTE]
-> The compiler reads the body of the function that is called, wherever it is defined: a method declared in its class and defined out of line, or a function in another file, is read the same way. These are not looked into yet: a call through an interface, a virtual method, a function pointer or a stored closure; a user-defined operator; a call to a C or C++ function whose body the compiler cannot read (when it can, a move out of a `T&` or `T*` argument is seen: see [Calling C and C++](/docs/language/c-cpp-calling/#moves-out-of-a-t-or-t)); a field whose type is a generic parameter; and, of two files that import each other, the one checked first. A second pointer to the same object and indexing a raw pointer (`p[i]`) are not tracked.
-
-When the moved type makes its own copies, that is it declares a public `fn copy(const self) -> Self`, the error adds a note at the move with a fix-it that appends `.copy()`, in case a copy was meant:
-
-```
-error [SC052E]: 'a' is used after being moved
-note: 'a' was moved here, into 'b'
-note: 'a' has a 'copy' method: write 'a.copy()' here if a copy was meant
-```
-
-In a generic body, a by-value transfer of a `T` out of storage the body does not own (`*p`, `p->f`, `self.f`) moves at an instance whose type cannot be copied and copies at every other. Reading that storage again before assigning it is SC052E at that instance, and copying out of a const place is SC182E there.
-
-This is enforced by Tether in both debug and release builds, and it is a **static** determination, not a runtime check there is no runtime fallback for a moved-from access the way there is for an unprovable bounds access. A use-after-move is a logic error the compiler proves at compile time, not a safety property discharged at runtime; the compiler statically tracks which bindings are live and which have been moved.
-
----
-
-To move a value explicitly, call `std::move(x)` (`import std`). It takes `x` through a `@move` parameter, so `x` is moved-from afterwards, for every type, until it is assigned again. `std::copy(x)` returns a copy and leaves `x` untouched. `Copyable` (`fn copy(const self) -> Self`) is met by any type that declares `copy`, and by every COPY type through its copy constructor. `x.copy()` on a COPY type with no `copy` of its own runs that constructor once; on a pointer it copies the pointer. An array is not copyable. In generic code over a type that depends on a parameter, write `copy(x)`. A `const` binding cannot be passed to a `@move` parameter (SC301E), and a type that cannot be moved at all cannot be moved (SC051E):
-
-```kairo
-import std
-
-var a = UniqueFile()
-var b = std::move(a)   // a is moved-from
-a = UniqueFile()       // a is usable again
-```
+[Moves](/docs/language/moves/) has the full rules: what moves, what the compiler catches (use after move, conditional and partial moves, moves through pointers, moves a called function makes), what it does not catch, and how destructive moves work.
 
 ## Summary
 
@@ -598,6 +424,7 @@ g()
 ```
 ## See also
 
+- [Moves](/docs/language/moves/)
 - [Tether](/docs/language/tether/)
 - [Ownership and Promotion](/docs/language/tether-promotion/)
 - [Threading](/docs/language/tether-threading/)
