@@ -1,7 +1,7 @@
 
 # Extends
 
-`extend` blocks add methods, operators, and static functions to types declared elsewhere. They are the primary way to attach behavior to [structs](/docs/language/structures/) and [enums](/docs/language/enums/), which cannot contain methods in their body. Classes can also be extended.
+`extend` blocks add methods, operators, and static functions to types declared elsewhere. They are the primary way to attach behavior to [structs](https://www.kairolang.org/docs/language/structures/) and [enums](https://www.kairolang.org/docs/language/enums/), which cannot contain methods in their body. Classes can also be extended.
 
 ---
 
@@ -34,7 +34,7 @@ Point::origin()  // Point { x: 0.0, y: 0.0 }
 
 Methods added via `extend` are called the same way as methods defined in a class body there is no syntactic distinction at the call site.
 
-An `extend` body is the extended type's scope. Members still need an explicit qualifier `self.x` or `Self::x`, exactly as in a class body (see [Members always need a qualifier](/docs/language/classes/#members-always-need-a-qualifier)) and the same one exception applies: the target's nested types and type aliases are visible unqualified. As in a class body, the bare form warns; write `Self::Node`.
+An `extend` body is the extended type's scope. Members still need an explicit qualifier `self.x` or `Self::x`, exactly as in a class body (see [Members always need a qualifier](https://www.kairolang.org/docs/language/classes/#members-always-need-a-qualifier)) and the same one exception applies: the target's nested types and type aliases are visible unqualified. As in a class body, the bare form warns; write `Self::Node`.
 
 ```kairo
 class Tree {
@@ -86,7 +86,7 @@ The rules differ by type:
 | `fn op in` (iteration) | Member-only operators (`[]`, `->`) |
 | `fn op as` (type conversion) | |
 
-Structs are trivially copyable. Extending lifecycle operations (destructors, copy/move) would break that guarantee. See [Structures](/docs/language/structures/#copy-semantics).
+Structs are trivially copyable. Extending lifecycle operations (destructors, copy/move) would break that guarantee. See [Structures](https://www.kairolang.org/docs/language/structures/#copy-semantics).
 
 ### Enums
 
@@ -109,9 +109,9 @@ Structs are trivially copyable. Extending lifecycle operations (destructors, cop
 Classes already support methods and operators in their body. `extend` on a class is useful for separating interface conformance or adding functionality in a different section of the codebase (within the same file).
 
 > [!NOTE]
-> Constructors, destructors, and copy/move assignment cannot be added via `extend` on any type. Neither can the member-only operators `[]`, `->`, and `finally`; declare them in the type's own body. If you need construction logic on a struct, extend a static factory function instead. If you need a destructor, use a [class](/docs/language/classes/).
+> Constructors, destructors, and copy/move assignment cannot be added via `extend` on any type. Neither can the member-only operators `[]`, `->`, and `finally`; declare them in the type's own body. If you need construction logic on a struct, extend a static factory function instead. If you need a destructor, use a [class](https://www.kairolang.org/docs/language/classes/).
 
-An extension may declare `op as`, with or without [`@implicit`](/docs/language/operator-overloading/#implicit-op-as). Kairo applies the conversion itself, so it works in Kairo code wherever the file sees the extension; C++ code that includes the file is given no conversion. If the type's body and an extension, or two extensions, declare a conversion to the same type, using it is an error (SC340E).
+An extension may declare `op as`, with or without [`@implicit`](https://www.kairolang.org/docs/language/operator-overloading/#implicit-op-as). Kairo applies the conversion itself, so it works in Kairo code wherever the file sees the extension; C++ code that includes the file is given no conversion. If the type's body and an extension, or two extensions, declare a conversion to the same type, using it is an error (SC340E).
 
 ---
 
@@ -146,13 +146,13 @@ extend Point impl Serialize {
 }
 ```
 
-See [Interfaces](/docs/language/interfaces/) for interface declarations and structural conformance.
+See [Interfaces](https://www.kairolang.org/docs/language/interfaces/) for interface declarations and structural conformance.
 
 ---
 
 ## Generic Extends
 
-A generic `extend` declares its own [type parameters](/docs/language/generics/):
+A generic `extend` declares its own [type parameters](https://www.kairolang.org/docs/language/generics/):
 
 ```kairo
 struct <T> Pair {
@@ -187,7 +187,7 @@ extend <T> Wrap<Box<T>> {
 
 `Wrap<Box<i32>>` has `unbox`; `Wrap<i32>` does not.
 
-Constraints on an extension's parameters are written with `impl`, `derives`, or a [`requires` clause](/docs/language/requires/):
+Constraints on an extension's parameters are written with `impl`, `derives`, or a [`requires` clause](https://www.kairolang.org/docs/language/requires/):
 
 ```kairo
 extend <T impl Ord> Pair<T> {
@@ -230,7 +230,7 @@ extend <T> Pair<T> impl Container<T> {
 }
 ```
 
-See [Requires Clauses](/docs/language/requires/) for the full constraint system.
+See [Requires Clauses](https://www.kairolang.org/docs/language/requires/) for the full constraint system.
 
 ---
 
@@ -289,7 +289,7 @@ The error names the file whose extension declares the member and offers the impo
 
 ## Extensions that exist only where a name is declared
 
-An extension whose `requires` clause asks [`__builtin_is_declared<P>()`](/docs/library/core/intrinsics/#__builtin_is_declared) exists only in the files that declare `P`. A library can then bridge to a C++ type without importing its header: the members are there in a file that imports the header, and absent, with nothing that refers to the C++ type, in a file that does not.
+An extension whose `requires` clause asks [`__builtin_is_declared<P>()`](https://www.kairolang.org/docs/library/core/intrinsics/#__builtin_is_declared) exists only in the files that declare `P`. A library can then bridge to a C++ type without importing its header: the members are there in a file that imports the header, and absent, with nothing that refers to the C++ type, in a file that does not.
 
 ```kairo
 // bridge.k: imports no C++ header
@@ -380,7 +380,7 @@ extend Point impl Draw {
 This prevents conflicts between extensions in different files while still allowing interface conformance to be declared where the interface is defined.
 
 > [!NOTE]
-> The current compiler does not reject an `extend` in the wrong file yet. See [Implementation Status](/docs/status/#not-diagnosed).
+> The current compiler does not reject an `extend` in the wrong file yet. See [Implementation Status](https://www.kairolang.org/docs/status/#not-diagnosed).
 
 ---
 
@@ -424,16 +424,16 @@ extend Color impl Draw {
 
 ## Extend vs Class Methods
 
-An extension of one instance (`extend G<u8>`) that declares a method with a class method's name and signature replaces that method for that instance; it is not a second overload. See [Specializing a method of a generic class](/docs/language/generics/#specializing-a-method-of-a-generic-class).
+An extension of one instance (`extend G<u8>`) that declares a method with a class method's name and signature replaces that method for that instance; it is not a second overload. See [Specializing a method of a generic class](https://www.kairolang.org/docs/language/generics/#specializing-a-method-of-a-generic-class).
 
 A method in the class body and a method in an `extend` block are called the same way, but they are different entities:
 
 - An extension member is not virtual, cannot override, and cannot be a constructor, destructor, or assignment operator.
 - A same-file `extend` can read the type's private members. An `extend ... impl` placed in the interface's file cannot: its members see only what other code in that file sees.
 - A `priv` or `prot` member satisfies an interface requirement only if the type's own file declares the conformance (`class X impl I`, or an `extend X impl I` in that file). A generic bound met only structurally, from another file, needs the member to be `pub`.
-- C++ code calling a Kairo type sees body methods as member functions, and extension members as static functions of a companion struct emitted beside the type. A same-file `extend`'s companion is a friend of the type, so its members reach `priv` members in C++ too. See [Using Kairo in C++](/docs/language/c-cpp-exposing/#what-a-kairo-declaration-looks-like-in-c).
+- C++ code calling a Kairo type sees body methods as member functions, and extension members as static functions of a companion struct emitted beside the type. A same-file `extend`'s companion is a friend of the type, so its members reach `priv` members in C++ too. See [Using Kairo in C++](https://www.kairolang.org/docs/language/c-cpp-exposing/#what-a-kairo-declaration-looks-like-in-c).
 
-Put anything that needs [dynamic dispatch](/docs/language/classes-inheritance/#virtual-dispatch), overriding, or [lifecycle behavior](/docs/language/classes-lifecycle/) in the body. Use `extend` for the rest, such as interface conformance kept apart from the core type:
+Put anything that needs [dynamic dispatch](https://www.kairolang.org/docs/language/classes-inheritance/#virtual-dispatch), overriding, or [lifecycle behavior](https://www.kairolang.org/docs/language/classes-lifecycle/) in the body. Use `extend` for the rest, such as interface conformance kept apart from the core type:
 
 ```kairo
 class Server {
@@ -493,9 +493,9 @@ extend <T impl Ord> Pair<T> {
 
 ## See also
 
-- [Structures](/docs/language/structures/#extends)
-- [Enums](/docs/language/enums/#extends)
-- [Classes](/docs/language/classes/)
-- [Interfaces](/docs/language/interfaces/#conformance)
-- [Generics](/docs/language/generics/)
-- [Requires Clauses](/docs/language/requires/)
+- [Structures](https://www.kairolang.org/docs/language/structures/#extends)
+- [Enums](https://www.kairolang.org/docs/language/enums/#extends)
+- [Classes](https://www.kairolang.org/docs/language/classes/)
+- [Interfaces](https://www.kairolang.org/docs/language/interfaces/#conformance)
+- [Generics](https://www.kairolang.org/docs/language/generics/)
+- [Requires Clauses](https://www.kairolang.org/docs/language/requires/)

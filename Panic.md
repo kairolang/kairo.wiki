@@ -3,10 +3,10 @@
 
 `panic` is Kairo's error signaling mechanism. A function marked with the `panic` specifier can produce an error instead of its declared return type. Callers must handle the error via `try`/`catch` or propagate it by marking themselves `panic`. The compiler statically verifies that all error types are accounted for: unhandled error types are a compile error.
 
-Unlike [C++ exceptions](/docs/language/c-cpp-exceptions/), panics use no unwinding tables and no runtime. The codegen is zero-cost: every panic site becomes a tagged return value checked with a branch.
+Unlike [C++ exceptions](https://www.kairolang.org/docs/language/c-cpp-exceptions/), panics use no unwinding tables and no runtime. The codegen is zero-cost: every panic site becomes a tagged return value checked with a branch.
 
 > [!NOTE]
-> Panic is compiled, in generic functions too. Not supported yet: a panic in a generator or an `async` function, a `for` loop over a panicking `op in`, a call of a panicking `op []` that returns a pointer or of a panicking `op as`, a method that implements two requirements (or overrides a method and implements a requirement) whose panic sets differ, and keeping a caught error in another variable. See [Status](/docs/status/#not-compiled-yet).
+> Panic is compiled, in generic functions too. Not supported yet: a panic in a generator or an `async` function, a `for` loop over a panicking `op in`, a call of a panicking `op []` that returns a pointer or of a panicking `op as`, a method that implements two requirements (or overrides a method and implements a requirement) whose panic sets differ, and keeping a caught error in another variable. See [Status](https://www.kairolang.org/docs/status/#not-compiled-yet).
 
 ---
 
@@ -14,7 +14,7 @@ Unlike [C++ exceptions](/docs/language/c-cpp-exceptions/), panics use no unwindi
 
 Any type can be panicked. There is no base error class, no required shape, no required operator, and no standard error module: an error type is an ordinary struct, class or enum. The type only has to be movable (an error is returned and propagated by value), and it must be a value type, not a reference or `void`.
 
-An error type may define [`op panic`](/docs/language/operator-overloading/#op-panic) to give itself a human-readable message:
+An error type may define [`op panic`](https://www.kairolang.org/docs/language/operator-overloading/#op-panic) to give itself a human-readable message:
 
 ```kairo
 struct ParseError {
@@ -27,12 +27,12 @@ struct ParseError {
 }
 ```
 
-`op panic` is optional. It takes `const self` and returns `string`. A panic can never reach `main` unhandled, so Kairo itself never needs an error's message; the message is shown only on the C++ side, where [`value_or_throw`](/docs/language/c-cpp-exceptions/#converting-to-an-exception) turns an error into an exception whose `what()` uses it. Without `op panic`, `what()` gives the type name and source location instead. Raising, propagating and catching an error never call it.
+`op panic` is optional. It takes `const self` and returns `string`. A panic can never reach `main` unhandled, so Kairo itself never needs an error's message; the message is shown only on the C++ side, where [`value_or_throw`](https://www.kairolang.org/docs/language/c-cpp-exceptions/#converting-to-an-exception) turns an error into an exception whose `what()` uses it. Without `op panic`, `what()` gives the type name and source location instead. Raising, propagating and catching an error never call it.
 
 - Panicking a type that isn't movable is a compile error, at the `panic`, at a [declared set](#declared-panic-sets) or at a `catch e: T` that names it.
-- The library's raising forms use builtin error types that need no import: `ParseError`, `Utf8Error`, `KeyExists` and `AllocError`. See [the `X` and `try_X` rule](/docs/library/core/string/#fallible-operations-x-and-try_x).
-- A type you don't own (a primitive, another module's type) can get `op panic` from an [`extend`](/docs/language/extends/).
-- A C++ type can be panicked too: it is just a value. It can't define a Kairo operator, so its `what()` is always the type name and location. Catching C++ *exceptions* is a separate mechanism; see [Exceptions](/docs/language/c-cpp-exceptions/#exceptions).
+- The library's raising forms use builtin error types that need no import: `ParseError`, `Utf8Error`, `KeyExists` and `AllocError`. See [the `X` and `try_X` rule](https://www.kairolang.org/docs/library/core/string/#fallible-operations-x-and-try_x).
+- A type you don't own (a primitive, another module's type) can get `op panic` from an [`extend`](https://www.kairolang.org/docs/language/extends/).
+- A C++ type can be panicked too: it is just a value. It can't define a Kairo operator, so its `what()` is always the type name and location. Catching C++ *exceptions* is a separate mechanism; see [Exceptions](https://www.kairolang.org/docs/language/c-cpp-exceptions/#exceptions).
 
 The examples on this page use these error types and functions:
 
@@ -293,10 +293,10 @@ A bare `panic` is enough on an ordinary function. A declared set is **required**
 
 | Position | Why |
 |---|---|
-| A [function type](/docs/language/functions/#function-pointers): `fn(string) panic(IOError) -> i32` | It has no body to infer from |
-| An [interface requirement](/docs/language/interfaces-requirements/#panicking-requirements) | No body, and it is a contract for every conformer |
-| A [`virtual`](/docs/language/classes-inheritance/#virtual-dispatch) method of a base class | A contract for every override |
-| A [closure](/docs/language/closures/#modifiers): `fn () panic(IOError) -> i32 { ... }` | A readability rule: the set is visible where the closure is written |
+| A [function type](https://www.kairolang.org/docs/language/functions/#function-pointers): `fn(string) panic(IOError) -> i32` | It has no body to infer from |
+| An [interface requirement](https://www.kairolang.org/docs/language/interfaces-requirements/#panicking-requirements) | No body, and it is a contract for every conformer |
+| A [`virtual`](https://www.kairolang.org/docs/language/classes-inheritance/#virtual-dispatch) method of a base class | A contract for every override |
+| A [closure](https://www.kairolang.org/docs/language/closures/#modifiers): `fn () panic(IOError) -> i32 { ... }` | A readability rule: the set is visible where the closure is written |
 
 ```kairo
 interface Loader {
@@ -323,11 +323,11 @@ An inferred set on a `pub` function is API surface that changes silently when th
 
 ## Generic Functions
 
-A generic function, or a method of a generic type, may panic like any other. Its body is checked once, where it is defined, against its [bounds](/docs/language/generics/), never per instantiation, and so is its set. The set of a generic body is:
+A generic function, or a method of a generic type, may panic like any other. Its body is checked once, where it is defined, against its [bounds](https://www.kairolang.org/docs/language/generics/), never per instantiation, and so is its set. The set of a generic body is:
 
 - every type it panics with, which may be one of its type parameters (`panic x` with `x: T`);
 - the sets of the ordinary functions it calls;
-- the **declared** set of every [interface requirement](/docs/language/interfaces-requirements/#panicking-requirements) it calls through a bound, at the bound's arguments: through `T impl Src<IOError>`, a requirement declared `panic(E)` panics with `IOError`;
+- the **declared** set of every [interface requirement](https://www.kairolang.org/docs/language/interfaces-requirements/#panicking-requirements) it calls through a bound, at the bound's arguments: through `T impl Src<IOError>`, a requirement declared `panic(E)` panics with `IOError`;
 - the set of every generic function it calls, at that call's type arguments.
 
 ```kairo
@@ -354,7 +354,7 @@ Two rules need the arguments:
 - **Arms that meet at an instance.** `catch e: T` beside `catch e: Missing` are two arms in the generic body, but at `T = Missing` both catch the same type. That is the [duplicate-arm](#dead-arms-and-arm-order) error, reported where that instantiation is used (with the chain of generic calls that reached it, when there is one).
 - **Ever-larger arguments.** A function that calls itself at a bigger type (`f(Box<T> { v: x })` inside `f<T>`) and lets that call's errors through would have a set that never stops growing. That is an error; declare the set, or catch what the recursive call raises.
 
-Not supported yet: a generic closure that panics, and a [function type](/docs/language/functions/#function-pointers) whose set names a generic parameter (`fn() panic(E) -> i32`).
+Not supported yet: a generic closure that panics, and a [function type](https://www.kairolang.org/docs/language/functions/#function-pointers) whose set names a generic parameter (`fn() panic(E) -> i32`).
 
 ---
 
@@ -368,7 +368,7 @@ var port = try parse_port(input)
 
 `try`/`catch` can produce a value. Each arm is `catch ... => value`, and every arm must produce the same type. `finally` is not permitted in expression form.
 
-An arm may also leave instead of producing a value: `return` from the enclosing function, or `break` / `continue` out of an enclosing loop. Such an arm has type [`!`](/docs/language/type-system/#the-never-type-), so it fits beside arms of any type:
+An arm may also leave instead of producing a value: `return` from the enclosing function, or `break` / `continue` out of an enclosing loop. Such an arm has type [`!`](https://www.kairolang.org/docs/language/type-system/#the-never-type-), so it fits beside arms of any type:
 
 ```kairo
 fn port_or_default(input: string) -> i32 {
@@ -379,7 +379,7 @@ fn port_or_default(input: string) -> i32 {
 
 Inside a closure, `return` leaves the closure, as everywhere.
 
-See [Control Flow](/docs/language/control-flow/#trycatch-as-an-expression) for the `=>` arm rules: arm forms, line breaks, and nesting.
+See [Control Flow](https://www.kairolang.org/docs/language/control-flow/#trycatch-as-an-expression) for the `=>` arm rules: arm forms, line breaks, and nesting.
 
 ---
 
@@ -401,7 +401,7 @@ fn update() {
 }
 ```
 
-Because that is easy to misread, a `finally` that directly follows a `try`/`catch` (on the same line as its closing brace or the next) is a [warning](/docs/language/diagnostics/#sc001w-finally-runs-when-the-enclosing-block-exits-like-any-finally-not-when-the-try-before-it-finishes). To clean up as soon as the `try` is done, on every way out of it, register the `finally` first, in a block of its own:
+Because that is easy to misread, a `finally` that directly follows a `try`/`catch` (on the same line as its closing brace or the next) is a [warning](https://www.kairolang.org/docs/language/diagnostics/#sc001w-finally-runs-when-the-enclosing-block-exits-like-any-finally-not-when-the-try-before-it-finishes). To clean up as soon as the `try` is done, on every way out of it, register the `finally` first, in a block of its own:
 
 ```kairo
 fn update() {
@@ -439,9 +439,9 @@ fn process_file(path: string) panic {
 }
 ```
 
-A standalone `finally` behaves like the [destructor](/docs/language/classes-lifecycle/#destructors---op-finally) of a local declared at the same point. It belongs to its enclosing block rather than the function, runs only if execution reached it, and runs in reverse declaration order (LIFO) together with the scope's destructors.
+A standalone `finally` behaves like the [destructor](https://www.kairolang.org/docs/language/classes-lifecycle/#destructors---op-finally) of a local declared at the same point. It belongs to its enclosing block rather than the function, runs only if execution reached it, and runs in reverse declaration order (LIFO) together with the scope's destructors.
 
-See [Control Flow](/docs/language/control-flow/#standalone-finally-scope-exit) for full `finally` semantics.
+See [Control Flow](https://www.kairolang.org/docs/language/control-flow/#standalone-finally-scope-exit) for full `finally` semantics.
 
 ---
 
@@ -451,7 +451,7 @@ See [Control Flow](/docs/language/control-flow/#standalone-finally-scope-exit) f
 
 - `fn main() panic` is a compile error.
 - A panic that would reach `main` unhandled is a compile error, naming each unhandled type and the call that propagates it. Every error is handled in `main` or below it.
-- A [script](/docs/language/modules/#scripts)'s top-level code follows the same rule: it must handle every panic.
+- A [script](https://www.kairolang.org/docs/language/modules/#scripts)'s top-level code follows the same rule: it must handle every panic.
 
 To stop the program, call `crash!()`. It terminates the process and never returns. It is not a panic: it is in no set and cannot be caught.
 
@@ -462,10 +462,10 @@ fn main() -> i32 {
 }
 ```
 
-`crash!("why")` writes `why` and a newline to stderr, then aborts; `crash!()` writes nothing. The rest of the crash family ends the program the same way, each with a message the compiler builds (what failed and its `file:line:col`): `unwrap!` on null, a failed checked `as` into a closed enum, and a failed [asserting downcast](/docs/language/casting/#downcasting-base-to-derived) `p as *D`. The library's checks stop the program the same way, with a message that names what failed: an index or range outside a slice, vector or string (`index 3 is out of bounds for length 3`), a string index off a character boundary (`index 2 is not on a char boundary of text of length 6`) and a map lookup of a missing key (`key is not in the map`). Integer division or remainder by zero crashes the same way, with the message `kairo: division by zero`.
+`crash!("why")` writes `why` and a newline to stderr, then aborts; `crash!()` writes nothing. The rest of the crash family ends the program the same way, each with a message the compiler builds (what failed and its `file:line:col`): `unwrap!` on null, a failed checked `as` into a closed enum, and a failed [asserting downcast](https://www.kairolang.org/docs/language/casting/#downcasting-base-to-derived) `p as *D`. The library's checks stop the program the same way, with a message that names what failed: an index or range outside a slice, vector or string (`index 3 is out of bounds for length 3`), a string index off a character boundary (`index 2 is not on a char boundary of text of length 6`) and a map lookup of a missing key (`key is not in the map`). Integer division or remainder by zero crashes the same way, with the message `kairo: division by zero`.
 
 > [!NOTE]
-> A crash runs on a program that is already broken, so it does only what a signal handler may: one `write` of an already-built message (at most 4096 bytes) to stderr, then `abort()`, with any `SIGABRT` handler the program installed reset first. No allocation, no locks, no Kairo code runs. `crash!` is a macro defined in the builtin library ([what it may do](/docs/language/macros-builtin/)).
+> A crash runs on a program that is already broken, so it does only what a signal handler may: one `write` of an already-built message (at most 4096 bytes) to stderr, then `abort()`, with any `SIGABRT` handler the program installed reset first. No allocation, no locks, no Kairo code runs. `crash!` is a macro defined in the builtin library ([what it may do](https://www.kairolang.org/docs/language/macros-builtin/)).
 
 ---
 
@@ -490,7 +490,7 @@ fn fatal(msg: string) -> ! {
 }
 ```
 
-See [Functions](/docs/language/functions/#no-return-) and [Type System](/docs/language/type-system/#the-never-type-) for `!` semantics.
+See [Functions](https://www.kairolang.org/docs/language/functions/#no-return-) and [Type System](https://www.kairolang.org/docs/language/type-system/#the-never-type-) for `!` semantics.
 
 ---
 
@@ -499,9 +499,9 @@ See [Functions](/docs/language/functions/#no-return-) and [Type System](/docs/la
 Some failures stop the program instead of producing an error value. None of them is in a panic set, and none can be caught:
 
 - `crash!()`.
-- [`unwrap!`](/docs/language/nullables/) on a null value.
-- A failing [asserting downcast](/docs/language/casting/#downcasting-base-to-derived), `p as *Derived`. The compiler warns on every asserting downcast and suggests the checked form `p as *Derived?`, which yields null instead.
-- Integer division or remainder by zero ([overflow behavior](/docs/language/primitives/#overflow-behavior)).
+- [`unwrap!`](https://www.kairolang.org/docs/language/nullables/) on a null value.
+- A failing [asserting downcast](https://www.kairolang.org/docs/language/casting/#downcasting-base-to-derived), `p as *Derived`. The compiler warns on every asserting downcast and suggests the checked form `p as *Derived?`, which yields null instead.
+- Integer division or remainder by zero ([overflow behavior](https://www.kairolang.org/docs/language/primitives/#overflow-behavior)).
 
 A bad cast or a null unwrap is a programmer error, not a recoverable condition. Making it a panic would add an error type to every function that downcasts, and to every caller above it.
 
@@ -509,16 +509,16 @@ A bad cast or a null unwrap is a programmer error, not a recoverable condition. 
 
 ## Where Panics Are Not Allowed
 
-- **Global initializers.** A `panic`, a `try`, or a call to a panicking function in the initializer of a global variable is a compile error: there is no function for the error to propagate to. A [script](/docs/language/modules/#scripts)'s top-level variables are initialized as part of its top-level code, so they may use `try`.
-- **Constructors and destructors.** No constructor or destructor can panic, and no panic may escape one: handle it inside, or stop with `crash!()`. Construction that can fail belongs in a static factory function. See [Class Lifecycle](/docs/language/classes-lifecycle/#constructors-and-destructors-never-panic).
-- **`eval` functions.** `panic` in a function evaluated at compile time is an error. See [Eval](/docs/language/eval/).
-- **Generators and `async`.** For a [generator](/docs/language/functions-generators/) or an [`async`](/docs/language/concurrency/) function, an error surfaces where the caller resumes it: at the `next()` call (including the hidden one in a `for` loop) or the `await`, which handles or propagates it like any other panicking call. A `panic`, or a panicking call, inside a generator or `async` body is not supported yet.
+- **Global initializers.** A `panic`, a `try`, or a call to a panicking function in the initializer of a global variable is a compile error: there is no function for the error to propagate to. A [script](https://www.kairolang.org/docs/language/modules/#scripts)'s top-level variables are initialized as part of its top-level code, so they may use `try`.
+- **Constructors and destructors.** No constructor or destructor can panic, and no panic may escape one: handle it inside, or stop with `crash!()`. Construction that can fail belongs in a static factory function. See [Class Lifecycle](https://www.kairolang.org/docs/language/classes-lifecycle/#constructors-and-destructors-never-panic).
+- **`eval` functions.** `panic` in a function evaluated at compile time is an error. See [Eval](https://www.kairolang.org/docs/language/eval/).
+- **Generators and `async`.** For a [generator](https://www.kairolang.org/docs/language/functions-generators/) or an [`async`](https://www.kairolang.org/docs/language/concurrency/) function, an error surfaces where the caller resumes it: at the `next()` call (including the hidden one in a `for` loop) or the `await`, which handles or propagates it like any other panicking call. A `panic`, or a panicking call, inside a generator or `async` body is not supported yet.
 
 ---
 
 ## Codegen
 
-Panics compile to zero-cost tagged return values. There are no [unwinding tables](/docs/language/attributes-builtin/#unwinding), no runtime exception handler, and no stack unwinding. A function marked `panic` returns a tagged union holding either the success value or one of the errors in its set, together with the source location where the error was raised. Every Kairo function, panicking or not, is `nounwind` in LLVM IR.
+Panics compile to zero-cost tagged return values. There are no [unwinding tables](https://www.kairolang.org/docs/language/attributes-builtin/#unwinding), no runtime exception handler, and no stack unwinding. A function marked `panic` returns a tagged union holding either the success value or one of the errors in its set, together with the source location where the error was raised. Every Kairo function, panicking or not, is `nounwind` in LLVM IR.
 
 At a call site, the compiler tests the tag where the call is, so arguments still run left to right and a call on the right of `&&` or `||` still runs only when that side is evaluated. On success, execution continues with the value. An error the caller doesn't handle is returned to its own caller as it is, keeping its tag and source location; the payload is moved, or copied as raw bytes when the two results have the same layout. A call in tail position (`return g()`) needs no test at all.
 
@@ -536,9 +536,9 @@ This means:
 - No Kairo function throws; only a C++ exception can unwind through Kairo code
 
 > [!NOTE]
-> The same `try`/`catch` syntax can also catch an exception thrown by C++ code called inside the `try` (`catch e: cxx::std::exception`). That path does use the platform unwinder: the exception is caught inside the function. See [Exceptions](/docs/language/c-cpp-exceptions/#c-to-kairo) in C/C++ Interop.
+> The same `try`/`catch` syntax can also catch an exception thrown by C++ code called inside the `try` (`catch e: cxx::std::exception`). That path does use the platform unwinder: the exception is caught inside the function. See [Exceptions](https://www.kairolang.org/docs/language/c-cpp-exceptions/#c-to-kairo) in C/C++ Interop.
 >
-> C++ code calling a panicking Kairo function gets the tagged union by value and reads it with `::builtin::ok`, `value`, `is<E>`, `error<E>` and `site`, or converts it to an exception with `::builtin::value_or_throw`. See [Kairo to C++](/docs/language/c-cpp-exceptions/#kairo-to-c-kairo-never-throws).
+> C++ code calling a panicking Kairo function gets the tagged union by value and reads it with `::builtin::ok`, `value`, `is<E>`, `error<E>` and `site`, or converts it to an exception with `::builtin::value_or_throw`. See [Kairo to C++](https://www.kairolang.org/docs/language/c-cpp-exceptions/#kairo-to-c-kairo-never-throws).
 
 > [!NOTE]
 > The `panic` statement inside a function body (`panic SomeError { ... }`) does not halt the program. It produces the error as the function's return value. The term "panic" refers to the signaling mechanism, not to a crash. Because an error can never reach `main` unhandled, a panic never terminates the program; [`crash!`](#main-and-crash) does.
@@ -615,12 +615,12 @@ fn main() -> i32 {
 
 ## See also
 
-- [Control Flow](/docs/language/control-flow/#error-handling)
-- [Assert](/docs/language/control-flow/#assert)
-- [Operator Overloading: `op panic`](/docs/language/operator-overloading/#op-panic)
-- [Exceptions & Panics](/docs/language/c-cpp-exceptions/)
-- [Unwinding](/docs/language/attributes-builtin/#unwinding)
-- [Requires and Panic](/docs/language/requires/#requires-and-panic)
-- [Where and Panic](/docs/language/where/#where-and-panic)
-- [Closure Modifiers](/docs/language/closures/#modifiers)
-- [Diagnostics](/docs/language/diagnostics/)
+- [Control Flow](https://www.kairolang.org/docs/language/control-flow/#error-handling)
+- [Assert](https://www.kairolang.org/docs/language/control-flow/#assert)
+- [Operator Overloading: `op panic`](https://www.kairolang.org/docs/language/operator-overloading/#op-panic)
+- [Exceptions & Panics](https://www.kairolang.org/docs/language/c-cpp-exceptions/)
+- [Unwinding](https://www.kairolang.org/docs/language/attributes-builtin/#unwinding)
+- [Requires and Panic](https://www.kairolang.org/docs/language/requires/#requires-and-panic)
+- [Where and Panic](https://www.kairolang.org/docs/language/where/#where-and-panic)
+- [Closure Modifiers](https://www.kairolang.org/docs/language/closures/#modifiers)
+- [Diagnostics](https://www.kairolang.org/docs/language/diagnostics/)

@@ -3,7 +3,7 @@
 
 ## Pointer Arithmetic
 
-Kairo permits [pointer arithmetic](/docs/language/pointers/#pointer-arithmetic) on safe pointers. This is a deliberate departure from Rust's safe subset, and Tether is what makes it sound.
+Kairo permits [pointer arithmetic](https://www.kairolang.org/docs/language/pointers/#pointer-arithmetic) on safe pointers. This is a deliberate departure from Rust's safe subset, and Tether is what makes it sound.
 
 ```kairo
 var a: *i32 = @create i32(120)
@@ -43,7 +43,7 @@ for i in 0..<120
     *(a + i) = 0
 ```
 
-Tether proves `0 <= i < 120` holds for the entire loop body from the loop's induction structure (see [the numeric domain](/docs/language/tether-proof-model/#the-numeric-domain)). The bounds clause is `HoistableResidual` if it is the only residual -> `PROVEN_RANGE`. The per-iteration check is lifted to a single check before the loop:
+Tether proves `0 <= i < 120` holds for the entire loop body from the loop's induction structure (see [the numeric domain](https://www.kairolang.org/docs/language/tether-proof-model/#the-numeric-domain)). The bounds clause is `HoistableResidual` if it is the only residual -> `PROVEN_RANGE`. The per-iteration check is lifted to a single check before the loop:
 
 ```asm
 loop:
@@ -59,7 +59,7 @@ for i in 0..<n
     *(a + i) = 0
 ```
 
-Tether proves `loop_bound == allocation_count` provided `n` and `a` are not mutated between the allocation and the loop (see the immutability requirement under [Threading](/docs/language/tether-threading/#threading) and [Summaries](/docs/language/tether-internals/#amt-summaries)). The entire loop's bounds obligation collapses to one check:
+Tether proves `loop_bound == allocation_count` provided `n` and `a` are not mutated between the allocation and the loop (see the immutability requirement under [Threading](https://www.kairolang.org/docs/language/tether-threading/#threading) and [Summaries](https://www.kairolang.org/docs/language/tether-internals/#amt-summaries)). The entire loop's bounds obligation collapses to one check:
 
 ```asm
 assert(n <= allocation_count);   ; trivially true here; elided
@@ -99,10 +99,10 @@ Every allocation carries a **generation** (an epoch) in its provenance fact. Any
 
 - explicit `@destroy` or `@free`
 - scope exit of the owning binding
-- [ownership transfer](/docs/language/ownership/#transfer-semantics) (move) out of the owning binding
+- [ownership transfer](https://www.kairolang.org/docs/language/ownership/#transfer-semantics) (move) out of the owning binding
 - assignment *into* the binding (copy or move assignment), which replaces the contents a derived pointer was looking at
 - reallocation (e.g. a `Vec` growing its backing buffer)
-- the close of a [scoped allocator](/docs/language/allocators/#scoped-allocator) that owns the allocation
+- the close of a [scoped allocator](https://www.kairolang.org/docs/language/allocators/#scoped-allocator) that owns the allocation
 
 A pointer value derived at epoch *e* records *e* in its provenance. Clause C1 requires `epoch(prov(p)) == live_epoch(alloc(prov(p)))` at the dereference. Statically, most epochs are provably equal there is no intervening freeing operation between derivation and use so C1 is `Proven` and emits nothing. When Tether cannot prove the epochs equal (a free *might* have happened on some path), C1 is residual:
 
@@ -132,11 +132,11 @@ Taking an interior pointer `var *p = &foo.bar` creates a new pointer whose prove
 
 ## See also
 
-- [Tether](/docs/language/tether/)
-- [Proof Model](/docs/language/tether-proof-model/)
-- [Ownership and Promotion](/docs/language/tether-promotion/)
-- [Threading](/docs/language/tether-threading/)
-- [Tether Internals](/docs/language/tether-internals/)
-- [Pointers](/docs/language/pointers/)
-- [Ownership](/docs/language/ownership/)
-- [Collections](/docs/language/collections/)
+- [Tether](https://www.kairolang.org/docs/language/tether/)
+- [Proof Model](https://www.kairolang.org/docs/language/tether-proof-model/)
+- [Ownership and Promotion](https://www.kairolang.org/docs/language/tether-promotion/)
+- [Threading](https://www.kairolang.org/docs/language/tether-threading/)
+- [Tether Internals](https://www.kairolang.org/docs/language/tether-internals/)
+- [Pointers](https://www.kairolang.org/docs/language/pointers/)
+- [Ownership](https://www.kairolang.org/docs/language/ownership/)
+- [Collections](https://www.kairolang.org/docs/language/collections/)

@@ -3,11 +3,11 @@
 
 Macros in Kairo are token-level substitutions they operate on raw tokens before parsing, similar to C/C++ `#define` but with scoping and balanced-delimiter requirements. Macros are identified by the `!` suffix on their name.
 
-For AST-level transformations with type awareness, see [Attributes](/docs/language/attributes/).
+For AST-level transformations with type awareness, see [Attributes](https://www.kairolang.org/docs/language/attributes/).
 
 ## In this section
 
-- [Built-in Macros](/docs/language/macros-builtin/)
+- [Built-in Macros](https://www.kairolang.org/docs/language/macros-builtin/)
 
 ---
 
@@ -71,7 +71,7 @@ A `...` parameter (named or bare) must be last, and cannot follow defaulted para
 
 ### Variadic macros and pack expansion
 
-The `...` prefix on the last parameter declares a token pack: it captures any number of comma-separated arguments. Inside the body, the pack expands with a **postfix** `...`. This is the same declaration-prefix / expansion-postfix split used by [variadic functions](/docs/language/functions-parameters/#variadic-functions) and [pack expansion](/docs/language/functions-parameters/#pack-expansion-and-forwarding) expressions:
+The `...` prefix on the last parameter declares a token pack: it captures any number of comma-separated arguments. Inside the body, the pack expands with a **postfix** `...`. This is the same declaration-prefix / expansion-postfix split used by [variadic functions](https://www.kairolang.org/docs/language/functions-parameters/#variadic-functions) and [pack expansion](https://www.kairolang.org/docs/language/functions-parameters/#pack-expansion-and-forwarding) expressions:
 
 ```kairo
 macro list!(...xs) { [ xs... ] }
@@ -124,13 +124,13 @@ var labels = repeat!(tag)   // becomes: "debug" "debug" "debug"
 
 ---
 
-Built-in macros are covered in [Built-in Macros](/docs/language/macros-builtin/).
+Built-in macros are covered in [Built-in Macros](https://www.kairolang.org/docs/language/macros-builtin/).
 
 ---
 
 ## Scoping
 
-Unlike C/C++ `#define`, Kairo macros respect scope. A macro defined inside a [module](/docs/language/modules/) or block is only visible within that scope:
+Unlike C/C++ `#define`, Kairo macros respect scope. A macro defined inside a [module](https://www.kairolang.org/docs/language/modules/) or block is only visible within that scope:
 
 ```kairo
 module internal {
@@ -143,7 +143,7 @@ module internal {
 
 A block is any `{ }` other than a module's own: a function body, a type body, a nested block. A macro defined in a block is visible from its definition to the block's closing brace; two blocks may each define a macro of the same name. An `eval if` branch is not a block: a macro defined there belongs to the enclosing scope. A block's macro may not reuse the name of a macro that an enclosing block or the file's enclosing module scope defines (S040E).
 
-Top-level macros follow the same [visibility rules](/docs/language/modules/#visibility-on-top-level-declarations) as other declarations:
+Top-level macros follow the same [visibility rules](https://www.kairolang.org/docs/language/modules/#visibility-on-top-level-declarations) as other declarations:
 
 ```kairo
 pub macro MAX_RETRIES! { 3 }          // visible to importers
@@ -165,9 +165,9 @@ A declaration made by a macro is reported at the macro's invocation; a duplicate
 | Syntax | `name!(args)` | `@name` on declarations |
 | Hygiene | Scoped, balanced delimiters | Full AST hygiene |
 
-Use macros for simple substitutions, constants, and [conditional compilation](/docs/language/macros-builtin/#conditional). Use attributes for code transformations that need type information or structural awareness.
+Use macros for simple substitutions, constants, and [conditional compilation](https://www.kairolang.org/docs/language/macros-builtin/#conditional). Use attributes for code transformations that need type information or structural awareness.
 
-See [Attributes](/docs/language/attributes/) for the AST-level transformation system.
+See [Attributes](https://www.kairolang.org/docs/language/attributes/) for the AST-level transformation system.
 
 ---
 
@@ -214,9 +214,9 @@ Import a macro by its `!` name: `import lib::MAX_RETRIES!`, or `import lib::{MAX
 
 ## See also
 
-- [Built-in Macros](/docs/language/macros-builtin/)
-- [Attributes](/docs/language/attributes/)
-- [Eval](/docs/language/eval/)
-- [Modules](/docs/language/modules/)
-- [Functions](/docs/language/functions/)
-- [Variadic Functions](/docs/language/functions-parameters/#variadic-functions)
+- [Built-in Macros](https://www.kairolang.org/docs/language/macros-builtin/)
+- [Attributes](https://www.kairolang.org/docs/language/attributes/)
+- [Eval](https://www.kairolang.org/docs/language/eval/)
+- [Modules](https://www.kairolang.org/docs/language/modules/)
+- [Functions](https://www.kairolang.org/docs/language/functions/)
+- [Variadic Functions](https://www.kairolang.org/docs/language/functions-parameters/#variadic-functions)

@@ -1,11 +1,11 @@
 
 # Generics
 
-How type parameters of [generic classes](/docs/language/classes/#generic-classes) and functions are constrained.
+How type parameters of [generic classes](https://www.kairolang.org/docs/language/classes/#generic-classes) and functions are constrained.
 
 ## Type parameter constraints
 
-A generic body may use only what its bounds grant. The body is checked once, where it is defined, against its bounds, never per instantiation. Calling a method no bound declares, copying a `T` without a copy bound, or declaring `var x: T` without a constructor bound is a compile error in the generic itself. So is an operator or a conversion on a `T` (`a == b`, `a + b`, `a as string`) that no bound declares, a null test on a `T` (only a `T?` can be null), and a `match` pattern other than a binding or `_` on a `T`. So is passing a `T` (or forwarding a pack) to a generic whose bound it does not carry: in `fn <T> fwd(x: T) = one(x)` with `fn <T impl Named> one(x: T)`, `fwd`'s `T` must be bounded by `Named` or by an interface that derives it (R051E when `T` has no bound, with a fix-it adding it; R025E when its bounds do not include one). The callee's own `requires` clause is what is checked, so the rule holds for a function or constructor from an imported module too (a library's `string` constructor that takes an `impl ByteRange`, `std::copy`), and for `a as R` or `R(a)` with `a: T`, which names a generic constructor of `R` only when `T`'s bounds grant that constructor's bound; otherwise the error is the unmet bound (R051E or R025E). A bound that declares the operator (`fn op ==(const self, other: Self) -> bool`) makes it a call through the bound, and a `derives` bound whose base declares it makes it a call of the base's operator. See [Generic Bodies](/docs/language/interfaces/#generic-bodies).
+A generic body may use only what its bounds grant. The body is checked once, where it is defined, against its bounds, never per instantiation. Calling a method no bound declares, copying a `T` without a copy bound, or declaring `var x: T` without a constructor bound is a compile error in the generic itself. So is an operator or a conversion on a `T` (`a == b`, `a + b`, `a as string`) that no bound declares, a null test on a `T` (only a `T?` can be null), and a `match` pattern other than a binding or `_` on a `T`. So is passing a `T` (or forwarding a pack) to a generic whose bound it does not carry: in `fn <T> fwd(x: T) = one(x)` with `fn <T impl Named> one(x: T)`, `fwd`'s `T` must be bounded by `Named` or by an interface that derives it (R051E when `T` has no bound, with a fix-it adding it; R025E when its bounds do not include one). The callee's own `requires` clause is what is checked, so the rule holds for a function or constructor from an imported module too (a library's `string` constructor that takes an `impl ByteRange`, `std::copy`), and for `a as R` or `R(a)` with `a: T`, which names a generic constructor of `R` only when `T`'s bounds grant that constructor's bound; otherwise the error is the unmet bound (R051E or R025E). A bound that declares the operator (`fn op ==(const self, other: Self) -> bool`) makes it a call through the bound, and a `derives` bound whose base declares it makes it a call of the base's operator. See [Generic Bodies](https://www.kairolang.org/docs/language/interfaces/#generic-bodies).
 
 An f-string is the exception: a hole on a value whose type only the instantiation knows (a `T`, or a member reached through one) is formatted per instance, with the same rules as a concrete value (builtin types, strings, pointers, plain enums, `repr()`, an `op as` to `string`). An instance whose type has no way to format is an error at that instance. A format spec on such a hole (`f"{x:>4}"`) is not supported yet.
 
@@ -15,7 +15,7 @@ show(42)        // "value: 42"
 show("hi")      // "value: hi"
 ```
 
-A generic type at a dependent argument is not opaque: a `match` on a `Rep<T>` names `Rep`'s variants, and `==` on two `Rep<T>` compares their variants, as for any [ADT](/docs/language/enums-adt/).
+A generic type at a dependent argument is not opaque: a `match` on a `Rep<T>` names `Rep`'s variants, and `==` on two `Rep<T>` compares their variants, as for any [ADT](https://www.kairolang.org/docs/language/enums-adt/).
 
 **Implicit capabilities.** Every type parameter may be destroyed and moved without saying so. Instantiating with a type whose `op finally` is `= delete`, or whose category is NON_TRANSFER, is an error at the instantiation site. It names the generic's implicit requirement, not a line inside its body. (Opt-out syntax: TBD.)
 
@@ -34,7 +34,7 @@ An argument of another kind is an error (SC292E) where the generic is used.
 
 A bound may be a rooted path, `fn <T impl ::m::I>`, naming the interface from the file's root.
 
-**Interface bounds** restrict `T` to types that satisfy a given [interface](/docs/language/interfaces/). The standard library will provide interfaces describing [lifecycle capabilities](/docs/language/classes-lifecycle/#lifecycle-categories), allowing constraints like "T must be copyable" or "T must be movable" to be written as interface bounds. The exact names and shapes of these interfaces are still being finalized in `std` write your own if you need them now:
+**Interface bounds** restrict `T` to types that satisfy a given [interface](https://www.kairolang.org/docs/language/interfaces/). The standard library will provide interfaces describing [lifecycle capabilities](https://www.kairolang.org/docs/language/classes-lifecycle/#lifecycle-categories), allowing constraints like "T must be copyable" or "T must be movable" to be written as interface bounds. The exact names and shapes of these interfaces are still being finalized in `std` write your own if you need them now:
 
 ```kairo
 interface Copy {
@@ -50,9 +50,9 @@ fn <T impl Copy> store(item: T) -> T { ... }
 ```
 
 
-Two type parameters or associated types are distinct types in the body, and converting one to the other is an error there (SC028E). `requires __builtin_is_same<A, B>()` makes them one type; see [Unifying types](/docs/language/requires/#unifying-types-__builtin_is_same).
+Two type parameters or associated types are distinct types in the body, and converting one to the other is an error there (SC028E). `requires __builtin_is_same<A, B>()` makes them one type; see [Unifying types](https://www.kairolang.org/docs/language/requires/#unifying-types-__builtin_is_same).
 
-See [Requires Clauses](/docs/language/requires/) for the full constraint system.
+See [Requires Clauses](https://www.kairolang.org/docs/language/requires/) for the full constraint system.
 
 ### Mixins: a base that calls its derived class
 
@@ -71,15 +71,15 @@ class Node derives Counter<Node> impl Weighted {
 }
 ```
 
-Without the `impl Weighted` bound, `self.dyn()->weight()` is an error in the base: the body may use only what its bounds grant. See [Casting: the CRTP downcast](/docs/language/casting/#downcasting-base-to-derived) for the cast's rules.
+Without the `impl Weighted` bound, `self.dyn()->weight()` is an error in the base: the body may use only what its bounds grant. See [Casting: the CRTP downcast](https://www.kairolang.org/docs/language/casting/#downcasting-base-to-derived) for the cast's rules.
 
-A generic class can also derive its own type parameter (`class <A derives Base> Hooked derives A`); see [Deriving a type parameter](/docs/language/classes-inheritance/#deriving-a-type-parameter).
+A generic class can also derive its own type parameter (`class <A derives Base> Hooked derives A`); see [Deriving a type parameter](https://www.kairolang.org/docs/language/classes-inheritance/#deriving-a-type-parameter).
 
 A failed bound on one overload of several removes that overload, like a false `requires`. A call whose overloads differ only in `requires` clauses is resolved by the bounds too; if the bounds do not decide every candidate's clause, it is SC320E.
 
 ## Value parameters
 
-A generic parameter can be a compile-time **value** instead of a type: `eval N: T`. Its argument must be [evaluable at compile time](/docs/language/eval/), a literal, an `eval` constant, or arithmetic over them, and inside the generic `N` is a constant of type `T`, usable as an array length:
+A generic parameter can be a compile-time **value** instead of a type: `eval N: T`. Its argument must be [evaluable at compile time](https://www.kairolang.org/docs/language/eval/), a literal, an `eval` constant, or arithmetic over them, and inside the generic `N` is a constant of type `T`, usable as an array length:
 
 ```kairo
 eval CAPACITY = 16
@@ -121,7 +121,7 @@ A computed length or argument works in any type: a local's, a field's, a paramet
 
 ### Eval classes as value parameters
 
-A value parameter can also have the type of an [eval class](/docs/language/eval/#eval-in-classes), when every field is `pub`, no field points to mutable memory, and every constructor is `eval`:
+A value parameter can also have the type of an [eval class](https://www.kairolang.org/docs/language/eval/#eval-in-classes), when every field is `pub`, no field points to mutable memory, and every constructor is `eval`:
 
 ```kairo
 struct Config {
@@ -176,13 +176,13 @@ The second form declares the method with its own name and signature and replaces
 
 ## See also
 
-- [Generic Classes](/docs/language/classes/#generic-classes)
-- [Interfaces](/docs/language/interfaces/)
-- [Interface Requirements](/docs/language/interfaces-requirements/)
-- [Requires Clauses](/docs/language/requires/)
-- [Where Clauses](/docs/language/where/)
-- [Generic Functions](/docs/language/functions/#generic-functions)
-- [Generic Structs](/docs/language/structures/#generic-structs)
-- [Class Lifecycle](/docs/language/classes-lifecycle/#lifecycle-categories)
+- [Generic Classes](https://www.kairolang.org/docs/language/classes/#generic-classes)
+- [Interfaces](https://www.kairolang.org/docs/language/interfaces/)
+- [Interface Requirements](https://www.kairolang.org/docs/language/interfaces-requirements/)
+- [Requires Clauses](https://www.kairolang.org/docs/language/requires/)
+- [Where Clauses](https://www.kairolang.org/docs/language/where/)
+- [Generic Functions](https://www.kairolang.org/docs/language/functions/#generic-functions)
+- [Generic Structs](https://www.kairolang.org/docs/language/structures/#generic-structs)
+- [Class Lifecycle](https://www.kairolang.org/docs/language/classes-lifecycle/#lifecycle-categories)
 
 A vector, set or map type can head a static path: `[i32]::with_capacity(8)` is `Vector<i32>::with_capacity(8)`, and likewise `{T}::f()` and `{K: V}::f()`.

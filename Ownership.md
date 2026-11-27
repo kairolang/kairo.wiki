@@ -2,20 +2,20 @@
 # Ownership
 
 > [!WARNING]
-> The ownership model is enforced by [Tether](/docs/language/tether/), which is not yet implemented. Tether development begins at **Stage 2** of the compiler roadmap. This page describes the intended design. See [Tether](/docs/language/tether/) for the implementation timeline.
+> The ownership model is enforced by [Tether](https://www.kairolang.org/docs/language/tether/), which is not yet implemented. Tether development begins at **Stage 2** of the compiler roadmap. This page describes the intended design. See [Tether](https://www.kairolang.org/docs/language/tether/) for the implementation timeline.
 
-Kairo's ownership model governs how values are created, transferred, borrowed, and destroyed. It works in conjunction with [Tether](/docs/language/tether/) to provide memory safety without lifetime annotations and without a separate reference type.
+Kairo's ownership model governs how values are created, transferred, borrowed, and destroyed. It works in conjunction with [Tether](https://www.kairolang.org/docs/language/tether/) to provide memory safety without lifetime annotations and without a separate reference type.
 
 The model has two parts: **transfer semantics** (how values move between bindings) and **pointer aliasing** (how multiple pointers to the same value interact). Transfer semantics are determined by the type's lifecycle category. Pointer aliasing is tracked by Tether at compile time.
 
 > [!NOTE]
-> This page covers *who owns a value and when it dies*. It does not cover the safety of individual pointer *accesses* (bounds, use-after-free, null, data races) those are dereference obligations discharged by Tether's proof engine, described in [Tether The Dereference Obligation](/docs/language/tether-proof-model/#the-dereference-obligation). The distinction matters: ownership and escape violations are resolved by *transforming the program* (debug) or a *hard error* (release), never by a runtime check. Access violations may fall back to a runtime check. When this page says a violation is "a hard error," it means specifically that no ownership transformation can rescue it see [Tether The Residual Table](/docs/language/tether-proof-model/#the-residual-table) for the full classification.
+> This page covers *who owns a value and when it dies*. It does not cover the safety of individual pointer *accesses* (bounds, use-after-free, null, data races) those are dereference obligations discharged by Tether's proof engine, described in [Tether The Dereference Obligation](https://www.kairolang.org/docs/language/tether-proof-model/#the-dereference-obligation). The distinction matters: ownership and escape violations are resolved by *transforming the program* (debug) or a *hard error* (release), never by a runtime check. Access violations may fall back to a runtime check. When this page says a violation is "a hard error," it means specifically that no ownership transformation can rescue it see [Tether The Residual Table](https://www.kairolang.org/docs/language/tether-proof-model/#the-residual-table) for the full classification.
 
 ---
 
 ## Transfer Semantics
 
-Every type in Kairo has a lifecycle category that determines what happens when a value is assigned to a new binding, passed to a function, or returned. The category is set by which transfer constructor the type defines. See [Classes Lifecycle Categories](/docs/language/classes-lifecycle/#lifecycle-categories) for the declaration syntax.
+Every type in Kairo has a lifecycle category that determines what happens when a value is assigned to a new binding, passed to a function, or returned. The category is set by which transfer constructor the type defines. See [Classes Lifecycle Categories](https://www.kairolang.org/docs/language/classes-lifecycle/#lifecycle-categories) for the declaration syntax.
 
 ### COPY types
 
@@ -37,7 +37,7 @@ b.data.push(42)
 a.data.size()       // 0 a is unaffected
 ```
 
-Tether may **elide a copy into a move** when it proves the source is not used after the transfer and the elision is unobservable. This is a pure optimization with no observable semantic difference. Tether does not elide when the destructor has timing-sensitive side effects see [Tether Copy Elision](/docs/language/tether/#copy-elision) for the exact rule.
+Tether may **elide a copy into a move** when it proves the source is not used after the transfer and the elision is unobservable. This is a pure optimization with no observable semantic difference. Tether does not elide when the destructor has timing-sensitive side effects see [Tether Copy Elision](https://www.kairolang.org/docs/language/tether/#copy-elision) for the exact rule.
 
 The programmer does not opt into or control copy elision. Tether applies it when safe.
 
@@ -63,7 +63,7 @@ a.handle               // compile error: a has been moved
 b.handle               // ok: b owns the value
 ```
 
-What the compiler checks about moves, and what a moved-from object is, are on [Moves](/docs/language/moves/).
+What the compiler checks about moves, and what a moved-from object is, are on [Moves](https://www.kairolang.org/docs/language/moves/).
 
 A type cannot define both `@copy` and `@move` (unless both are `= delete`) pick one. A type with neither takes the weakest category its bases and fields allow: COPY if all of them are, MOVE if any is move-only, NON_TRANSFER if any cannot be transferred. Its members are compiler-generated to match.
 
@@ -87,7 +87,7 @@ var lock = ScopeLock()
 ```
 
 > [!NOTE]
-> `NON_TRANSFER` types have a specific restriction under threading: they cannot be transfer-captured into a spawned task (there is nothing to transfer), and may only be shared read-only by address. See [Tether Threading](/docs/language/tether-threading/#threading).
+> `NON_TRANSFER` types have a specific restriction under threading: they cannot be transfer-captured into a spawned task (there is nothing to transfer), and may only be shared read-only by address. See [Tether Threading](https://www.kairolang.org/docs/language/tether-threading/#threading).
 
 ### Structs
 
@@ -102,7 +102,7 @@ b.x = 9.0
 a.x            // 1.0 independent copy
 ```
 
-See [Structures](/docs/language/structures/#copy-semantics).
+See [Structures](https://www.kairolang.org/docs/language/structures/#copy-semantics).
 
 ---
 
@@ -131,9 +131,9 @@ inspect(b)
 b.data.size()   // ok: b is still live, inspect got a copy
 ```
 
-To let a callee write to the caller's object, or to take ownership of a generic argument, use the `@inout` and `@move` parameter modes. See [Parameter passing modes](/docs/language/functions-parameter-modes/#parameter-passing-modes).
+To let a callee write to the caller's object, or to take ownership of a generic argument, use the `@inout` and `@move` parameter modes. See [Parameter passing modes](https://www.kairolang.org/docs/language/functions-parameter-modes/#parameter-passing-modes).
 
-A MOVE value always moves when it is passed by value; there is no annotation to write. Moves has the transfers that move only at a [last use](/docs/language/moves/#last-use-moves), the arms of an [`if` expression](/docs/language/moves/#if-expression-arms), and [loop and `case` binders](/docs/language/moves/#match-and-loop-binders).
+A MOVE value always moves when it is passed by value; there is no annotation to write. Moves has the transfers that move only at a [last use](https://www.kairolang.org/docs/language/moves/#last-use-moves), the arms of an [`if` expression](https://www.kairolang.org/docs/language/moves/#if-expression-arms), and [loop and `case` binders](https://www.kairolang.org/docs/language/moves/#match-and-loop-binders).
 
 ### Pass-by-pointer optimization
 
@@ -142,7 +142,7 @@ When a function takes a parameter by value and the type is larger than a pointer
 - The parameter is not aliased *and mutated* through any other live pointer while the call is in progress i.e. Tether proves no write reaches the same allocation during the call.
 - The parameter is not modified inside the callee (or the function takes it as `const`).
 - The parameter is not stored, returned, or captured.
-- The function is not [`async`](/docs/language/concurrency/#asyncawait).
+- The function is not [`async`](https://www.kairolang.org/docs/language/concurrency/#asyncawait).
 
 The first condition is stronger than "no other pointer exists." Kairo permits arbitrary mutable aliasing in single-threaded code (see [Pointer Aliasing](#pointer-aliasing)), so Tether cannot rely on the absence of aliases it must prove that no *write* through an alias is observable during the call. If it cannot prove this, the parameter is copied as written. The programmer does not control this optimization and cannot observe it.
 
@@ -161,7 +161,7 @@ std::io::println(*q)   // 100 defined behavior
 ```
 
 > [!IMPORTANT]
-> This freedom is single-threaded only. The moment an allocation is shared across a thread boundary (captured into a [`spawn`](/docs/language/concurrency/#spawn)ed task), Tether switches to a stricter rule: one writer, or many readers, never both. Arbitrary mutable aliasing is permitted within one thread because a single-threaded race is impossible; across threads it is undefined behavior that no runtime check can rule out, so the rule tightens exactly at the boundary. See [Tether Threading](/docs/language/tether-threading/#threading).
+> This freedom is single-threaded only. The moment an allocation is shared across a thread boundary (captured into a [`spawn`](https://www.kairolang.org/docs/language/concurrency/#spawn)ed task), Tether switches to a stricter rule: one writer, or many readers, never both. Arbitrary mutable aliasing is permitted within one thread because a single-threaded race is impossible; across threads it is undefined behavior that no runtime check can rule out, so the rule tightens exactly at the boundary. See [Tether Threading](https://www.kairolang.org/docs/language/tether-threading/#threading).
 
 This applies uniformly regardless of `const`:
 
@@ -173,13 +173,13 @@ var q: *const i32 = &x
 std::io::println(*q)   // 100 *const prevents mutation through q, not through p
 ```
 
-`const` is a **semantic check on the binding**, not an aliasing constraint. Of the [two questions a pointer declaration answers](/docs/language/variables/#the-const-binding-rule), "can I change the pointee?" is asked about one pointer only. `*const T` prevents the holder from mutating through that pointer. It does not prevent other pointers from mutating the same value. Tether does not change behavior based on `const` qualifiers it tracks provenance and lifetime independently of mutability.
+`const` is a **semantic check on the binding**, not an aliasing constraint. Of the [two questions a pointer declaration answers](https://www.kairolang.org/docs/language/variables/#the-const-binding-rule), "can I change the pointee?" is asked about one pointer only. `*const T` prevents the holder from mutating through that pointer. It does not prevent other pointers from mutating the same value. Tether does not change behavior based on `const` qualifiers it tracks provenance and lifetime independently of mutability.
 
 ### What Tether enforces
 
 Tether does not restrict aliasing patterns in single-threaded code. What it does enforce:
 
-**Provenance validity.** A pointer must refer to memory that is still live. Using a pointer after its target has been destroyed is a hard error. This is clause C1 of the [dereference obligation](/docs/language/tether-proof-model/#the-dereference-obligation), discharged by epoch tracking Tether proves the allocation has not been freed or relocated since the pointer was derived:
+**Provenance validity.** A pointer must refer to memory that is still live. Using a pointer after its target has been destroyed is a hard error. This is clause C1 of the [dereference obligation](https://www.kairolang.org/docs/language/tether-proof-model/#the-dereference-obligation), discharged by epoch tracking Tether proves the allocation has not been freed or relocated since the pointer was derived:
 
 ```kairo
 var p: *i32
@@ -190,7 +190,7 @@ var p: *i32
 *p = 10    // hard error: x is destroyed (epoch incremented), p is dangling
 ```
 
-When provenance is intact but the epoch cannot be proven equal statically, this access falls back to a runtime epoch check rather than a hard error see [Tether Provenance and Epochs](/docs/language/tether-bounds/#provenance-and-epochs). It is a hard error only when provenance is lost entirely.
+When provenance is intact but the epoch cannot be proven equal statically, this access falls back to a runtime epoch check rather than a hard error see [Tether Provenance and Epochs](https://www.kairolang.org/docs/language/tether-bounds/#provenance-and-epochs). It is a hard error only when provenance is lost entirely.
 
 **Iterator invalidation.** A pointer into a container's buffer is invalidated by operations that may reallocate the buffer:
 
@@ -201,7 +201,7 @@ v.push(4)           // may reallocate v's internal buffer
 std::io::println(*p)    // hard error: p's provenance is invalidated by push
 ```
 
-Tether detects this through [`.amt` summaries](/docs/language/tether-internals/#amt-summaries): `push`'s summary records that it may reallocate the backing buffer, so any live pointer into that buffer is flagged at the call site. **Invalidation is a hard error even when Tether can trace the reallocation** it is not a runtime-check fallback. The realloc is provable statically, re-validating every live pointer across every potentially-reallocating call would be expensive, and a use-after-realloc is almost always a real bug, so Tether errors rather than checks. Where the buffer is mutated through a path Tether cannot trace (an opaque container, a raw FFI call), Tether also errors rather than allowing an unprovable access. See [Tether Analysis scope](/docs/language/tether-proof-model/#the-dereference-obligation).
+Tether detects this through [`.amt` summaries](https://www.kairolang.org/docs/language/tether-internals/#amt-summaries): `push`'s summary records that it may reallocate the backing buffer, so any live pointer into that buffer is flagged at the call site. **Invalidation is a hard error even when Tether can trace the reallocation** it is not a runtime-check fallback. The realloc is provable statically, re-validating every live pointer across every potentially-reallocating call would be expensive, and a use-after-realloc is almost always a real bug, so Tether errors rather than checks. Where the buffer is mutated through a path Tether cannot trace (an opaque container, a raw FFI call), Tether also errors rather than allowing an unprovable access. See [Tether Analysis scope](https://www.kairolang.org/docs/language/tether-proof-model/#the-dereference-obligation).
 
 **Stack escape.** A pointer to a stack-allocated value cannot outlive the value. What happens when it tries depends on whether the value is **heap-promotable**:
 
@@ -216,10 +216,10 @@ fn make() -> *i32 {
 }
 ```
 
-A stack escape of a heap-promotable value is **debug-transformable / release-error** Tether can lift `x` to the heap, which turns the escape into a legal ownership transfer. A stack escape with *no value to lift* (a borrow with no owner, an escape into an opaque sink where Tether cannot establish the heap-allocation pattern) is a hard error in both modes there is nothing to transform. This is the split the [Tether Stack Pointers](/docs/language/tether-promotion/#stack-pointers) section details in full. Either way, the fix in release is to allocate explicitly or restructure.
+A stack escape of a heap-promotable value is **debug-transformable / release-error** Tether can lift `x` to the heap, which turns the escape into a legal ownership transfer. A stack escape with *no value to lift* (a borrow with no owner, an escape into an opaque sink where Tether cannot establish the heap-allocation pattern) is a hard error in both modes there is nothing to transform. This is the split the [Tether Stack Pointers](https://www.kairolang.org/docs/language/tether-promotion/#stack-pointers) section details in full. Either way, the fix in release is to allocate explicitly or restructure.
 
 > [!NOTE]
-> **Data-race detection across threads** is enforced by Tether's strict threading mode. When an allocation is shared across a `spawn` boundary, Tether requires a single writer (or read-only sharing) and treats a second writer, or any unsynchronized write+read, as a hard error. The synchronization primitives that discharge these obligations depend on Kairo's concurrency runtime, which is not yet finalized the analysis shape is fixed, the runtime seam is not. See [Tether Threading](/docs/language/tether-threading/#threading) and [Concurrency](/docs/language/concurrency/).
+> **Data-race detection across threads** is enforced by Tether's strict threading mode. When an allocation is shared across a `spawn` boundary, Tether requires a single writer (or read-only sharing) and treats a second writer, or any unsynchronized write+read, as a hard error. The synchronization primitives that discharge these obligations depend on Kairo's concurrency runtime, which is not yet finalized the analysis shape is fixed, the runtime seam is not. See [Tether Threading](https://www.kairolang.org/docs/language/tether-threading/#threading) and [Concurrency](https://www.kairolang.org/docs/language/concurrency/).
 
 ### What Tether does not enforce
 
@@ -233,7 +233,7 @@ When Tether proves that two pointers do not alias (point to different allocation
 
 ## Smart Pointer Promotion and Aliasing
 
-When Tether promotes a heap pointer to a [smart pointer](/docs/language/pointers/#smart-pointer-promotion) (in debug mode), the aliasing pattern determines which smart pointer type is chosen. In release, the same analysis produces a hard error naming the type to annotate Tether does not silently change pointer types in a release binary. See [Tether Ownership and Promotion](/docs/language/tether-promotion/#ownership-and-promotion).
+When Tether promotes a heap pointer to a [smart pointer](https://www.kairolang.org/docs/language/pointers/#smart-pointer-promotion) (in debug mode), the aliasing pattern determines which smart pointer type is chosen. In release, the same analysis produces a hard error naming the type to annotate Tether does not silently change pointer types in a release binary. See [Tether Ownership and Promotion](https://www.kairolang.org/docs/language/tether-promotion/#ownership-and-promotion).
 
 ```kairo
 // Single owner, no aliasing -> Unique
@@ -266,13 +266,13 @@ The promotion trigger is not "multiple pointers exist" but "multiple pointers ex
 
 Because Tether is whole-program, the cases where promotion is actually needed are narrow. Most pointers have fully contained lifetimes and require no promotion at all.
 
-See [Tether Promotion Decision](/docs/language/tether-promotion/#ownership-and-promotion) for the full decision tree.
+See [Tether Promotion Decision](https://www.kairolang.org/docs/language/tether-promotion/#ownership-and-promotion) for the full decision tree.
 
 ---
 
 ## Closure Captures
 
-[Closures](/docs/language/closures/#capture-modes) capture variables from their enclosing scope. The capture mode determines the ownership relationship between the closure and the captured variable. Kairo has no reference types, so a closure holds either its own value or a pointer.
+[Closures](https://www.kairolang.org/docs/language/closures/#capture-modes) capture variables from their enclosing scope. The capture mode determines the ownership relationship between the closure and the captured variable. Kairo has no reference types, so a closure holds either its own value or a pointer.
 
 ### Default capture (by value)
 
@@ -291,7 +291,7 @@ buf.data.size()        // ok: buf was copied, original is still live
 file.handle              // compile error: file was moved into the closure
 ```
 
-See [Moves](/docs/language/moves/#closure-captures) for what the compiler checks about a captured move-only value.
+See [Moves](https://www.kairolang.org/docs/language/moves/#closure-captures) for what the compiler checks about a captured move-only value.
 
 ### Capture by pointer (`|*|`)
 
@@ -331,7 +331,7 @@ fn make_closure() -> fn() -> i32 {
 ```
 
 > [!NOTE]
-> When a closure is captured into a spawned task, pointer captures fall under Tether's threading rules: a `const *` (read-only) capture shares the allocation read-only across the boundary; a mutating `*` capture makes the allocation a shared *mutable* allocation and triggers the single-writer analysis. See [Tether Threading](/docs/language/tether-threading/#threading).
+> When a closure is captured into a spawned task, pointer captures fall under Tether's threading rules: a `const *` (read-only) capture shares the allocation read-only across the boundary; a mutating `*` capture makes the allocation a shared *mutable* allocation and triggers the single-writer analysis. See [Tether Threading](https://www.kairolang.org/docs/language/tether-threading/#threading).
 
 ### Per-variable capture
 
@@ -347,7 +347,7 @@ var closure = fn ()|a, *b| {
 }
 ```
 
-See [Closures](/docs/language/closures/) for the full capture syntax.
+See [Closures](https://www.kairolang.org/docs/language/closures/) for the full capture syntax.
 
 ---
 
@@ -367,18 +367,18 @@ fn example() {
 For smart pointers promoted by Tether:
 
 - `std::Unique<T>`: the object destructor runs at the end of the owning binding's lexical scope, in reverse declaration order.
-- `std::Shared<T>`: each binding decrements the reference count at its own scope boundary in reverse declaration order; the *object* destructor and deallocation run once, when the last `Shared` reference's scope ends. The decrement order is lexical and deterministic; the object destructor fires at the final owner, which is not necessarily the last-declared binding in any single scope. See [Tether Destruction Timing](/docs/language/tether/#destruction-timing).
+- `std::Shared<T>`: each binding decrements the reference count at its own scope boundary in reverse declaration order; the *object* destructor and deallocation run once, when the last `Shared` reference's scope ends. The decrement order is lexical and deterministic; the object destructor fires at the final owner, which is not necessarily the last-declared binding in any single scope. See [Tether Destruction Timing](https://www.kairolang.org/docs/language/tether/#destruction-timing).
 - `std::Weak<*T>`: invalidated at scope exit. Does not affect the reference count.
 
-There is no drop-at-last-use optimization for observable destructors. Destruction of a value whose destructor has side effects (file close, lock release, flush) is tied to lexical scope, so the effect is predictable from reading the source. A value whose destructor is trivial may be reclaimed at last use, since that is unobservable see [Tether Destruction Timing](/docs/language/tether/#destruction-timing) for the trivial / non-trivial split.
+There is no drop-at-last-use optimization for observable destructors. Destruction of a value whose destructor has side effects (file close, lock release, flush) is tied to lexical scope, so the effect is predictable from reading the source. A value whose destructor is trivial may be reclaimed at last use, since that is unobservable see [Tether Destruction Timing](https://www.kairolang.org/docs/language/tether/#destruction-timing) for the trivial / non-trivial split.
 
 ---
 
 ## Moved-From State
 
-After a value is moved, the source is **moved-from**. Using it is a compile error until it is assigned a whole new value; there is no "valid but unspecified" state as in C++. A move by value of a Kairo MOVE class that has a destructor is destructive in the cases listed in [Moves](/docs/language/moves/#which-moves-are-destructive): the moved-from object is not destroyed again, and the destructor runs once, on the last owner. A C++ type keeps C++'s rule: its moved-from object is still destroyed. The move check is part of the compiler and runs in every build; it does not depend on Tether.
+After a value is moved, the source is **moved-from**. Using it is a compile error until it is assigned a whole new value; there is no "valid but unspecified" state as in C++. A move by value of a Kairo MOVE class that has a destructor is destructive in the cases listed in [Moves](https://www.kairolang.org/docs/language/moves/#which-moves-are-destructive): the moved-from object is not destroyed again, and the destructor runs once, on the last owner. A C++ type keeps C++'s rule: its moved-from object is still destroyed. The move check is part of the compiler and runs in every build; it does not depend on Tether.
 
-[Moves](/docs/language/moves/) has the full rules: what moves, what the compiler catches (use after move, conditional and partial moves, moves through pointers, moves a called function makes), what it does not catch, and how destructive moves work.
+[Moves](https://www.kairolang.org/docs/language/moves/) has the full rules: what moves, what the compiler catches (use after move, conditional and partial moves, moves through pointers, moves a called function makes), what it does not catch, and how destructive moves work.
 
 ## Summary
 
@@ -389,7 +389,7 @@ After a value is moved, the source is **moved-from**. Using it is a compile erro
 | NON_TRANSFER  | Error      | N/A          | Error                 |
 | Struct        | memcpy     | Live         | memcpy (caller keeps) |
 
-Escape and ownership violations resolve by *transforming the program* in debug (heap-lift, smart pointer promotion) and a *hard error with the fix* in release. They are never runtime checks that is reserved for access obligations like bounds. See [Tether The Residual Table](/docs/language/tether-proof-model/#the-residual-table).
+Escape and ownership violations resolve by *transforming the program* in debug (heap-lift, smart pointer promotion) and a *hard error with the fix* in release. They are never runtime checks that is reserved for access obligations like bounds. See [Tether The Residual Table](https://www.kairolang.org/docs/language/tether-proof-model/#the-residual-table).
 
 ```kairo
 // COPY: both sides live after transfer
@@ -424,12 +424,12 @@ g()
 ```
 ## See also
 
-- [Moves](/docs/language/moves/)
-- [Tether](/docs/language/tether/)
-- [Ownership and Promotion](/docs/language/tether-promotion/)
-- [Threading](/docs/language/tether-threading/)
-- [Pointers](/docs/language/pointers/)
-- [Class Lifecycle](/docs/language/classes-lifecycle/#lifecycle-categories)
-- [Parameter Passing Modes](/docs/language/functions-parameter-modes/)
-- [Closures](/docs/language/closures/)
-- [Structures](/docs/language/structures/#copy-semantics)
+- [Moves](https://www.kairolang.org/docs/language/moves/)
+- [Tether](https://www.kairolang.org/docs/language/tether/)
+- [Ownership and Promotion](https://www.kairolang.org/docs/language/tether-promotion/)
+- [Threading](https://www.kairolang.org/docs/language/tether-threading/)
+- [Pointers](https://www.kairolang.org/docs/language/pointers/)
+- [Class Lifecycle](https://www.kairolang.org/docs/language/classes-lifecycle/#lifecycle-categories)
+- [Parameter Passing Modes](https://www.kairolang.org/docs/language/functions-parameter-modes/)
+- [Closures](https://www.kairolang.org/docs/language/closures/)
+- [Structures](https://www.kairolang.org/docs/language/structures/#copy-semantics)

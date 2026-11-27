@@ -3,11 +3,11 @@
 
 Interfaces define a set of method signatures that a type must satisfy. An interface used as a bound is zero-cost: it is checked at compile time and leaves nothing in the binary. Using an interface for runtime dispatch, via a witness table, is described in [Virtual Interfaces](#virtual-interfaces). A type conforms to an interface if it has all the required methods with matching signatures, whether or not it explicitly declares conformance.
 
-For runtime polymorphism over a class hierarchy, use a base [class](/docs/language/classes/) with `virtual` methods and dispatch through a base pointer. Interfaces and virtual dispatch solve different problems and can be used together on the same type.
+For runtime polymorphism over a class hierarchy, use a base [class](https://www.kairolang.org/docs/language/classes/) with `virtual` methods and dispatch through a base pointer. Interfaces and virtual dispatch solve different problems and can be used together on the same type.
 
 ## In this section
 
-- [Interface Requirements](/docs/language/interfaces-requirements/): operators, constructors, static methods, and `Self` return types in interfaces.
+- [Interface Requirements](https://www.kairolang.org/docs/language/interfaces-requirements/): operators, constructors, static methods, and `Self` return types in interfaces.
 
 ---
 
@@ -28,7 +28,7 @@ An interface must have at least one requirement, declared or derived. An empty i
 
 ## Conformance
 
-A type declares interface conformance with `impl` on a [class](/docs/language/classes/) or through `extend ... impl` on a [struct](/docs/language/structures/), [enum](/docs/language/enums/), or class. The compiler verifies at declaration time that all required methods are present with matching signatures:
+A type declares interface conformance with `impl` on a [class](https://www.kairolang.org/docs/language/classes/) or through `extend ... impl` on a [struct](https://www.kairolang.org/docs/language/structures/), [enum](https://www.kairolang.org/docs/language/enums/), or class. The compiler verifies at declaration time that all required methods are present with matching signatures:
 
 ```kairo
 interface Serialize {
@@ -82,7 +82,7 @@ extend Point impl Serialize {
 }
 ```
 
-See [Extends](/docs/language/extends/) for the full `extend` system.
+See [Extends](https://www.kairolang.org/docs/language/extends/) for the full `extend` system.
 
 ### Declared `impl` is checked at its clause
 
@@ -185,7 +185,7 @@ class IntPair impl Container<i32> {
 }
 ```
 
-Type parameters on interfaces can have [constraints](/docs/language/generics/#type-parameter-constraints):
+Type parameters on interfaces can have [constraints](https://www.kairolang.org/docs/language/generics/#type-parameter-constraints):
 
 ```kairo
 interface Ord {
@@ -202,7 +202,7 @@ interface <T impl Ord, U derives Base> Registry {
 
 Generic defaults are not permitted on interface type parameters. (An [associated type](#associated-types) may have a default; that is a different thing, chosen by the conforming type rather than by the user of the interface.)
 
-See [Requires Clauses](/docs/language/requires/) for the full constraint system.
+See [Requires Clauses](https://www.kairolang.org/docs/language/requires/) for the full constraint system.
 
 ---
 
@@ -251,7 +251,7 @@ A generic body uses a value of an associated type through the associated type's 
 
 Associated types are declared only inside an interface. Outside one, a `type` declaration is an alias and needs `=`.
 
-A [generic extension](/docs/language/extends/) can supply an associated type through its own parameter, and a requirement may name `Self::Item?`:
+A [generic extension](https://www.kairolang.org/docs/language/extends/) can supply an associated type through its own parameter, and a requirement may name `Self::Item?`:
 
 ```kairo
 interface It {
@@ -305,7 +305,7 @@ Associated types belong to their interface. If `Graph` and `Tree` both declare `
 
 ---
 
-Operator, constructor, static method, and `Self` requirements are covered in [Interface Requirements](/docs/language/interfaces-requirements/).
+Operator, constructor, static method, and `Self` requirements are covered in [Interface Requirements](https://www.kairolang.org/docs/language/interfaces-requirements/).
 
 ---
 
@@ -425,7 +425,7 @@ A composed interface is an ordinary interface: a type conforms to it structurall
 
 An interface is not a type: it cannot be the type of a variable, parameter, field or return value, an element or generic argument, or the operand of `sizeof` or `alignof` (SC332E). Use a generic parameter bounded by it. A pointer to a `virtual` interface is the exception ([Virtual Interfaces](#virtual-interfaces)).
 
-The primary use of interfaces is constraining [generic type parameters](/docs/language/generics/) with `impl`:
+The primary use of interfaces is constraining [generic type parameters](https://www.kairolang.org/docs/language/generics/) with `impl`:
 
 ```kairo
 interface Serialize {
@@ -441,7 +441,7 @@ fn <T impl Serialize> save(data: T, path: string) {
 }
 ```
 
-`impl` checks structural conformance the type satisfies the interface's required method signatures. This is distinct from `derives`, which checks class inheritance. See [Requires Clauses](/docs/language/requires/) for the full constraint system.
+`impl` checks structural conformance the type satisfies the interface's required method signatures. This is distinct from `derives`, which checks class inheritance. See [Requires Clauses](https://www.kairolang.org/docs/language/requires/) for the full constraint system.
 
 ```kairo
 interface Serialize {
@@ -459,11 +459,11 @@ fn <T derives Base> process(data: T) { }                                    // T
 
 ## Generic Bodies
 
-Inside `fn <T impl Foo>`, a value of type `T` supports exactly what `Foo` (and every interface it derives) declares, plus destruction and move, which every type parameter has unless it opts out (see [Implicit capabilities](/docs/language/generics/#type-parameter-constraints)).
+Inside `fn <T impl Foo>`, a value of type `T` supports exactly what `Foo` (and every interface it derives) declares, plus destruction and move, which every type parameter has unless it opts out (see [Implicit capabilities](https://www.kairolang.org/docs/language/generics/#type-parameter-constraints)).
 
 - `x.method()` resolves against `Foo`'s methods.
 - A generic method requirement is called with explicit arguments, `x.liz<i32>()`, or with deduced ones.
-- `T(args)` constructs a `T`; it requires a constructor requirement taking those arguments in some bound (see [Constructors in Interfaces](/docs/language/interfaces-requirements/#constructors-in-interfaces)).
+- `T(args)` constructs a `T`; it requires a constructor requirement taking those arguments in some bound (see [Constructors in Interfaces](https://www.kairolang.org/docs/language/interfaces-requirements/#constructors-in-interfaces)).
 - `var x: T` with no initializer requires a constructor requirement `fn Foo(self)` in some bound.
 - An operator on `x` (`x == y`, `x + y`, `-x`, `x += y`, `x[i]`, and the `!=`, `<` or `+` derived from `op ==`, `op <=>` or `op +=`), `x as string` and `f"{x}"` resolve against the bounds' requirements (`fn op ==(const self, other: Self) -> bool`, `fn op as(const self) -> string`, `fn repr(const self) -> string`) and call them through the bound. An operator on a `T derives Base` resolves against `Base`'s operators too (its own, its bases' and its extensions'), and calls the base's operator directly. With no requirement that grants it, each is a compile error in the generic (R051E for an unbounded `T`, R025E when no bound declares it), even if every type it is used with has the operator. A base operator whose parameter is the base by value (`fn op ==(self, o: Base)`) does not take a `T`, as it does not take a derived class's value.
 - `T` is never nullable: `x?`, `x == null` and `unwrap!(x)` are errors (write the parameter as `T?`). `===` on a `T?` compares the values with the bounds' `op ==`.
@@ -486,9 +486,9 @@ fn <T impl Shape> describe(s: T) -> f64 {
 ```
 
 > [!NOTE]
-> The current compiler does not report `var x: T` without a constructor bound yet. See [Status](/docs/status/#not-diagnosed).
+> The current compiler does not report `var x: T` without a constructor bound yet. See [Status](https://www.kairolang.org/docs/status/#not-diagnosed).
 
-See [Generic Classes](/docs/language/generics/#type-parameter-constraints) for the implicit destroy and move capabilities and how instantiation reports them.
+See [Generic Classes](https://www.kairolang.org/docs/language/generics/#type-parameter-constraints) for the implicit destroy and move capabilities and how instantiation reports them.
 
 ---
 
@@ -497,7 +497,7 @@ See [Generic Classes](/docs/language/generics/#type-parameter-constraints) for t
 An interface declared `virtual interface` can also be used for runtime dispatch. A pointer to it, `*Heap`, can point at a value of any conforming type; calls through the pointer go through a witness table built for each conforming type, so the caller doesn't need to know at compile time which type it holds:
 
 > [!NOTE]
-> Virtual interfaces are not compiled yet. See [Status](/docs/status/#not-compiled-yet).
+> Virtual interfaces are not compiled yet. See [Status](https://www.kairolang.org/docs/status/#not-compiled-yet).
 
 Only a `virtual interface` has a pointer type: `*Shape` for a plain interface is an error (SC332E). Use a generic parameter bounded by it.
 
@@ -535,7 +535,7 @@ class Outer {
 }
 ```
 
-See [Modules](/docs/language/modules/) for module organization.
+See [Modules](https://www.kairolang.org/docs/language/modules/) for module organization.
 
 ---
 
@@ -550,7 +550,7 @@ interface Hash {
 }
 ```
 
-This keeps interfaces as zero-cost contracts. There is no method resolution order, no inheritance of behavior, and no hidden dispatch when an interface is used as a bound. If you need shared implementation, use a base [class](/docs/language/classes/) with `derives`.
+This keeps interfaces as zero-cost contracts. There is no method resolution order, no inheritance of behavior, and no hidden dispatch when an interface is used as a bound. If you need shared implementation, use a base [class](https://www.kairolang.org/docs/language/classes/) with `derives`.
 
 ---
 
@@ -641,13 +641,13 @@ fn <T impl Draw> total_width(items: [T;]) -> f64 {
 
 ## See also
 
-- [Interface Requirements](/docs/language/interfaces-requirements/)
-- [Generics](/docs/language/generics/)
-- [Requires Clauses](/docs/language/requires/)
-- [Requires on Interfaces](/docs/language/requires/#requires-on-interfaces)
-- [What where Cannot Do](/docs/language/where/#what-where-cannot-do)
-- [Extends](/docs/language/extends/)
-- [Classes](/docs/language/classes/)
-- [Classes: Inheritance](/docs/language/classes-inheritance/)
+- [Interface Requirements](https://www.kairolang.org/docs/language/interfaces-requirements/)
+- [Generics](https://www.kairolang.org/docs/language/generics/)
+- [Requires Clauses](https://www.kairolang.org/docs/language/requires/)
+- [Requires on Interfaces](https://www.kairolang.org/docs/language/requires/#requires-on-interfaces)
+- [What where Cannot Do](https://www.kairolang.org/docs/language/where/#what-where-cannot-do)
+- [Extends](https://www.kairolang.org/docs/language/extends/)
+- [Classes](https://www.kairolang.org/docs/language/classes/)
+- [Classes: Inheritance](https://www.kairolang.org/docs/language/classes-inheritance/)
 
 A builtin type meets an operator requirement through its own operator when the shapes match (operands `Self`, the requirement's result with `Self` substituted): `i32` meets `fn op +(const self, o: Self) -> Self`, `fn op <(const self, o: Self) -> bool` and `fn op <=>(const self, o: Self) -> Ordering`, and `op +=` when it has `+`. A requirement the type does not have built in, such as `bool + bool`, is SC162E.

@@ -7,7 +7,7 @@ Heap ownership crosses the boundary in both directions, using the mechanism C++ 
 
 ### Class-specific `operator new` and `operator delete`
 
-In C++-facing output (an `--emit-headers` `.hh`, or the interface `kcc` produces for `#include "x.k"`), every Kairo class, struct and ADT enum carries class-scope allocation functions bound to Kairo's [global allocator](/docs/language/allocators/#global-allocator). The compiler defines them; Kairo code cannot define or overload them. A Kairo type defines only its constructors and its destructor ([`op finally`](/docs/language/operator-overloading/#finally-operator), which is the C++ destructor, not an allocation function). The module's own object has none: Kairo code frees with `@destroy`, which calls the allocator itself.
+In C++-facing output (an `--emit-headers` `.hh`, or the interface `kcc` produces for `#include "x.k"`), every Kairo class, struct and ADT enum carries class-scope allocation functions bound to Kairo's [global allocator](https://www.kairolang.org/docs/language/allocators/#global-allocator). The compiler defines them; Kairo code cannot define or overload them. A Kairo type defines only its constructors and its destructor ([`op finally`](https://www.kairolang.org/docs/language/operator-overloading/#finally-operator), which is the C++ destructor, not an allocation function). The module's own object has none: Kairo code frees with `@destroy`, which calls the allocator itself.
 
 ```cpp
 class MyKairoClass {
@@ -28,7 +28,7 @@ MyKairoClass *p = new MyKairoClass("hi");
 delete p;   // runs Kairo's destructor, then returns memory to Kairo's global allocator
 ```
 
-This works because Kairo defines the class, and therefore the [destructor](/docs/language/classes-lifecycle/#destructors---op-finally). `~MyKairoClass` performs Kairo's destruction semantics; C++'s `delete` sequences destructor-then-deallocate, which is the same pair of operations Kairo spells as [`@destroy p`](/docs/language/classes-lifecycle/#freeing-memory). A block `@create` made may be freed by a C++ `delete`, and a block C++ `new` made may be freed by `@destroy`.
+This works because Kairo defines the class, and therefore the [destructor](https://www.kairolang.org/docs/language/classes-lifecycle/#destructors---op-finally). `~MyKairoClass` performs Kairo's destruction semantics; C++'s `delete` sequences destructor-then-deallocate, which is the same pair of operations Kairo spells as [`@destroy p`](https://www.kairolang.org/docs/language/classes-lifecycle/#freeing-memory). A block `@create` made may be freed by a C++ `delete`, and a block C++ `new` made may be freed by `@destroy`.
 
 The throwing `operator new` forms never return null and never throw: when memory runs out the program stops with `kairo: out of memory` (exit 134), as Kairo's own default out-of-memory hook does. The `std::nothrow_t` forms return null. One limit: a polymorphic type's deleting destructor lives in the module's own object, so a C++ `delete` through a base pointer with a virtual destructor frees with the global `::operator delete`.
 
@@ -40,11 +40,11 @@ A class-specific `operator new` takes precedence over a global replacement. A C+
 
 ### The operators bind to the *global* allocator, always
 
-Kairo's [scoped allocator](/docs/language/allocators/#scoped-allocator) mechanism works by swapping the allocator the process is currently using. The class-specific `operator new` and `operator delete` deliberately **bypass** that indirection and address the global allocator directly.
+Kairo's [scoped allocator](https://www.kairolang.org/docs/language/allocators/#scoped-allocator) mechanism works by swapping the allocator the process is currently using. The class-specific `operator new` and `operator delete` deliberately **bypass** that indirection and address the global allocator directly.
 
 This matters when C++ runs `delete p` on a globally-allocated Kairo object while a Kairo scoped allocator is active. If `operator delete` followed the ambient allocator, that object would be handed to the arena's deallocator instead of the global one. Binding to the global allocator unconditionally makes the pairing correct regardless of what is active at the call site.
 
-The invariant that makes this sound: **objects reachable from C++ were allocated by the global allocator.** A pointer allocated through a scoped allocator that escapes the allocator's scope is a hard error under [Tether](/docs/language/tether/), so a scoped-allocated object cannot reach a C++ `delete` in the first place.
+The invariant that makes this sound: **objects reachable from C++ were allocated by the global allocator.** A pointer allocated through a scoped allocator that escapes the allocator's scope is a hard error under [Tether](https://www.kairolang.org/docs/language/tether/), so a scoped-allocated object cannot reach a C++ `delete` in the first place.
 
 ### Memory that belongs to C++: `@cxx::new` and `@cxx::delete`
 
@@ -69,7 +69,7 @@ Pair them: `@cxx::new` memory is freed with `@cxx::delete`, never `@destroy`, an
 
 Kairo's own pairing rules and the allocation operators above make `new` / `delete` across the boundary valid. They do not make every deallocation valid:
 
-- `free()` on a pointer from [`@create`](/docs/language/pointers/#heap-allocation): wrong deallocator, no destructor.
+- `free()` on a pointer from [`@create`](https://www.kairolang.org/docs/language/pointers/#heap-allocation): wrong deallocator, no destructor.
 - `@destroy` or `@cxx::delete` on a pointer from `@alloc`: `@alloc` returns untyped storage with no constructed object.
 - `delete` on an object allocated by a C++ `operator new` override in a TU that predates the Kairo declaration.
 
@@ -83,7 +83,7 @@ For code that wants Kairo's *own* allocations to follow C++'s allocation path, s
 @set_global_allocator(core::CxxNewAllocator)
 ```
 
-This will be the unusual case, not the default. A global allocator that does exist is a class with the static allocator functions of `builtin::base::alloc` (`alloc`, `free`, `resize`, `realloc`, `alloc_zeroed`). `@set_global_allocator` with such a class works and routes `create` and `destroy` (the functions behind `@create` and `@destroy`) through it. Like any [global allocator](/docs/language/allocators/#global-allocator) it is chosen once per program: one file sets it, and every file and library linked in follows.
+This will be the unusual case, not the default. A global allocator that does exist is a class with the static allocator functions of `builtin::base::alloc` (`alloc`, `free`, `resize`, `realloc`, `alloc_zeroed`). `@set_global_allocator` with such a class works and routes `create` and `destroy` (the functions behind `@create` and `@destroy`) through it. Like any [global allocator](https://www.kairolang.org/docs/language/allocators/#global-allocator) it is chosen once per program: one file sets it, and every file and library linked in follows.
 
 ### Ownership annotations in generated headers
 
@@ -110,11 +110,11 @@ Emitted declarations are to carry `[[clang::lifetimebound]]` and the `[[gsl::Own
 
 ## See also
 
-- [C & C++ Interoperability](/docs/language/c-cpp/)
-- [kairo, kcc & Cross-compilation](/docs/language/c-cpp-toolchain/)
-- [Calling C and C++ from Kairo](/docs/language/c-cpp-calling/)
-- [Using Kairo in C++](/docs/language/c-cpp-exposing/)
-- [Exceptions & Panics](/docs/language/c-cpp-exceptions/)
-- [ABI Contract & Verification](/docs/language/c-cpp-abi/)
-- [Tether](/docs/language/tether/)
-- [Ownership](/docs/language/ownership/)
+- [C & C++ Interoperability](https://www.kairolang.org/docs/language/c-cpp/)
+- [kairo, kcc & Cross-compilation](https://www.kairolang.org/docs/language/c-cpp-toolchain/)
+- [Calling C and C++ from Kairo](https://www.kairolang.org/docs/language/c-cpp-calling/)
+- [Using Kairo in C++](https://www.kairolang.org/docs/language/c-cpp-exposing/)
+- [Exceptions & Panics](https://www.kairolang.org/docs/language/c-cpp-exceptions/)
+- [ABI Contract & Verification](https://www.kairolang.org/docs/language/c-cpp-abi/)
+- [Tether](https://www.kairolang.org/docs/language/tether/)
+- [Ownership](https://www.kairolang.org/docs/language/ownership/)

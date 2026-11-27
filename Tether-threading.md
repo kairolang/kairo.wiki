@@ -1,7 +1,7 @@
 
 # Threading
 
-Kairo owns its threading runtime. All [concurrency](/docs/language/concurrency/) in Kairo code flows through `spawn`, and **only functions marked `async` may be spawned**. `spawn f(args)` starts the task and returns its future; `await` on that future is the join point. A spawned task whose future is never awaited is **detached**. (`thread` is unrelated: it is the [thread-local storage class](/docs/language/variables/#thread-local-variables).)
+Kairo owns its threading runtime. All [concurrency](https://www.kairolang.org/docs/language/concurrency/) in Kairo code flows through `spawn`, and **only functions marked `async` may be spawned**. `spawn f(args)` starts the task and returns its future; `await` on that future is the join point. A spawned task whose future is never awaited is **detached**. (`thread` is unrelated: it is the [thread-local storage class](https://www.kairolang.org/docs/language/variables/#thread-local-variables).)
 
 This is what makes static race-freedom tractable. Within Kairo code, every concurrent edge is a syntactic `spawn` site, so Tether knows exactly where every thread boundary Kairo creates is. That is the precondition for proving the absence of races rather than checking for them at runtime.
 
@@ -13,7 +13,7 @@ This is what makes static race-freedom tractable. Within Kairo code, every concu
 
 Threads that C or C++ creates are invisible to Tether: `std::thread`, a thread pool, a networking library invoking a callback. Any Kairo function C++ can reach is therefore treated as **possibly entered from an unknown thread**. That covers:
 
-- a function [exposed to C/C++](/docs/language/c-cpp-exposing/)
+- a function [exposed to C/C++](https://www.kairolang.org/docs/language/c-cpp-exposing/)
 - a function value or closure passed out to C++
 - a method that overrides a C++ virtual
 
@@ -37,7 +37,7 @@ The one exception: if a shared allocation is provably **read-only** for the enti
 
 4. **Captured-stack escape from a task Tier N always.** A pointer to the spawning frame's stack, captured into a task that can outlive the frame (detached, or awaited after the frame returns), is a hard error. Heap-lifting the value does not fix a cross-thread lifetime, so this is never promotable. The fix is capture-by-transfer (the task owns its copy) or an explicit heap allocation moved into the task.
 
-5. **What may cross the boundary.** A value captured by transfer has its ownership *fully* transferred the parent cannot touch it after the spawn. A value captured by address makes its allocation shared, subject to rules 1-3. A pointer into a [**scoped allocator**](/docs/language/allocators/#scoped-allocator) cannot be captured into a task that outlives the allocator scope (Tier N the arena frees it, and the free also races the task). A [`NON_TRANSFER`](/docs/language/ownership/#non_transfer-types) type cannot be transfer-captured into a task at all (nothing to transfer); it may only be shared read-only by address.
+5. **What may cross the boundary.** A value captured by transfer has its ownership *fully* transferred the parent cannot touch it after the spawn. A value captured by address makes its allocation shared, subject to rules 1-3. A pointer into a [**scoped allocator**](https://www.kairolang.org/docs/language/allocators/#scoped-allocator) cannot be captured into a task that outlives the allocator scope (Tier N the arena frees it, and the free also races the task). A [`NON_TRANSFER`](https://www.kairolang.org/docs/language/ownership/#non_transfer-types) type cannot be transfer-captured into a task at all (nothing to transfer); it may only be shared read-only by address.
 
 6. **`await` re-establishes facts.** `await` is a happens-before edge. After it, the joined task's writes are visible and ordered, its captured pointers are released, and the allocations it touched return to single-threaded analysis. An allocation that was demoted to "shared, read-only" inside the extent may be a normal mutable `*T` again after the `await` that joins its only other accessor. Strict mode is scoped to the extent, not sticky for the rest of the program.
 
@@ -45,7 +45,7 @@ The one exception: if a shared allocation is provably **read-only** for the enti
 
 ## Sharing syntax
 
-For [**closures and lambdas**](/docs/language/closures/#capture-modes), read-only sharing across a thread boundary is expressed by capturing with `const *` and nothing else. A `const *` capture is a `*const T` into the captured allocation; it cannot mutate the target, which is exactly what rule 2 requires for free shared reads. A plain `*` (mutating) capture into a task makes the allocation a shared *mutable* allocation and triggers the single-writer analysis.
+For [**closures and lambdas**](https://www.kairolang.org/docs/language/closures/#capture-modes), read-only sharing across a thread boundary is expressed by capturing with `const *` and nothing else. A `const *` capture is a `*const T` into the captured allocation; it cannot mutate the target, which is exactly what rule 2 requires for free shared reads. A plain `*` (mutating) capture into a task makes the allocation a shared *mutable* allocation and triggers the single-writer analysis.
 
 For **functions marked `async`**, the read-only guarantee is carried in the parameter type. The pointer parameter is pointer-to-const, so the threaded body cannot mutate the caller's value through it:
 
@@ -65,11 +65,11 @@ The borrow is live from the `spawn` to the matching `await`. Parent access to a 
 
 ## See also
 
-- [Tether](/docs/language/tether/)
-- [Proof Model](/docs/language/tether-proof-model/)
-- [Bounds and Provenance](/docs/language/tether-bounds/)
-- [Ownership and Promotion](/docs/language/tether-promotion/)
-- [Tether Internals](/docs/language/tether-internals/)
-- [Concurrency](/docs/language/concurrency/)
-- [Closures](/docs/language/closures/)
-- [Ownership](/docs/language/ownership/)
+- [Tether](https://www.kairolang.org/docs/language/tether/)
+- [Proof Model](https://www.kairolang.org/docs/language/tether-proof-model/)
+- [Bounds and Provenance](https://www.kairolang.org/docs/language/tether-bounds/)
+- [Ownership and Promotion](https://www.kairolang.org/docs/language/tether-promotion/)
+- [Tether Internals](https://www.kairolang.org/docs/language/tether-internals/)
+- [Concurrency](https://www.kairolang.org/docs/language/concurrency/)
+- [Closures](https://www.kairolang.org/docs/language/closures/)
+- [Ownership](https://www.kairolang.org/docs/language/ownership/)

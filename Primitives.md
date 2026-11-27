@@ -44,7 +44,7 @@ var h = 64usize     // usize: the target's pointer width
 var i = 5f32        // f32: a float suffix on an integer body makes it that float
 ```
 
-The integer suffixes are `i8` `i16` `i32` `i64` `i128`, `u8` `u16` `u32` `u64` `u128`, in lower or upper case (`42U8`), and `usize` and `isize`. A suffix is a declaration, not a hint: `42u8` is a `u8` wherever it stands, so it selects the `u8` overload and a generic called with it deduces `T = u8`. A value that does not fit the suffix's type is an error, and so is a suffix that names no type (`1u7`, [SC074E](/docs/language/diagnostics/)). Prefixes and separators combine with a suffix: `0xFF_FFu16`, `0b1010u8`.
+The integer suffixes are `i8` `i16` `i32` `i64` `i128`, `u8` `u16` `u32` `u64` `u128`, in lower or upper case (`42U8`), and `usize` and `isize`. A suffix is a declaration, not a hint: `42u8` is a `u8` wherever it stands, so it selects the `u8` overload and a generic called with it deduces `T = u8`. A value that does not fit the suffix's type is an error, and so is a suffix that names no type (`1u7`, [SC074E](https://www.kairolang.org/docs/language/diagnostics/)). Prefixes and separators combine with a suffix: `0xFF_FFu16`, `0b1010u8`.
 
 ### Overflow behavior
 
@@ -59,7 +59,7 @@ var z: u8 = 0
 var n = ~z              // 255
 ```
 
-A shift count is taken modulo the register width: 32 for types up to 32 bits, else the type's width: with `n` a runtime 33, `1i32 << n` is `2`; with `n` a runtime 9, `1u8 << n` is `0`, since a narrow type shifts in 32 bits and then truncates. A constant count must be below the width. See [Bitwise operators](/docs/language/operators/#bitwise). Division and remainder by zero crash the program (like [`crash!()`](/docs/language/panic/#main-and-crash), not a panic). `MIN / -1` is `MIN` and `MIN % -1` is `0`.
+A shift count is taken modulo the register width: 32 for types up to 32 bits, else the type's width: with `n` a runtime 33, `1i32 << n` is `2`; with `n` a runtime 9, `1u8 << n` is `0`, since a narrow type shifts in 32 bits and then truncates. A constant count must be below the width. See [Bitwise operators](https://www.kairolang.org/docs/language/operators/#bitwise). Division and remainder by zero crash the program (like [`crash!()`](https://www.kairolang.org/docs/language/panic/#main-and-crash), not a panic). `MIN / -1` is `MIN` and `MIN % -1` is `0`.
 
 Overflow is never undefined behavior, and the checks cost nothing where the plain operator would not overflow: the compiled code is the same as C++'s for those inputs. Code imported from C or C++ keeps its own rules. Kairo code writing an imported value follows Kairo's: `++` on a C struct's `uint8_t` field, or `+=` on an `int&` returned by a C++ `operator[]`, wraps. A C bit-field wraps at the field's own width.
 
@@ -97,11 +97,11 @@ var w = 0x1.8p3f32  // f32 hexadecimal float: 12.0
 var b = 1.5bf16     // bf16
 ```
 
-The float suffixes are `f16`, `bf16`, `f32`, `f64`, `f80`, `f128`, `f256` and `f512` (`f80` and `f128` only where the target has them, see below), in lower or upper case. A literal is rounded once, to the type it is used at, from its decimal digits: `16777217.0f32` is `16777216.0` and `16777217.0f64` is exact, and `var q: f128 = 0.1` is `0.1` at `f128` precision, not the `f64` value `0.1` widened. An unknown float suffix (`1.5f8`, `1.5xyz`) is [SC074E](/docs/language/diagnostics/).
+The float suffixes are `f16`, `bf16`, `f32`, `f64`, `f80`, `f128`, `f256` and `f512` (`f80` and `f128` only where the target has them, see below), in lower or upper case. A literal is rounded once, to the type it is used at, from its decimal digits: `16777217.0f32` is `16777216.0` and `16777217.0f64` is exact, and `var q: f128 = 0.1` is `0.1` at `f128` precision, not the `f64` value `0.1` widened. An unknown float suffix (`1.5f8`, `1.5xyz`) is [SC074E](https://www.kairolang.org/docs/language/diagnostics/).
 
 Overflow produces `inf`, underflow produces `0.0`. Operations that produce `NaN` (e.g., `0.0 / 0.0`, `sqrt(-1.0)`) propagate `NaN` per IEEE 754 no crash, no trap. Test for `NaN` with `x.is_nan()` (or `x != x`): a `NaN` compares unequal to everything, itself included, so `x == f64::NAN` is always `false`. An infinity is an ordinary value to compare with: `x == f64::INFINITY`. See [Limits](#limits).
 
-Within one expression, a multiply and an add on a hardware float may fuse into one rounding (an FMA), as in C and C++: `a * b + c` can round once. Fusion never crosses statements, and `--fp-contract=off` turns it off ([Compliance](/docs/compilence/#floating-point-ieee-754-2019)). `x.fma(b, c)` always rounds once.
+Within one expression, a multiply and an add on a hardware float may fuse into one rounding (an FMA), as in C and C++: `a * b + c` can round once. Fusion never crosses statements, and `--fp-contract=off` turns it off ([Compliance](https://www.kairolang.org/docs/compilence/#floating-point-ieee-754-2019)). `x.fma(b, c)` always rounds once.
 
 > [!NOTE]
 > `f256` and `f512` are not natively supported on any current hardware and are implemented entirely in software (no LLVM type exists at these widths). Like extended-width integers, they are stack-allocated value types. Expect them to be far slower than hardware floats: on x86_64 at `-O2`, an `f256` add or multiply takes about 0.2 to 0.3 µs and a divide about 0.4 µs; `f512` up to about twice that.
@@ -115,7 +115,7 @@ IEEE 754 defines no 512-bit format. `f512` carries the standard's rule for its i
 Both behave as every other IEEE format does: each operation (`+ - * /`, conversions, square root, fused multiply-add) is rounded once, to nearest with ties to even; there are signed zeros, subnormals and infinities, and an operation that has no value gives a quiet NaN. That NaN is always the same one (sign 0, top fraction bit set); `-x` and `abs` only change the sign bit, NaN or not. There are no floating-point exceptions or flags.
 
 - **Conversions.** `x as T` between `f256`/`f512` and any float the target has (`f16`, `bf16`, `f32`, `f64`, `f80`, `f128`, each other) is rounded once, never through an intermediate format. To an integer it truncates toward zero and saturates at the type's limits, and NaN converts to 0, as for every float. From every integer type, `i8` to `u512`, it rounds to nearest even.
-- **Literals.** `1.5f256`, or any float literal used where an `f256` or `f512` is expected, is rounded once from all its digits, decimal or hex, as `var q: f128 = 0.1` is. A literal is converted when the code runs, not at compile time: an `f256` or `f512` value in an `eval` context (an `eval` constant, an `eval fn`'s parameter or result, an `eval if` condition) is not supported yet ([SC116E](/docs/language/diagnostics/)).
+- **Literals.** `1.5f256`, or any float literal used where an `f256` or `f512` is expected, is rounded once from all its digits, decimal or hex, as `var q: f128 = 0.1` is. A literal is converted when the code runs, not at compile time: an `f256` or `f512` value in an `eval` context (an `eval` constant, an `eval fn`'s parameter or result, an `eval if` condition) is not supported yet ([SC116E](https://www.kairolang.org/docs/language/diagnostics/)).
 - **Limits.** `f256::MAX`, `f256::EPSILON`, `f512::NAN` and the rest are the formats' own, as for every float ([Limits](#limits)).
 - **Methods.** The same as every float's ([Float methods](#float-methods)); `to_bits()` gives a `u256` / `u512`.
 - **Formatting.** In an f-string, `{x}` writes the shortest digits that read back as the same value (at most 73 for `f256`, 149 for `f512`); a precision (`{x:.30e}`, `{x:.10}`) gives that many digits, every one exact, the last rounded to even. Width, fill, alignment and sign work as for `f64`.
@@ -133,7 +133,7 @@ Both behave as every other IEEE format does: each operation (`+ - * /`, conversi
 | AArch64 and RISC-V Linux | binary128 | not available |
 | Apple ARM, Windows on ARM | binary64 | not available |
 
-Anywhere else, writing `f80` is an error ([P003E](/docs/language/diagnostics/#p003e-a-primitive-type-is-not-available-on-the-target)). The error names the target and what its `long double` is, and suggests `f64` where `long double` is binary64 and `f128` where it is binary128. Kairo never silently substitutes another float type for `f80`. Where `f80` exists it formats in an f-string like the other floats (`f"{x}"` with `x: f80`).
+Anywhere else, writing `f80` is an error ([P003E](https://www.kairolang.org/docs/language/diagnostics/#p003e-a-primitive-type-is-not-available-on-the-target)). The error names the target and what its `long double` is, and suggests `f64` where `long double` is binary64 and `f128` where it is binary128. Kairo never silently substitutes another float type for `f80`. Where `f80` exists it formats in an f-string like the other floats (`f"{x}"` with `x: f80`).
 
 ```kairo
 // building for x86_64-unknown-linux-gnu
@@ -182,7 +182,7 @@ var b = (-0.0f32).to_bits()      // 0x80000000
 
 ## Implicit Conversions
 
-Integer and float types can be **implicitly widened** `i32` to `i64`, `f32` to `f64` but narrowing conversions require an explicit cast. See [Casting](/docs/language/casting/) for details.
+Integer and float types can be **implicitly widened** `i32` to `i64`, `f32` to `f64` but narrowing conversions require an explicit cast. See [Casting](https://www.kairolang.org/docs/language/casting/) for details.
 
 ```kairo
 var a: i32 = 42
@@ -218,7 +218,7 @@ var other = false
 
 A `char` holds a single decoded Unicode codepoint. It is always 4 bytes regardless of which codepoint it represents. Any Unicode scalar value is a valid `char` literal, ASCII or not, including astral codepoints.
 
-A `char` converts implicitly to and from an integer only when the target is equal or wider: `char` to `u32`, `u64`, `u128`, `i64`, `i128`, and `u8`, `u16`, `u32` to `char`. Everything else (`char` to `u8`, `u16`, `i8`, `i16`, `i32`; `i8`, `i16`, `i32`, `i64`, `i128`, `u64`, `u128` to `char`) needs `as`. An integer literal takes `char` when it is a Unicode scalar value, and `0xD800` or `0x110000` is an error. See the [conversion lattice](/docs/language/conversion-lattice/#4-non-numeric-primitives-rationale).
+A `char` converts implicitly to and from an integer only when the target is equal or wider: `char` to `u32`, `u64`, `u128`, `i64`, `i128`, and `u8`, `u16`, `u32` to `char`. Everything else (`char` to `u8`, `u16`, `i8`, `i16`, `i32`; `i8`, `i16`, `i32`, `i64`, `i128`, `u64`, `u128` to `char`) needs `as`. An integer literal takes `char` when it is a Unicode scalar value, and `0xD800` or `0x110000` is an error. See the [conversion lattice](https://www.kairolang.org/docs/language/conversion-lattice/#4-non-numeric-primitives-rationale).
 
 ```kairo
 var letter = 'A'
@@ -287,9 +287,9 @@ The count of a `byte` shift is any integer type. The shift is that of an unsigne
 
 A `string` is a UTF-8 byte sequence. `string(ptr, len)` checks the bytes and stops the program on invalid UTF-8; `string::from_utf8(bytes)` takes a `[const u8;]` and returns `null` instead, and `string::try_from_utf8(bytes)` raises `Utf8Error` (`at`, `kind`: `InvalidLead`, `InvalidContinuation`, `Truncated` or `TooLong`; message `invalid UTF-8: <reason> at byte N`); `string::from_bytes_unchecked(ptr, len)` copies the bytes without checking, for text that must round-trip as it is (source text, command-line words, file paths). A string built that way is for storing, comparing and printing back; iterating its characters is not meaningful when the bytes are not UTF-8.
 
-`size()` is the length in bytes and `codepoints()` the number of codepoints the bytes encode; `size() == codepoints()` means the string is ASCII. A string literal is a borrowed view of static storage: it allocates nothing, and its `capacity()` is `0`. An owned string has heap memory behind it. Both kinds keep a NUL byte after the last byte, so the string can be [passed to C as a C string](/docs/language/c-cpp-calling/#strings-and-const-char).
+`size()` is the length in bytes and `codepoints()` the number of codepoints the bytes encode; `size() == codepoints()` means the string is ASCII. A string literal is a borrowed view of static storage: it allocates nothing, and its `capacity()` is `0`. An owned string has heap memory behind it. Both kinds keep a NUL byte after the last byte, so the string can be [passed to C as a C string](https://www.kairolang.org/docs/language/c-cpp-calling/#strings-and-const-char).
 
-A `string` is move-only: `var b = a` moves `a`, and `a.copy()` is the explicit duplicate. See [String](/docs/library/core/string/) for the members.
+A `string` is move-only: `var b = a` moves `a`, and `a.copy()` is the explicit duplicate. See [String](https://www.kairolang.org/docs/library/core/string/) for the members.
 
 ```kairo
 var greeting = "Hello, Kairo! 📣"   // size() 18, codepoints() 15, no allocation
@@ -320,7 +320,7 @@ for ch in s {
 }
 ```
 
-A `s[i]` off a character boundary, or past the end, stops the program with a message that names the index and the length: `index 2 is not on a char boundary of text of length 6`. See [Bounds checks](/docs/language/collections/#bounds-checks).
+A `s[i]` off a character boundary, or past the end, stops the program with a message that names the index and the length: `index 2 is not on a char boundary of text of length 6`. See [Bounds checks](https://www.kairolang.org/docs/language/collections/#bounds-checks).
 
 ### Byte strings
 
@@ -361,11 +361,11 @@ var void_t: MyObj<void> = MyObj<void>()  // void is valid here
 | `*T` | 8 bytes | Safe pointer non-null, compiler-tracked |
 | `unsafe *T` | 8 bytes | Raw pointer may hold `&null`, no safety checks |
 
-`*T` is a thin pointer (8 bytes). It is non-null by construction and supports pointer arithmetic when the compiler can track its provenance via [Tether](/docs/language/tether/). See [Pointers](/docs/language/pointers/) for full details.
+`*T` is a thin pointer (8 bytes). It is non-null by construction and supports pointer arithmetic when the compiler can track its provenance via [Tether](https://www.kairolang.org/docs/language/tether/). See [Pointers](https://www.kairolang.org/docs/language/pointers/) for full details.
 
 `unsafe *T` is a raw C-style pointer with no compiler tracking. It can be null, and dereferencing a null
 
-`unsafe *T` is undefined behavior. Use `unsafe *T` for [C/C++ interop](/docs/language/c-cpp/), custom allocators, and other low-level scenarios. See [Pointers](/docs/language/pointers/) and [Unsafe](/docs/language/unsafe/) for full details.
+`unsafe *T` is undefined behavior. Use `unsafe *T` for [C/C++ interop](https://www.kairolang.org/docs/language/c-cpp/), custom allocators, and other low-level scenarios. See [Pointers](https://www.kairolang.org/docs/language/pointers/) and [Unsafe](https://www.kairolang.org/docs/language/unsafe/) for full details.
 
 ```kairo
 var x = 42
@@ -375,7 +375,7 @@ var q: unsafe *i32 = unsafe &x  // raw pointer, no tracking
 
 ---
 
-Arrays, slices, vectors, list literals, maps, sets, tuples and function pointers are covered in [Collections](/docs/language/collections/).
+Arrays, slices, vectors, list literals, maps, sets, tuples and function pointers are covered in [Collections](https://www.kairolang.org/docs/language/collections/).
 
 ---
 
@@ -403,7 +403,7 @@ var inf = f32::INFINITY
 var buf: [u8; u16::MAX as usize + 1]   // a constant: legal in an array length
 ```
 
-Each one is a constant of its own type, exactly as a suffixed literal is: `u64::MAX` is a `u64` in any context, `var x: u8 = i32::MAX` is the usual narrowing error ([SC028E](/docs/language/diagnostics/)), and `u8::MAX + 1` wraps to `0` like any `u8`. They are constants wherever a constant is needed: an array length, an `eval` binding, `eval if`, a generic value argument. The descriptive ones (`BITS`, `MANTISSA_DIGITS`, the exponents) are `u32` or `i32`, as listed.
+Each one is a constant of its own type, exactly as a suffixed literal is: `u64::MAX` is a `u64` in any context, `var x: u8 = i32::MAX` is the usual narrowing error ([SC028E](https://www.kairolang.org/docs/language/diagnostics/)), and `u8::MAX + 1` wraps to `0` like any `u8`. They are constants wherever a constant is needed: an array length, an `eval` binding, `eval if`, a generic value argument. The descriptive ones (`BITS`, `MANTISSA_DIGITS`, the exponents) are `u32` or `i32`, as listed.
 
 ### Integers
 
@@ -469,10 +469,10 @@ if x == f64::NAN { }         // always false
 
 ### Limits a type does not have
 
-A limit a format does not have is not defined, and naming it is an error ([R024E](/docs/language/diagnostics/)), never a substitute value:
+A limit a format does not have is not defined, and naming it is an error ([R024E](https://www.kairolang.org/docs/language/diagnostics/)), never a substitute value:
 
 - `f8e4m3` is the FN format: it has no infinity, and overflow saturates to 448. `f8e4m3::INFINITY` and `f8e4m3::NEG_INFINITY` are errors; it has a `NAN`.
-- `f80` exists only where the target's `long double` is x87 extended. Elsewhere, `f80::MAX` is the same [P003E](/docs/language/diagnostics/) as spelling `f80` at all.
+- `f80` exists only where the target's `long double` is x87 extended. Elsewhere, `f80::MAX` is the same [P003E](https://www.kairolang.org/docs/language/diagnostics/) as spelling `f80` at all.
 - The float limits (`EPSILON`, `INFINITY`, ...) are not defined on integers.
 
 ### `char`, `byte`, `bool`
@@ -532,7 +532,7 @@ var f: fn (i32, i32) -> i32 = add
 
 ---
 
-The full conversion rules between primitive types are covered in the [Conversion Lattice](/docs/language/conversion-lattice/).
+The full conversion rules between primitive types are covered in the [Conversion Lattice](https://www.kairolang.org/docs/language/conversion-lattice/).
 
 ## 5. Literal inference: a separate mechanism
 
@@ -550,10 +550,10 @@ Suffixed literals (`42u8`) are typed at the literal and then participate in conv
 
 ## See also
 
-- [Collections](/docs/language/collections/)
-- [Conversion Lattice](/docs/language/conversion-lattice/)
-- [Casting](/docs/language/casting/)
-- [Implicit Conversions](/docs/language/casting-implicit/)
-- [Pointers](/docs/language/pointers/)
-- [Type System](/docs/language/type-system/)
-- [Calling C/C++](/docs/language/c-cpp-calling/)
+- [Collections](https://www.kairolang.org/docs/language/collections/)
+- [Conversion Lattice](https://www.kairolang.org/docs/language/conversion-lattice/)
+- [Casting](https://www.kairolang.org/docs/language/casting/)
+- [Implicit Conversions](https://www.kairolang.org/docs/language/casting-implicit/)
+- [Pointers](https://www.kairolang.org/docs/language/pointers/)
+- [Type System](https://www.kairolang.org/docs/language/type-system/)
+- [Calling C/C++](https://www.kairolang.org/docs/language/c-cpp-calling/)

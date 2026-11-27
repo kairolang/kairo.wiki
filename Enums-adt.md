@@ -23,11 +23,11 @@ There are three construction forms:
 | `.V { f: e }` | Payload variant, enum type inferred from context |
 | `.V` (or `Enum::V`) | Variant with no payload |
 
-A payload variant written without braces, braces on a variant without a payload, a missing field, or a field given twice is [SC131E](/docs/language/diagnostics/#sc131e-a-variant-is-built-with-the-wrong-shape).
+A payload variant written without braces, braces on a variant without a payload, a missing field, or a field given twice is [SC131E](https://www.kairolang.org/docs/language/diagnostics/#sc131e-a-variant-is-built-with-the-wrong-shape).
 
 `Enum::V { field: value }` builds a payload variant anywhere; `.V { field: value }` and `.V` work where the expected type is known. A nullary variant takes no braces.
 
-ADT variants are constructed with the variant name followed by brace-delimited field assignment, matching [struct](/docs/language/structures/) aggregate initialization:
+ADT variants are constructed with the variant name followed by brace-delimited field assignment, matching [struct](https://www.kairolang.org/docs/language/structures/) aggregate initialization:
 
 ```kairo
 enum <T> ParseResult {
@@ -96,7 +96,7 @@ fn error_message(result: ParseResult<f64>) -> string {
 }
 ```
 
-See [Control Flow](/docs/language/pattern-matching/) for the full `match` syntax, including guards (`where`), ranges, and expression form.
+See [Control Flow](https://www.kairolang.org/docs/language/pattern-matching/) for the full `match` syntax, including guards (`where`), ranges, and expression form.
 
 ## `match` as an expression
 
@@ -118,7 +118,7 @@ fn describe(result: ParseResult<f64>) -> string {
 
 ADT enums work in expression-form `match`. Each arm is `case pattern => value`, and every arm must produce the same type.
 
-See [Control Flow](/docs/language/pattern-matching/#match-as-an-expression) for the full expression-form rules.
+See [Control Flow](https://www.kairolang.org/docs/language/pattern-matching/#match-as-an-expression) for the full expression-form rules.
 
 ## Memory layout
 
@@ -134,24 +134,24 @@ When every payload field is a primitive, a pointer, or a plain enum, the tag sit
 An enum with exactly one variant that carries a payload, that payload a single field, and at least one variant without a payload, may need no tag at all. If the field has bit patterns it never holds, each payload-free variant is stored as one of them:
 
 - a pointer is never null, so `null` stands for the variant: `(*Foo)?` is the size of a pointer, and is passed and returned like one;
-- a [closed](/docs/language/enums-plain/#closed-and-open-enums) plain enum whose values are `0` to `N-1` never holds a value past its last variant: `Color?` is one byte for an `enum Color derives u8 { Red, Green, Blue }`, with `null` stored as 3;
+- a [closed](https://www.kairolang.org/docs/language/enums-plain/#closed-and-open-enums) plain enum whose values are `0` to `N-1` never holds a value past its last variant: `Color?` is one byte for an `enum Color derives u8 { Red, Green, Blue }`, with `null` stored as 3;
 - an enum with payloads never holds a tag past its last variant: `Inst?` is the size of `Inst`.
 
-An [`@open`](/docs/language/enums-plain/#closed-and-open-enums) plain enum has no spare patterns: `as` can give it any value of its underlying type, so `Color?` keeps a tag (two bytes for an `@open enum Color derives u8`). Neither does a plain enum with explicit values that leave gaps, nor an imported C or C++ enum.
+An [`@open`](https://www.kairolang.org/docs/language/enums-plain/#closed-and-open-enums) plain enum has no spare patterns: `as` can give it any value of its underlying type, so `Color?` keeps a tag (two bytes for an `@open enum Color derives u8`). Neither does a plain enum with explicit values that leave gaps, nor an imported C or C++ enum.
 
 The field must also copy and destroy as plain bytes. Nesting keeps working: `(Color?)?` is still one byte, stored as 4, since `Color?` leaves values to spare, while `((*Foo)?)?` needs a tag, since the pointer's only spare pattern is taken. No program can observe the difference except through `sizeof`.
 
-The compiler generates a [destructor](/docs/language/classes-lifecycle/#destructors---op-finally) that switches on the tag to destroy the active variant's fields. Copy and move operations follow the same pattern.
+The compiler generates a [destructor](https://www.kairolang.org/docs/language/classes-lifecycle/#destructors---op-finally) that switches on the tag to destroy the active variant's fields. Copy and move operations follow the same pattern.
 
 ## Lifecycle category
 
-An enum whose variants carry payloads follows the struct rule for lifecycle: its [category](/docs/language/classes-lifecycle/#lifecycle-categories) is the weakest of its payload fields' categories (COPY, then MOVE, then NON_TRANSFER), and it is trivially copyable or destructible only when every payload is. A plain enum is COPY.
+An enum whose variants carry payloads follows the struct rule for lifecycle: its [category](https://www.kairolang.org/docs/language/classes-lifecycle/#lifecycle-categories) is the weakest of its payload fields' categories (COPY, then MOVE, then NON_TRANSFER), and it is trivially copyable or destructible only when every payload is. A plain enum is COPY.
 
 ---
 
 ## Generic Enums
 
-Enums with payloads can be [generic](/docs/language/generics/). Type parameters are declared in angle brackets before the enum name:
+Enums with payloads can be [generic](https://www.kairolang.org/docs/language/generics/). Type parameters are declared in angle brackets before the enum name:
 
 ```kairo
 enum <K, V> LookupResult {
@@ -180,11 +180,11 @@ enum <T impl Serialize> CacheEntry {
 }
 ```
 
-See [Requires Clauses](/docs/language/requires/) for the full constraint system.
+See [Requires Clauses](https://www.kairolang.org/docs/language/requires/) for the full constraint system.
 
 ### Variadic enums
 
-An enum can take a type pack (`...E`, as in [generic variadic functions](/docs/language/functions-parameters/#generic-variadic-functions)) and declare a **pack-expanded variant**: a variant written once and followed by `...`, which expands to one variant per element of the pack.
+An enum can take a type pack (`...E`, as in [generic variadic functions](https://www.kairolang.org/docs/language/functions-parameters/#generic-variadic-functions)) and declare a **pack-expanded variant**: a variant written once and followed by `...`, which expands to one variant per element of the pack.
 
 ```kairo
 enum <T, ...E> Outcome {
@@ -213,7 +213,7 @@ var d: Parsed = .Err { error: true }          // error: no Err holds a bool
 
 A value that converts to more than one expansion is an error too: in `Outcome<i32, i64, f64>`, an `i32` fits both `Err { error: i64 }` and `Err { error: f64 }`, so the payload's type must pick one.
 
-A pattern picks one by the type written on the binder of the pack field. With a single expansion the type may be left out. Each expansion is its own case for [exhaustiveness](/docs/language/pattern-matching/#exhaustiveness):
+A pattern picks one by the type written on the binder of the pack field. With a single expansion the type may be left out. Each expansion is its own case for [exhaustiveness](https://www.kairolang.org/docs/language/pattern-matching/#exhaustiveness):
 
 ```kairo
 fn describe(p: Parsed) -> string = match p {
@@ -223,9 +223,9 @@ fn describe(p: Parsed) -> string = match p {
 }
 ```
 
-A generic function can take and return a variadic enum, and its pack is deduced from the argument (`fn <...E> relay(o: Outcome<i32, E...>) -> Outcome<i32, E...>`). Building or matching a pack-expanded variant at a type that still depends on a generic parameter is not supported yet ([SC116E](/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported)).
+A generic function can take and return a variadic enum, and its pack is deduced from the argument (`fn <...E> relay(o: Outcome<i32, E...>) -> Outcome<i32, E...>`). Building or matching a pack-expanded variant at a type that still depends on a generic parameter is not supported yet ([SC116E](https://www.kairolang.org/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported)).
 
-The builtin result type of a [panicking function](/docs/language/panic/) is declared this way, with the function's panic set as the pack.
+The builtin result type of a [panicking function](https://www.kairolang.org/docs/language/panic/) is declared this way, with the function's panic set as the pack.
 
 ---
 
@@ -233,15 +233,15 @@ The builtin result type of a [panicking function](/docs/language/panic/) is decl
 
 ADT enums cannot be cast to integers directly they carry payloads that have no integer representation. Cast the tag explicitly if you need the discriminant value.
 
-See [Casting](/docs/language/casting/#enum-casts) for the full casting model.
+See [Casting](https://www.kairolang.org/docs/language/casting/#enum-casts) for the full casting model.
 
 ## See also
 
-- [Enums](/docs/language/enums/)
-- [Plain Enums](/docs/language/enums-plain/)
-- [Pattern Matching](/docs/language/pattern-matching/)
-- [Generics](/docs/language/generics/)
-- [Structures](/docs/language/structures/)
-- [Unions](/docs/language/unions/)
-- [Requires Clauses](/docs/language/requires/)
-- [Casting](/docs/language/casting/#adt-enums)
+- [Enums](https://www.kairolang.org/docs/language/enums/)
+- [Plain Enums](https://www.kairolang.org/docs/language/enums-plain/)
+- [Pattern Matching](https://www.kairolang.org/docs/language/pattern-matching/)
+- [Generics](https://www.kairolang.org/docs/language/generics/)
+- [Structures](https://www.kairolang.org/docs/language/structures/)
+- [Unions](https://www.kairolang.org/docs/language/unions/)
+- [Requires Clauses](https://www.kairolang.org/docs/language/requires/)
+- [Casting](https://www.kairolang.org/docs/language/casting/#adt-enums)

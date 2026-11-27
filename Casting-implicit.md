@@ -1,11 +1,11 @@
 
 # Implicit Conversions
 
-Some conversions need no `as`. Explicit conversions are covered in [Casting](/docs/language/casting/).
+Some conversions need no `as`. Explicit conversions are covered in [Casting](https://www.kairolang.org/docs/language/casting/).
 
 ## Widening
 
-[Integer and float widening](/docs/language/conversion-lattice/#2-the-rule-set) is implicit; no `as` required:
+[Integer and float widening](https://www.kairolang.org/docs/language/conversion-lattice/#2-the-rule-set) is implicit; no `as` required:
 
 ```kairo
 var a: i32 = 42
@@ -16,7 +16,7 @@ var b: i64 = a       // implicit
 
 ## Upcasting (derived to base)
 
-[Derived-to-base pointer conversion](/docs/language/classes-inheritance/#inheritance) is implicit; no `as` required:
+[Derived-to-base pointer conversion](https://www.kairolang.org/docs/language/classes-inheritance/#inheritance) is implicit; no `as` required:
 
 ```kairo
 class Animal { ... }
@@ -28,10 +28,10 @@ var animal: *Animal = &dog   // implicit upcast
 
 ## See also
 
-- [Casting](/docs/language/casting/)
-- [Conversion Lattice](/docs/language/conversion-lattice/)
-- [Type System](/docs/language/type-system/#implicit-conversions)
-- [Primitives](/docs/language/primitives/)
-- [Pointers](/docs/language/pointers/)
-- [Classes: Inheritance](/docs/language/classes-inheritance/)
-- [Implicit `op as`](/docs/language/operator-overloading/#implicit-op-as)
+- [Casting](https://www.kairolang.org/docs/language/casting/)
+- [Conversion Lattice](https://www.kairolang.org/docs/language/conversion-lattice/)
+- [Type System](https://www.kairolang.org/docs/language/type-system/#implicit-conversions)
+- [Primitives](https://www.kairolang.org/docs/language/primitives/)
+- [Pointers](https://www.kairolang.org/docs/language/pointers/)
+- [Classes: Inheritance](https://www.kairolang.org/docs/language/classes-inheritance/)
+- [Implicit `op as`](https://www.kairolang.org/docs/language/operator-overloading/#implicit-op-as)

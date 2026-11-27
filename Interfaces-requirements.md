@@ -1,7 +1,7 @@
 
 # Interface Requirements
 
-An interface body contains method signatures (including generic methods), static function signatures, operator signatures, constructor requirements, and [associated types](/docs/language/interfaces/#associated-types). This page covers the operator, constructor, static, `Self` and panicking requirements.
+An interface body contains method signatures (including generic methods), static function signatures, operator signatures, constructor requirements, and [associated types](https://www.kairolang.org/docs/language/interfaces/#associated-types). This page covers the operator, constructor, static, `Self` and panicking requirements.
 
 ---
 
@@ -21,7 +21,7 @@ interface Convert {
 
 `Self` in an interface signature refers to the conforming type. A class that `impl Eq` must provide `fn op ==(const self, other: Self) -> bool` where `Self` resolves to that class.
 
-See [Operators](/docs/language/operator-overloading/) for the full list of overloadable operators.
+See [Operators](https://www.kairolang.org/docs/language/operator-overloading/) for the full list of overloadable operators.
 
 ---
 
@@ -55,7 +55,7 @@ class Config impl Default {
 }
 ```
 
-Only the conforming type's own constructors count; a base class's constructors do not. A type that declares no constructor at all has the implicit one (when every field can be built from nothing; see [Default Initialization](/docs/language/variables/#default-initialization)), so it satisfies a requirement with no parameters (`fn Default(self)`) and nothing else. Built-in types such as `i32` and `bool` satisfy no constructor requirement, because `i32()` is not a call in Kairo; use `x as i32` to convert.
+Only the conforming type's own constructors count; a base class's constructors do not. A type that declares no constructor at all has the implicit one (when every field can be built from nothing; see [Default Initialization](https://www.kairolang.org/docs/language/variables/#default-initialization)), so it satisfies a requirement with no parameters (`fn Default(self)`) and nothing else. Built-in types such as `i32` and `bool` satisfy no constructor requirement, because `i32()` is not a call in Kairo; use `x as i32` to convert.
 
 A generic constructor's `impl` bound is checked at the construction call, as a generic function's is at its call: an argument that does not conform is SC162E at the call.
 
@@ -105,7 +105,7 @@ A `@copy` requirement is satisfied only by COPY types. A `@move` requirement is 
 
 Keep lifecycle requirements separate from a default constructor requirement. Putting `fn Copy(self)` in `Copy` would make "copyable" also mean "default-constructible", and the bound would reject every copyable type without a default constructor. Require default construction separately, with `Default` above, where a body needs it.
 
-The standard library will provide canonical lifecycle interfaces; these are just examples. See [Lifecycle Categories](/docs/language/classes-lifecycle/#lifecycle-categories) for the underlying model.
+The standard library will provide canonical lifecycle interfaces; these are just examples. See [Lifecycle Categories](https://www.kairolang.org/docs/language/classes-lifecycle/#lifecycle-categories) for the underlying model.
 
 ---
 
@@ -157,7 +157,7 @@ class Pipeline impl Chain {
 }
 ```
 
-Kairo has no user-visible reference types [Tether](/docs/language/tether/) infers reference semantics where needed. In practice this means `Self` returns enable fluent chaining without `->` or explicit dereferencing:
+Kairo has no user-visible reference types [Tether](https://www.kairolang.org/docs/language/tether/) infers reference semantics where needed. In practice this means `Self` returns enable fluent chaining without `->` or explicit dereferencing:
 
 ```kairo
 interface Chain {
@@ -184,7 +184,7 @@ fn main() -> i32 {
 }
 ```
 
-To return a [pointer](/docs/language/pointers/) to the conforming type, use `*Self`:
+To return a [pointer](https://www.kairolang.org/docs/language/pointers/) to the conforming type, use `*Self`:
 
 ```kairo
 interface Duplicate {
@@ -196,7 +196,7 @@ interface Duplicate {
 
 ## Panicking Requirements
 
-A requirement that may [panic](/docs/language/panic/) must declare its panic set, `panic(E1, E2)`. A bare `panic` on a requirement is an error: a requirement has no body to infer a set from, and the set is the contract every conformer is held to.
+A requirement that may [panic](https://www.kairolang.org/docs/language/panic/) must declare its panic set, `panic(E1, E2)`. A bare `panic` on a requirement is an error: a requirement has no body to infer a set from, and the set is the contract every conformer is held to.
 
 ```kairo
 struct ReadError {
@@ -222,7 +222,7 @@ class Memory impl Source {
 
 A conforming method may infer its set, but the set must be a subset of the requirement's. Panicking with a type outside it is an error at the conformer.
 
-A generic interface's requirement may name the interface's own type parameters in its set. A conformer is held to it at the arguments it conforms to, and a [generic body](/docs/language/panic/#generic-functions) calling it through a bound panics with it at the bound's arguments:
+A generic interface's requirement may name the interface's own type parameters in its set. A conformer is held to it at the arguments it conforms to, and a [generic body](https://www.kairolang.org/docs/language/panic/#generic-functions) calling it through a bound panics with it at the bound's arguments:
 
 ```kairo
 interface <E> Source {
@@ -238,7 +238,7 @@ fn <T impl Source<IOError>> twice(src: T) panic -> i32 {   // panics with IOErro
 }
 ```
 
-A static requirement may panic and return `Self`. A conformer's result is the requirement's with `Self` replaced by the conformer. A panic set that names `Self`, and a method (non-static) requirement that panics and returns `Self`, are [SC116E](/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported).
+A static requirement may panic and return `Self`. A conformer's result is the requirement's with `Self` replaced by the conformer. A panic set that names `Self`, and a method (non-static) requirement that panics and returns `Self`, are [SC116E](https://www.kairolang.org/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported).
 
 ```kairo
 struct BadInput {
@@ -276,8 +276,8 @@ fn main() -> i32 {
 
 ## See also
 
-- [Interfaces](/docs/language/interfaces/)
-- [Operator Overloading](/docs/language/operator-overloading/)
-- [Classes: Lifecycle](/docs/language/classes-lifecycle/)
-- [Generics](/docs/language/generics/)
-- [Tether](/docs/language/tether/)
+- [Interfaces](https://www.kairolang.org/docs/language/interfaces/)
+- [Operator Overloading](https://www.kairolang.org/docs/language/operator-overloading/)
+- [Classes: Lifecycle](https://www.kairolang.org/docs/language/classes-lifecycle/)
+- [Generics](https://www.kairolang.org/docs/language/generics/)
+- [Tether](https://www.kairolang.org/docs/language/tether/)

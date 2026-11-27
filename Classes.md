@@ -1,14 +1,14 @@
 
 # Classes
 
-Classes are Kairo's primary mechanism for encapsulating state and behavior. The object model layout, vtables, ABI follows the platform's C++ convention. The surface syntax is cleaner, `self` is always explicit, and the copy/move model is expressed through [attributes](/docs/language/attributes/) rather than reference qualifiers.
+Classes are Kairo's primary mechanism for encapsulating state and behavior. The object model layout, vtables, ABI follows the platform's C++ convention. The surface syntax is cleaner, `self` is always explicit, and the copy/move model is expressed through [attributes](https://www.kairolang.org/docs/language/attributes/) rather than reference qualifiers.
 
 ## In this section
 
-- [Class Lifecycle](/docs/language/classes-lifecycle/): destructors and lifecycle categories
-- [Inheritance and Virtual Dispatch](/docs/language/classes-inheritance/): `derives`, `virtual`, abstract classes and `final`
-- [Forward Declarations and Out-of-Line Definitions](/docs/language/classes-out-of-line/)
-- [Generics](/docs/language/generics/): type parameter constraints
+- [Class Lifecycle](https://www.kairolang.org/docs/language/classes-lifecycle/): destructors and lifecycle categories
+- [Inheritance and Virtual Dispatch](https://www.kairolang.org/docs/language/classes-inheritance/): `derives`, `virtual`, abstract classes and `final`
+- [Forward Declarations and Out-of-Line Definitions](https://www.kairolang.org/docs/language/classes-out-of-line/)
+- [Generics](https://www.kairolang.org/docs/language/generics/): type parameter constraints
 
 ---
 
@@ -79,7 +79,7 @@ class Tree {
 
 The warning applies anywhere in the body, a field type or method signature included. It names the innermost type only: inside `Node`, a bare `Depth` (a member of `Tree`, not of `Node`) and `Node` itself are not warned, since `Self::` there would mean `Node::`.
 
-The rule does not depend on where a method is written. It is identical in a `class`, `struct`, `union` or `interface` body, in an [`extend`](/docs/language/extends/) block, in an out-of-line `fn Type::method` definition, and inside a [closure](/docs/language/closures/) in any of those.
+The rule does not depend on where a method is written. It is identical in a `class`, `struct`, `union` or `interface` body, in an [`extend`](https://www.kairolang.org/docs/language/extends/) block, in an out-of-line `fn Type::method` definition, and inside a [closure](https://www.kairolang.org/docs/language/closures/) in any of those.
 
 `Self` (capitalized) is a type alias for the enclosing class. In a generic class `class <T> Foo`, `Self` resolves to `Foo<T>`. Use `Self` in parameter types, return types, and anywhere you need the class's own type without spelling out generic arguments:
 
@@ -116,11 +116,11 @@ Visibility modifiers control access to members from outside the class:
 |---|---|
 | `pub` | Accessible from any module |
 | `priv` | Accessible within the defining class, and anywhere in the file that declares it, free functions included |
-| `prot` | What `priv` allows, plus every file of the declaring file's [module](/docs/language/modules/#visibility-scopes) (the tree under the nearest `module.k`), plus every class that derives from the defining class, anywhere |
+| `prot` | What `priv` allows, plus every file of the declaring file's [module](https://www.kairolang.org/docs/language/modules/#visibility-scopes) (the tree under the nearest `module.k`), plus every class that derives from the defining class, anywhere |
 
 Modifiers are applied per-declaration. There are no visibility blocks (`public:` sections).
 
-Kairo checks visibility itself: using a `priv` member from another file, or a `prot` one outside its module and outside a subclass, is an error that offers to make the member `pub`. A `prot` member of a class whose file is in no module is refused in another file with a warning naming the missing `module.k`. An [`extend`](/docs/language/extends/) of the class in another file of its module reads its `prot` members, so a large class can be split across the files of one module. Operators are members like any other: a `priv fn op +` is usable only where a `priv` method would be. A base's members reached through a `derives priv` (or `derives prot`) edge are private (protected) to the deriving class and its file.
+Kairo checks visibility itself: using a `priv` member from another file, or a `prot` one outside its module and outside a subclass, is an error that offers to make the member `pub`. A `prot` member of a class whose file is in no module is refused in another file with a warning naming the missing `module.k`. An [`extend`](https://www.kairolang.org/docs/language/extends/) of the class in another file of its module reads its `prot` members, so a large class can be split across the files of one module. Operators are members like any other: a `priv fn op +` is usable only where a `priv` method would be. A base's members reached through a `derives priv` (or `derives prot`) edge are private (protected) to the deriving class and its file.
 
 Conversion operators follow the same access rule however they are reached: an implicit conversion, `as`, or member lookup through a conversion. A `priv` or `prot` `op as` used where that member is not accessible is SC242E.
 
@@ -141,7 +141,7 @@ A subclass outside the module uses a `prot` member the way C++ allows a protecte
 
 `prot` statics and nested types have no such restriction.
 
-C++ code that includes the file sees these levels: a `priv` member is `private:` and a `prot` one `protected:`, and the class names its file's functions and types as friends. C++ has no "module" access, so in a file under a `module.k` a `prot` member is `public:` to C++, and Kairo alone keeps it to the module. A C++ program that includes the module sees the members as Kairo has them (see [What crosses an include](/docs/language/c-cpp-exposing/#what-crosses-an-include)).
+C++ code that includes the file sees these levels: a `priv` member is `private:` and a `prot` one `protected:`, and the class names its file's functions and types as friends. C++ has no "module" access, so in a file under a `module.k` a `prot` member is `public:` to C++, and Kairo alone keeps it to the module. A C++ program that includes the module sees the members as Kairo has them (see [What crosses an include](https://www.kairolang.org/docs/language/c-cpp-exposing/#what-crosses-an-include)).
 
 ### Default visibility
 
@@ -167,7 +167,7 @@ pub class Account {
 }
 ```
 
-Visibility also applies at the top level a `priv class` is only accessible within its file, a `prot class` within its module and subclasses. See [Modules](/docs/language/modules/) for how top-level visibility interacts with [imports](/docs/language/imports/).
+Visibility also applies at the top level a `priv class` is only accessible within its file, a `prot class` within its module and subclasses. See [Modules](https://www.kairolang.org/docs/language/modules/) for how top-level visibility interacts with [imports](https://www.kairolang.org/docs/language/imports/).
 
 > [!NOTE]
 > Kairo has no `friend` keyword. If external code needs access to internals, expose it through a public method or adjust module-level visibility. `priv` at the top level restricts access to the current file, which covers most factory and serialization patterns.
@@ -192,7 +192,7 @@ class Point {
 var p = Point(1.0, 2.0)
 ```
 
-Constructors support all the features of regular functions default parameters, named arguments, overloading by parameter types, generic type parameters. See [Functions](/docs/language/functions/).
+Constructors support all the features of regular functions default parameters, named arguments, overloading by parameter types, generic type parameters. See [Functions](https://www.kairolang.org/docs/language/functions/).
 
 ### Const members in constructors
 
@@ -217,7 +217,7 @@ If a `const` member has an initializer at the declaration site, it cannot be rea
 
 ### Fields without a default
 
-A field with no initializer whose type has no default value (`bool`, an [enum with payloads](/docs/language/enums-adt/), a class with no default constructor, or an array of any of these; see [Variables](/docs/language/variables/#default-initialization)) must be initialized by every constructor, like a `const` member. The constructor's first write of the whole field is its initialization; later writes are ordinary assignments:
+A field with no initializer whose type has no default value (`bool`, an [enum with payloads](https://www.kairolang.org/docs/language/enums-adt/), a class with no default constructor, or an array of any of these; see [Variables](https://www.kairolang.org/docs/language/variables/#default-initialization)) must be initialized by every constructor, like a `const` member. The constructor's first write of the whole field is its initialization; later writes are ordinary assignments:
 
 ```kairo
 enum Frame {
@@ -262,7 +262,7 @@ Leaving an element out on some path, writing one twice, an index that is not a c
 
 Giving the field an initializer at its declaration (`var frames: [Frame; 3] = [.Idle, .Idle, .Idle]`) lifts the requirement.
 
-In a [generic](/docs/language/generics/) record, a field whose type is a type parameter, an associated type or a tuple over one is initialized by the constructor's first whole write whenever the constructor writes it on every path before using the object, so the record works at an instance whose type has no default constructor.
+In a [generic](https://www.kairolang.org/docs/language/generics/) record, a field whose type is a type parameter, an associated type or a tuple over one is initialized by the constructor's first whole write whenever the constructor writes it on every path before using the object, so the record works at an instance whose type has no default constructor.
 
 An array is not assignable, so an array field's one whole write in a constructor is its initialization: it must happen on every path through the constructor or on none, and never in a loop. A second whole write is an error; write the elements instead.
 
@@ -285,15 +285,15 @@ var a = Defaults()     // ok: x is zero-initialized
 var b = NoDefault()    // compile error: default constructor is deleted
 ```
 
-See [Variables](/docs/language/variables/#default-initialization) for default initialization rules.
+See [Variables](https://www.kairolang.org/docs/language/variables/#default-initialization) for default initialization rules.
 
 ---
 
-Destructors are covered in [Destructors - op finally](/docs/language/classes-lifecycle/#destructors---op-finally).
+Destructors are covered in [Destructors - op finally](https://www.kairolang.org/docs/language/classes-lifecycle/#destructors---op-finally).
 
-Lifecycle categories are covered in [Lifecycle Categories](/docs/language/classes-lifecycle/#lifecycle-categories).
+Lifecycle categories are covered in [Lifecycle Categories](https://www.kairolang.org/docs/language/classes-lifecycle/#lifecycle-categories).
 
-Inheritance and virtual dispatch are covered in [Inheritance and Virtual Dispatch](/docs/language/classes-inheritance/).
+Inheritance and virtual dispatch are covered in [Inheritance and Virtual Dispatch](https://www.kairolang.org/docs/language/classes-inheritance/).
 
 ---
 
@@ -334,13 +334,13 @@ fn <T impl Hash> insert(set: {T}, item: T) { ... }
 insert(my_set, Point(1.0, 2.0))   // compiles: Point has hash()
 ```
 
-See [Interfaces](/docs/language/interfaces/) and [Requires Clauses](/docs/language/requires/).
+See [Interfaces](https://www.kairolang.org/docs/language/interfaces/) and [Requires Clauses](https://www.kairolang.org/docs/language/requires/).
 
 ---
 
 ## Generic Classes
 
-[Type parameters](/docs/language/generics/) are declared in angle brackets before the class name:
+[Type parameters](https://www.kairolang.org/docs/language/generics/) are declared in angle brackets before the class name:
 
 ```kairo
 struct StackUnderflow {
@@ -371,7 +371,7 @@ s.push(42)
 ```
 
 > [!NOTE]
-> A `panic` method of a generic class, like `pop` here, works: the set is computed at the definition. See [Generic functions](/docs/language/panic/#generic-functions) in Panic.
+> A `panic` method of a generic class, like `pop` here, works: the set is computed at the definition. See [Generic functions](https://www.kairolang.org/docs/language/panic/#generic-functions) in Panic.
 
 Generic classes can inherit from other generic classes:
 
@@ -385,7 +385,7 @@ class <T> Derived derives Base<T> {
 }
 ```
 
-Type parameter constraints are covered in [Generics](/docs/language/generics/#type-parameter-constraints).
+Type parameter constraints are covered in [Generics](https://www.kairolang.org/docs/language/generics/#type-parameter-constraints).
 
 ---
 
@@ -417,7 +417,7 @@ Static variables are declared `static name: Type`, with no `var`, and require an
 
 ## Const Methods
 
-A method that takes `const self` promises not to modify the object (except `mutable` members). It is the ["can I change the pointee?"](/docs/language/variables/#the-const-binding-rule) question asked about the receiver. Only `const` methods can be called through a `*const T` pointer or on a `const` binding:
+A method that takes `const self` promises not to modify the object (except `mutable` members). It is the ["can I change the pointee?"](https://www.kairolang.org/docs/language/variables/#the-const-binding-rule) question asked about the receiver. Only `const` methods can be called through a `*const T` pointer or on a `const` binding:
 
 ```kairo hints
 class Sensor {
@@ -439,7 +439,7 @@ sensor->value()        // ok: const method
 // sensor->calibrate(1.0)  // compile error: not const
 ```
 
-`const` and non-`const` methods with the same name and parameter types cannot coexist use distinct names like `get()` and `get_mut()`. See [Variables](/docs/language/variables/#the-const-binding-rule).
+`const` and non-`const` methods with the same name and parameter types cannot coexist use distinct names like `get()` and `get_mut()`. See [Variables](https://www.kairolang.org/docs/language/variables/#the-const-binding-rule).
 
 Inside a `const self` method, assigning to a field of `self` is a compile error (SC071E) unless the field is declared `mutable var`. The same holds for a field of any `const` object, not only `self`.
 
@@ -484,7 +484,7 @@ pub class Gate {
 }
 ```
 
-Every module that uses `Gate` compiles `is_open` itself, so a call to it can be inlined there. Every `inline` method of a class goes with the class, whether or not Kairo code calls it, because the compiler may call methods no Kairo code names (`await_ready`, `initial_suspend`, ...). See [Functions](/docs/language/functions-declarations/#inline) for the rules.
+Every module that uses `Gate` compiles `is_open` itself, so a call to it can be inlined there. Every `inline` method of a class goes with the class, whether or not Kairo code calls it, because the compiler may call methods no Kairo code names (`await_ready`, `initial_suspend`, ...). See [Functions](https://www.kairolang.org/docs/language/functions-declarations/#inline) for the rules.
 
 `inline` is allowed on `virtual` and `override` methods. If every virtual method of a class is `inline`, the class has no key function, so its vtable is emitted in every object that uses the class. That is correct; it costs only size.
 
@@ -514,7 +514,7 @@ A type nested in a generic class belongs to each instance: `L<i32>::P` and `L<f6
 
 ---
 
-Forward declarations and out-of-line definitions are covered in [Forward Declarations and Out-of-Line Definitions](/docs/language/classes-out-of-line/).
+Forward declarations and out-of-line definitions are covered in [Forward Declarations and Out-of-Line Definitions](https://www.kairolang.org/docs/language/classes-out-of-line/).
 
 ---
 
@@ -554,9 +554,9 @@ Special operators beyond arithmetic:
 | `fn op as(self) -> TargetType` | Custom type conversion via `as` |
 | `fn <T> op await(self, obj: std::forward<T>) -> T` | Custom awaitable |
 
-`op =` is **not** user-definable it is auto-derived from the transfer constructor. See [Lifecycle Categories](/docs/language/classes-lifecycle/#lifecycle-categories).
+`op =` is **not** user-definable it is auto-derived from the transfer constructor. See [Lifecycle Categories](https://www.kairolang.org/docs/language/classes-lifecycle/#lifecycle-categories).
 
-See [Operators](/docs/language/operator-overloading/) for the full list of overloadable operators and restrictions.
+See [Operators](https://www.kairolang.org/docs/language/operator-overloading/) for the full list of overloadable operators and restrictions.
 
 ---
 
@@ -568,7 +568,7 @@ Class layout follows the platform's C++ ABI:
 - **Polymorphic classes** (at least one `virtual` method): vtable pointer at offset 0 (8 bytes on 64-bit), followed by members.
 - **Inheritance**: base class subobject precedes derived members.
 
-Layout can be controlled with [attributes](/docs/language/attributes/):
+Layout can be controlled with [attributes](https://www.kairolang.org/docs/language/attributes/):
 
 ```kairo
 @packed
@@ -589,13 +589,13 @@ A plain `var` declaration allocates on the stack:
 var obj = Foo(42)   // stack-allocated
 ```
 
-Heap allocation uses `@create T()`, which returns a pointer. [Tether](/docs/language/tether/) determines whether the returned pointer is raw or promoted to a smart pointer based on usage analysis:
+Heap allocation uses `@create T()`, which returns a pointer. [Tether](https://www.kairolang.org/docs/language/tether/) determines whether the returned pointer is raw or promoted to a smart pointer based on usage analysis:
 
 ```kairo
 var *ptr = @create Foo(42)
 ```
 
-See [Pointers](/docs/language/pointers/) and [Tether](/docs/language/tether/).
+See [Pointers](https://www.kairolang.org/docs/language/pointers/) and [Tether](https://www.kairolang.org/docs/language/tether/).
 
 ---
 
@@ -606,13 +606,13 @@ Structs and classes are distinct types:
 | | Class | Struct |
 |---|---|---|
 | Member default visibility | `priv` (`prot` under a `module.k`) | `pub` for all members |
-| Methods in body | Yes | No (use [extends](/docs/language/extends/)) |
+| Methods in body | Yes | No (use [extends](https://www.kairolang.org/docs/language/extends/)) |
 | Aggregate initialization | Only if the class declares no constructor | Yes (`Foo { field: value }`) |
 | Inheritance | `derives` | Not supported |
 | Virtual dispatch | Yes | No |
 | Lifecycle categories | Yes | N/A (no transfer constructors; copyable whenever every field is) |
 
-See [Structures](/docs/language/structures/).
+See [Structures](https://www.kairolang.org/docs/language/structures/).
 
 ---
 
@@ -693,10 +693,10 @@ A class or struct whose only constructor is `@copy` or `@move` cannot be built w
 
 ## See also
 
-- [Structures](/docs/language/structures/)
-- [Interfaces](/docs/language/interfaces/)
-- [Operator Overloading](/docs/language/operator-overloading/)
-- [Extends](/docs/language/extends/)
-- [Generics](/docs/language/generics/)
-- [Pointers](/docs/language/pointers/)
-- [Tether](/docs/language/tether/)
+- [Structures](https://www.kairolang.org/docs/language/structures/)
+- [Interfaces](https://www.kairolang.org/docs/language/interfaces/)
+- [Operator Overloading](https://www.kairolang.org/docs/language/operator-overloading/)
+- [Extends](https://www.kairolang.org/docs/language/extends/)
+- [Generics](https://www.kairolang.org/docs/language/generics/)
+- [Pointers](https://www.kairolang.org/docs/language/pointers/)
+- [Tether](https://www.kairolang.org/docs/language/tether/)

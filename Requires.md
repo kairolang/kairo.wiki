@@ -3,7 +3,7 @@
 
 `requires` attaches compile-time constraints to declarations. A `requires` clause specifies a condition that must hold at compile time if it doesn't, the program does not compile. There is no runtime fallback, no dispatch, no branching. `requires` is a static gate.
 
-For runtime-conditional dispatch, see [Where Clauses](/docs/language/where/).
+For runtime-conditional dispatch, see [Where Clauses](https://www.kairolang.org/docs/language/where/).
 
 | Property | Guarantee |
 |---|---|
@@ -85,7 +85,7 @@ fn <T> save(data: T) requires T impl Serialize { ... }
 
 An `X impl I` conjunct of a `requires` clause, on a function, a member, an extension or a class, gives the body `I`'s members on `X`, as a bound in the parameter list does. `X` may be an associated type.
 
-Either way, the bounds are all a generic body can rely on. The body is checked once, where it is defined, against its bounds, never per instantiation. Calling a method no bound declares is a compile error in the generic itself, even if every type it is ever instantiated with happens to have that method. A call inside the body to a bounded function, constructor or cast is checked the same way: the callee's own `requires` clause is read, imported or not, and the caller's bounds must grant it, or the call is an error in the generic itself (R051E or R025E). See [Type parameter constraints](/docs/language/generics/#type-parameter-constraints) and [Generic Bodies](/docs/language/interfaces/#generic-bodies).
+Either way, the bounds are all a generic body can rely on. The body is checked once, where it is defined, against its bounds, never per instantiation. Calling a method no bound declares is a compile error in the generic itself, even if every type it is ever instantiated with happens to have that method. A call inside the body to a bounded function, constructor or cast is checked the same way: the callee's own `requires` clause is read, imported or not, and the caller's bounds must grant it, or the call is an error in the generic itself (R051E or R025E). See [Type parameter constraints](https://www.kairolang.org/docs/language/generics/#type-parameter-constraints) and [Generic Bodies](https://www.kairolang.org/docs/language/interfaces/#generic-bodies).
 
 ### Unifying types: `__builtin_is_same`
 
@@ -111,7 +111,7 @@ fn <T, U> convert(input: T) -> U
 
 ## Requires on Types
 
-`requires` on a [class](/docs/language/classes/), [struct](/docs/language/structures/), or [enum](/docs/language/enums/) is checked at instantiation time. A violation is a hard compile error at the point of use:
+`requires` on a [class](https://www.kairolang.org/docs/language/classes/), [struct](https://www.kairolang.org/docs/language/structures/), or [enum](https://www.kairolang.org/docs/language/enums/) is checked at instantiation time. A violation is a hard compile error at the point of use:
 
 ```kairo
 class <T> SmallBuffer
@@ -156,7 +156,7 @@ The more specialized pattern wins first (`Store<*P>` over `Store<P>`); between t
 
 ## Requires on Interface Methods
 
-`requires` on an [interface](/docs/language/interfaces/) method constrains what conforming types must satisfy. The conforming type must implement the method with an identical `requires` clause:
+`requires` on an [interface](https://www.kairolang.org/docs/language/interfaces/) method constrains what conforming types must satisfy. The conforming type must implement the method with an identical `requires` clause:
 
 ```kairo
 interface Accumulator {
@@ -217,13 +217,13 @@ clear_aligned<256>(&a)  // ok: 256 is a power of two
 clear_aligned<300>(&b)  // compile error: 300 is not a power of two
 ```
 
-See [Eval](/docs/language/eval/) for compile-time evaluation rules.
+See [Eval](https://www.kairolang.org/docs/language/eval/) for compile-time evaluation rules.
 
 ---
 
 ## Requires and panic
 
-`requires` and [`panic`](/docs/language/panic/) serve different purposes and can coexist. `requires` filters invalid inputs before the function body executes. `panic` handles valid inputs that produce errors during processing:
+`requires` and [`panic`](https://www.kairolang.org/docs/language/panic/) serve different purposes and can coexist. `requires` filters invalid inputs before the function body executes. `panic` handles valid inputs that produce errors during processing:
 
 ```kairo
 struct PortRange {
@@ -284,9 +284,9 @@ struct <T> CacheAligned
 
 ## See also
 
-- [Where Clauses](/docs/language/where/)
-- [Generics](/docs/language/generics/#type-parameter-constraints)
-- [Interfaces](/docs/language/interfaces/#using-interfaces-as-bounds)
-- [Compile-Time Eval](/docs/language/eval/)
-- [Panic](/docs/language/panic/)
-- [Generic Functions](/docs/language/functions/#generic-functions)
+- [Where Clauses](https://www.kairolang.org/docs/language/where/)
+- [Generics](https://www.kairolang.org/docs/language/generics/#type-parameter-constraints)
+- [Interfaces](https://www.kairolang.org/docs/language/interfaces/#using-interfaces-as-bounds)
+- [Compile-Time Eval](https://www.kairolang.org/docs/language/eval/)
+- [Panic](https://www.kairolang.org/docs/language/panic/)
+- [Generic Functions](https://www.kairolang.org/docs/language/functions/#generic-functions)

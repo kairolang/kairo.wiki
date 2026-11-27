@@ -5,9 +5,9 @@
 
 Kairo and C++ signal failure differently, and the two models meet at one place: a Kairo `try`/`catch`.
 
-- **Kairo never throws.** A Kairo failure is a [panic](/docs/language/panic/): a tagged union value returned to the caller. No exception ever starts in Kairo code.
+- **Kairo never throws.** A Kairo failure is a [panic](https://www.kairolang.org/docs/language/panic/): a tagged union value returned to the caller. No exception ever starts in Kairo code.
 - **C++ throws.** A C++ exception is unwound by the platform unwinder (libunwind on Unix-like systems).
-- **Kairo frames are `noexcept`.** Every Kairo function, method, constructor, operator and closure is `nounwind` in LLVM IR (`noexcept` to a C++ caller), unless it is marked [`@unwind`](/docs/language/attributes-builtin/#unwinding) or the program is built with `-funwind`. A C++ exception that reaches a `noexcept` Kairo frame terminates the program (`std::terminate`).
+- **Kairo frames are `noexcept`.** Every Kairo function, method, constructor, operator and closure is `nounwind` in LLVM IR (`noexcept` to a C++ caller), unless it is marked [`@unwind`](https://www.kairolang.org/docs/language/attributes-builtin/#unwinding) or the program is built with `-funwind`. A C++ exception that reaches a `noexcept` Kairo frame terminates the program (`std::terminate`).
 - **`try`/`catch` handles both.** Around a Kairo call it lowers to a tag compare per `catch` arm on the returned tagged union. Around a C++ call it catches C++ exceptions through the unwinder.
 
 ### At a glance
@@ -65,7 +65,7 @@ fn open_port(raw: i32) -> i32 {
 //   terminating due to uncaught exception of type std::invalid_argument: negative port
 ```
 
-Mark the function [`@unwind`](/docs/language/attributes-builtin/#unwinding) to let the exception pass through it instead. It then continues to the caller, which may be a Kairo `try` further up or a C++ `catch`:
+Mark the function [`@unwind`](https://www.kairolang.org/docs/language/attributes-builtin/#unwinding) to let the exception pass through it instead. It then continues to the caller, which may be a Kairo `try` further up or a C++ `catch`:
 
 ```kairo
 @unwind fn open_port(raw: i32) -> i32 {
@@ -98,7 +98,7 @@ fn main() {
 > [!NOTE]
 > One limit on reading the message from Kairo for now. `e.what()` is a `*const std::c_char` (C's `const char*`), which can be passed on to C or C++ code, as above, or read through C (`strlen(e.what())`), but an f-string prints it as a pointer, `const c_char @ 0x...`, not as text: there is no C-string formatter yet. `e.what()` also works on an arm for a class that redeclares it, such as `cxx::std::runtime_error`.
 
-A `catch e: T` arm whose `T` is a C++ type that the `try` body cannot [panic](/docs/language/panic/) with catches a C++ exception of type `T`, by C++'s own rules: an exception of a class derived from `T` matches too, and the arms are tried in order. `e` refers to the exception object. Such an arm is never checked against the panic set and never reported as dead. A C++ type that *is* in the body's panic set is an ordinary panic arm.
+A `catch e: T` arm whose `T` is a C++ type that the `try` body cannot [panic](https://www.kairolang.org/docs/language/panic/) with catches a C++ exception of type `T`, by C++'s own rules: an exception of a class derived from `T` matches too, and the arms are tried in order. `e` refers to the exception object. Such an arm is never checked against the panic set and never reported as dead. A C++ type that *is* in the body's panic set is an ordinary panic arm.
 
 Which C++ calls are covered is decided by where they are written: a C++ call inside the `try` body, however deeply nested in its expressions and blocks, is covered. The function holding the `try` stays `noexcept`; the C++ calls in the `try` body are `invoke`s with a landing pad inside it. An exception that no arm matches reaches the function's `noexcept` boundary and terminates the program, as one thrown anywhere else in a `noexcept` frame does. A bare `catch` catches panics only, never a C++ exception.
 
@@ -116,9 +116,9 @@ The expression form works the same way: `try checked_double(x) catch e: cxx::std
 
 `panic e` inside a C++ arm panics a copy of the caught exception (of the arm's type) as a Kairo error, raised at that `panic`.
 
-C++ exception arms need C++ exceptions: in a build with `-fno-exceptions`, or for a target with no OS where they default off, such an arm is an error ([SC001E](/docs/language/diagnostics/)), with a fix-it removing it.
+C++ exception arms need C++ exceptions: in a build with `-fno-exceptions`, or for a target with no OS where they default off, such an arm is an error ([SC001E](https://www.kairolang.org/docs/language/diagnostics/)), with a fix-it removing it.
 
-The exception can come from a C++ call several Kairo frames down, but every Kairo frame between the `throw` and the `catch` must let it through: mark each one [`@unwind`](/docs/language/attributes-builtin/#unwinding), or build with `-funwind`. A frame that is `noexcept` (the default) stops the exception by terminating the program, before the `catch` is reached. The frame holding the `try` itself does not need `@unwind`: the exception stops there.
+The exception can come from a C++ call several Kairo frames down, but every Kairo frame between the `throw` and the `catch` must let it through: mark each one [`@unwind`](https://www.kairolang.org/docs/language/attributes-builtin/#unwinding), or build with `-funwind`. A frame that is `noexcept` (the default) stops the exception by terminating the program, before the `catch` is reached. The frame holding the `try` itself does not need `@unwind`: the exception stops there.
 
 ```kairo
 @unwind fn relay(x: i32) -> i32 {
@@ -131,7 +131,7 @@ fn guarded(x: i32) -> i32 {
 ```
 
 > [!NOTE]
-> Unlike Kairo's [panic system](/docs/language/panic/), the compiler cannot statically determine every exception type a C++ function might throw. A `catch` block that doesn't handle a thrown type lets the exception continue to the next enclosing frame, which terminates the program if it is `noexcept`.
+> Unlike Kairo's [panic system](https://www.kairolang.org/docs/language/panic/), the compiler cannot statically determine every exception type a C++ function might throw. A `catch` block that doesn't handle a thrown type lets the exception continue to the next enclosing frame, which terminates the program if it is `noexcept`.
 
 ### C++ exceptions through Kairo frames
 
@@ -165,10 +165,10 @@ The flags:
 
 ### Kairo to C++: Kairo never throws
 
-Kairo does not throw. [`panic`](/docs/language/panic/#the-panic-specifier) is a checked effect with a typed set, inferred or declared: a Kairo error is a tagged union value returned to the caller, not an object propagated by the unwinder. No exception ever starts in Kairo code.
+Kairo does not throw. [`panic`](https://www.kairolang.org/docs/language/panic/#the-panic-specifier) is a checked effect with a typed set, inferred or declared: a Kairo error is a tagged union value returned to the caller, not an object propagated by the unwinder. No exception ever starts in Kairo code.
 
 - A C++ caller never needs a `try`/`catch` to handle a Kairo error; it inspects the returned value.
-- A C++ exception thrown by C++ code that Kairo calls terminates the program when it reaches a Kairo frame, unless that frame is [`@unwind`](/docs/language/attributes-builtin/#unwinding) (or the program is built with `-funwind`), in which case it unwinds through.
+- A C++ exception thrown by C++ code that Kairo calls terminates the program when it reaches a Kairo frame, unless that frame is [`@unwind`](https://www.kairolang.org/docs/language/attributes-builtin/#unwinding) (or the program is built with `-funwind`), in which case it unwinds through.
 - Every Kairo function that is not `@unwind` is `nounwind` in LLVM IR and `noexcept` as a C++ caller sees it, so `noexcept`-conditional C++ code that calls it (`std::vector` reallocation, `std::move_if_noexcept`) takes the `noexcept(true)` branch.
 
 #### The value API
@@ -200,7 +200,7 @@ int port_or_default() {
 }
 ```
 
-A panic set holds exact types (there is no subtyping between error types; see [Panic](/docs/language/panic/#arms-match-exact-types)), so `is<E>` matches only `E` itself. `is<E>` of a type not in the set is `false`; `error<E>` of one does not compile.
+A panic set holds exact types (there is no subtyping between error types; see [Panic](https://www.kairolang.org/docs/language/panic/#arms-match-exact-types)), so `is<E>` matches only `E` itself. `is<E>` of a type not in the set is `false`; `error<E>` of one does not compile.
 
 The function is declared `[[nodiscard]]`: dropping the result drops the error with it. A header written with `--emit-headers` declares the same function, includes the headers of its error types, and declares the result type `extern template`, so the C++ that includes several Kairo headers instantiates it once.
 
@@ -220,7 +220,7 @@ try {
 ```
 
 - `::builtin::panic_error<E>` derives from `::builtin::panic_error_base`, which derives from `std::exception`, so `catch (const ::builtin::panic_error_base&)` catches any Kairo error and `catch (const std::exception&)` catches it too. Its `error` member holds the Kairo error value.
-- `what()` is the error's [`op panic`](/docs/language/operator-overloading/#op-panic) message (the type's own, or one an `extend` gives it) followed by its type and source location: `<message> [<ErrorType> at <file>:<line>:<col>]`, for example `missing config key 'port' [ConfigError at app.k:12:9]`. A type with no `op panic` (it is optional) gives just the type and location: `ConfigError at app.k:12:9`. The file is the source file's path as the compiler records it, its full path (`/home/me/app/app.k`). The string is built once, when the exception is constructed, and its copies share it.
+- `what()` is the error's [`op panic`](https://www.kairolang.org/docs/language/operator-overloading/#op-panic) message (the type's own, or one an `extend` gives it) followed by its type and source location: `<message> [<ErrorType> at <file>:<line>:<col>]`, for example `missing config key 'port' [ConfigError at app.k:12:9]`. A type with no `op panic` (it is optional) gives just the type and location: `ConfigError at app.k:12:9`. The file is the source file's path as the compiler records it, its full path (`/home/me/app/app.k`). The string is built once, when the exception is constructed, and its copies share it.
 - The location is found only on ELF targets (Linux, the BSDs) so far; elsewhere `site(p)` has a null `file` and `what()` gives the type without a location. A C++ host linked against a Kairo `--shared` library sees only its own sites: an error raised inside the library has no location.
 - `value_or_throw` takes the result by value: a temporary result's value or error is moved out, a named one's is copied. An error type that can only be moved works too; catch its `panic_error<E>` by reference.
 - `panic_error_base`, `panic_error<E>` and `value_or_throw` exist only where the C++ is compiled with exceptions; the value API is always there.
@@ -231,12 +231,12 @@ Throwing a Kairo error *out of Kairo* is not a roadmap item; it is excluded by t
 
 ## See also
 
-- [C & C++ Interoperability](/docs/language/c-cpp/)
-- [kairo, kcc & Cross-compilation](/docs/language/c-cpp-toolchain/)
-- [Calling C and C++ from Kairo](/docs/language/c-cpp-calling/)
-- [Using Kairo in C++](/docs/language/c-cpp-exposing/)
-- [Allocators & Ownership](/docs/language/c-cpp-memory/)
-- [ABI Contract & Verification](/docs/language/c-cpp-abi/)
-- [Built-in Attributes](/docs/language/attributes-builtin/#unwinding)
-- [Panic](/docs/language/panic/)
-- [Attributes](/docs/language/attributes/)
+- [C & C++ Interoperability](https://www.kairolang.org/docs/language/c-cpp/)
+- [kairo, kcc & Cross-compilation](https://www.kairolang.org/docs/language/c-cpp-toolchain/)
+- [Calling C and C++ from Kairo](https://www.kairolang.org/docs/language/c-cpp-calling/)
+- [Using Kairo in C++](https://www.kairolang.org/docs/language/c-cpp-exposing/)
+- [Allocators & Ownership](https://www.kairolang.org/docs/language/c-cpp-memory/)
+- [ABI Contract & Verification](https://www.kairolang.org/docs/language/c-cpp-abi/)
+- [Built-in Attributes](https://www.kairolang.org/docs/language/attributes-builtin/#unwinding)
+- [Panic](https://www.kairolang.org/docs/language/panic/)
+- [Attributes](https://www.kairolang.org/docs/language/attributes/)

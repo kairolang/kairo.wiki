@@ -3,7 +3,7 @@
 
 Provenance and epochs govern whether an *access* is safe. A separate analysis governs *where a value lives and who frees it*. Its residuals are Tier P (transformable) or Tier N (unfixable), never Tier R there is no runtime check for "who owns this."
 
-When Tether determines that a heap pointer needs ownership semantics, it selects a [smart pointer type](/docs/language/pointers/#smart-pointer-promotion) from the pointer's whole-program usage. In **debug** it performs the promotion and warns; in **release** it emits a hard error naming the type to annotate.
+When Tether determines that a heap pointer needs ownership semantics, it selects a [smart pointer type](https://www.kairolang.org/docs/language/pointers/#smart-pointer-promotion) from the pointer's whole-program usage. In **debug** it performs the promotion and warns; in **release** it emits a hard error naming the type to annotate.
 
 ## `std::Unique<T>` single owner
 
@@ -66,13 +66,13 @@ fn process() {
 }
 ```
 
-Field access and interior pointers are covered in [Bounds and Provenance](/docs/language/tether-bounds/#field-access-and-interior-pointers).
+Field access and interior pointers are covered in [Bounds and Provenance](https://www.kairolang.org/docs/language/tether-bounds/#field-access-and-interior-pointers).
 
 ---
 
 ## Stack Pointers
 
-A stack value has no heap allocation behind it, so it cannot be promoted to a smart pointer. But the (B) model splits stack escape into two cases by whether the value is **heap-promotable** that is, whether Tether can mechanically rewrite the stack allocation into a [`@create`](/docs/language/pointers/#heap-allocation) call.
+A stack value has no heap allocation behind it, so it cannot be promoted to a smart pointer. But the (B) model splits stack escape into two cases by whether the value is **heap-promotable** that is, whether Tether can mechanically rewrite the stack allocation into a [`@create`](https://www.kairolang.org/docs/language/pointers/#heap-allocation) call.
 
 **Heap-promotable escape Tier P.** A plain local whose address escapes via return or store, where the value's type can be heap-allocated:
 
@@ -114,11 +114,11 @@ fn also_bad() {
 
 ## See also
 
-- [Tether](/docs/language/tether/)
-- [Proof Model](/docs/language/tether-proof-model/)
-- [Bounds and Provenance](/docs/language/tether-bounds/)
-- [Threading](/docs/language/tether-threading/)
-- [Tether Internals](/docs/language/tether-internals/)
-- [Ownership](/docs/language/ownership/)
-- [Pointers](/docs/language/pointers/)
-- [Class Lifecycle](/docs/language/classes-lifecycle/)
+- [Tether](https://www.kairolang.org/docs/language/tether/)
+- [Proof Model](https://www.kairolang.org/docs/language/tether-proof-model/)
+- [Bounds and Provenance](https://www.kairolang.org/docs/language/tether-bounds/)
+- [Threading](https://www.kairolang.org/docs/language/tether-threading/)
+- [Tether Internals](https://www.kairolang.org/docs/language/tether-internals/)
+- [Ownership](https://www.kairolang.org/docs/language/ownership/)
+- [Pointers](https://www.kairolang.org/docs/language/pointers/)
+- [Class Lifecycle](https://www.kairolang.org/docs/language/classes-lifecycle/)

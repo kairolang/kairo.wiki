@@ -14,7 +14,7 @@ match status_code {
 
 ## Value matching
 
-`match` operates on integers, [strings](/docs/language/primitives/#strings), and booleans by comparing against literal values:
+`match` operates on integers, [strings](https://www.kairolang.org/docs/language/primitives/#strings), and booleans by comparing against literal values:
 
 ```kairo
 match command {
@@ -32,7 +32,7 @@ match is_valid {
 
 ## Enum variant matching
 
-For [plain enums](/docs/language/enums-plain/), use the [`.Variant` shorthand](/docs/language/enums/#shorthand-syntax) when the type is inferred from the match operand:
+For [plain enums](https://www.kairolang.org/docs/language/enums-plain/), use the [`.Variant` shorthand](https://www.kairolang.org/docs/language/enums/#shorthand-syntax) when the type is inferred from the match operand:
 
 ```kairo
 match dir {
@@ -104,11 +104,11 @@ match result {
 }
 ```
 
-See [Enums](/docs/language/enums-adt/) for ADT enum declarations and construction.
+See [Enums](https://www.kairolang.org/docs/language/enums-adt/) for ADT enum declarations and construction.
 
 ## `where` guards
 
-Append [`where`](/docs/language/where/#where-in-match) followed by a boolean expression to add a condition to a case. The branch only matches if both the pattern and the guard are satisfied:
+Append [`where`](https://www.kairolang.org/docs/language/where/#where-in-match) followed by a boolean expression to add a condition to a case. The branch only matches if both the pattern and the guard are satisfied:
 
 ```kairo
 match result {
@@ -135,7 +135,7 @@ Guards are evaluated after the pattern matches. A case with a guard that fails f
 
 ## Struct matching
 
-[Structs](/docs/language/structures/) have a single shape (no variants), so `match` on a struct is [destructuring](/docs/language/structures/#destructuring) combined with guards. A struct `case` without a `where` guard always matches and is a compile error unless it is the only case or the last case (acting as a catch-all):
+[Structs](https://www.kairolang.org/docs/language/structures/) have a single shape (no variants), so `match` on a struct is [destructuring](https://www.kairolang.org/docs/language/structures/#destructuring) combined with guards. A struct `case` without a `where` guard always matches and is a compile error unless it is the only case or the last case (acting as a catch-all):
 
 ```kairo
 struct Response {
@@ -158,7 +158,7 @@ match response {
 
 ## Range matching
 
-Integer cases can match a [range](/docs/language/operators/#ranges) using `..` (exclusive end) or `..=` (inclusive end):
+Integer cases can match a [range](https://www.kairolang.org/docs/language/operators/#ranges) using `..` (exclusive end) or `..=` (inclusive end):
 
 ```kairo
 match http_status {
@@ -183,7 +183,7 @@ var kind = match http_status {
 
 ## Matching a nullable
 
-A `match` on a [nullable](/docs/language/nullables/) `T?` that may be null must answer null first: its first arm is `case null`, on its own and with no `where` guard. A first arm that is anything else is a compile error (not a warning). When the match has no `case null` at all, the fix-it inserts `case null { }` at the top (in expression form, where the arm needs a value, the error says to add `case null => <value>`); when `case null` is further down, or shares its arm with other patterns, the error points at it. Because null is answered once, at the top, every later arm, `default` included, sees the value as non-null:
+A `match` on a [nullable](https://www.kairolang.org/docs/language/nullables/) `T?` that may be null must answer null first: its first arm is `case null`, on its own and with no `where` guard. A first arm that is anything else is a compile error (not a warning). When the match has no `case null` at all, the fix-it inserts `case null { }` at the top (in expression form, where the arm needs a value, the error says to add `case null => <value>`); when `case null` is further down, or shares its arm with other patterns, the error points at it. Because null is answered once, at the top, every later arm, `default` included, sees the value as non-null:
 
 ```kairo
 match port {                    // port: i32?
@@ -205,7 +205,7 @@ var label = match port {
 
 A `where` guard narrows its arm the same way an `if` condition does. After the `match`, the value's null state is the merge of every arm that can fall through. A second `case null` is an error: the first arm already answered null. Exhaustiveness is checked over `T`, so a `bool?` with `case null`, `case true` and `case false` needs no `default`.
 
-A nullable the compiler has [proven non-null](/docs/language/nullables/#narrowing) (after `if !port? { return }`, say) is matched as its `T`: no `case null` is needed, and a first `case null` arm there is accepted and never runs.
+A nullable the compiler has [proven non-null](https://www.kairolang.org/docs/language/nullables/#narrowing) (after `if !port? { return }`, say) is matched as its `T`: no `case null` is needed, and a first `case null` arm there is accepted and never runs.
 
 ## `match` as an expression
 
@@ -234,11 +234,11 @@ var message = match result {
 
 Each arm is `case pattern => value` or `default => value`. All arms must produce the same type.
 
-- Arms are not separated by commas. A comma between arms is an error ([S076E](/docs/language/diagnostics/#s076e-match-arms-separated-by-a-comma)).
+- Arms are not separated by commas. A comma between arms is an error ([S076E](https://www.kairolang.org/docs/language/diagnostics/#s076e-match-arms-separated-by-a-comma)).
 - Guards come before the arrow: `case .Found(var v) where v > 0 => v`.
 - You may break before or after `=>`.
-- A `match` closes with `}`, so it can be used directly as an operand: `var n = match k { ... } + 1`. The [parentheses rule](/docs/language/control-flow/#how-far-an-arm-extends) for `if` and `try` does not apply to it.
-- All arms of one `match` use the same form, either all `=>` or all `{ }`. Mixing the two is an error ([S075E](/docs/language/diagnostics/#s075e-match-arms-mix--and---forms)).
+- A `match` closes with `}`, so it can be used directly as an operand: `var n = match k { ... } + 1`. The [parentheses rule](https://www.kairolang.org/docs/language/control-flow/#how-far-an-arm-extends) for `if` and `try` does not apply to it.
+- All arms of one `match` use the same form, either all `=>` or all `{ }`. Mixing the two is an error ([S075E](https://www.kairolang.org/docs/language/diagnostics/#s075e-match-arms-mix--and---forms)).
 - In statement position, a `match` whose arms are all `=>` is an expression, and exhaustiveness is required as for any `match` expression. A `match` with block arms is a statement.
 
 In expression form, exhaustiveness is required every possible value must be covered. For integers and strings, this means `default` is mandatory.
@@ -258,7 +258,7 @@ The compiler verifies that all possible values are covered:
 
 A `default` case matches any value not covered by preceding cases. It must be the last case.
 
-In a [generic](/docs/language/generics/#type-parameter-constraints) body, a match on a generic ADT at a dependent argument (`r: Rep<T>`) is checked like any other: its variants are known, and missing one is an error. A match on a value of a type parameter `T` itself can only bind it, guard it or ignore it (`case var v where v_ok(k)`, `case _`, `default`): `T` has no variants or values a pattern could test, so any other pattern is an error, and the match is exhaustive only when an unguarded binding, `_` or `default` ends it.
+In a [generic](https://www.kairolang.org/docs/language/generics/#type-parameter-constraints) body, a match on a generic ADT at a dependent argument (`r: Rep<T>`) is checked like any other: its variants are known, and missing one is an error. A match on a value of a type parameter `T` itself can only bind it, guard it or ignore it (`case var v where v_ok(k)`, `case _`, `default`): `T` has no variants or values a pattern could test, so any other pattern is an error, and the match is exhaustive only when an unguarded binding, `_` or `default` ends it.
 
 A match whose arms are all `=>` is an expression, wherever it appears.
 
@@ -276,7 +276,7 @@ match priority {
 
 ## `break` in `match` inside a loop
 
-Inside a `match` nested within a loop, [`break`](/docs/language/control-flow/#break-and-continue) exits the **loop**, not the match. Match cases are already isolated blocks with no fall-through, so there is nothing to "break" out of within the match itself.
+Inside a `match` nested within a loop, [`break`](https://www.kairolang.org/docs/language/control-flow/#break-and-continue) exits the **loop**, not the match. Match cases are already isolated blocks with no fall-through, so there is nothing to "break" out of within the match itself.
 
 ```kairo
 for item in items {
@@ -296,11 +296,11 @@ for item in items {
 
 ## See also
 
-- [Control Flow](/docs/language/control-flow/)
-- [Enums](/docs/language/enums/)
-- [ADT Enums](/docs/language/enums-adt/)
-- [Plain Enums](/docs/language/enums-plain/)
-- [Structures](/docs/language/structures/)
-- [`where`](/docs/language/where/)
-- [Nullables](/docs/language/nullables/)
-- [Diagnostics](/docs/language/diagnostics/)
+- [Control Flow](https://www.kairolang.org/docs/language/control-flow/)
+- [Enums](https://www.kairolang.org/docs/language/enums/)
+- [ADT Enums](https://www.kairolang.org/docs/language/enums-adt/)
+- [Plain Enums](https://www.kairolang.org/docs/language/enums-plain/)
+- [Structures](https://www.kairolang.org/docs/language/structures/)
+- [`where`](https://www.kairolang.org/docs/language/where/)
+- [Nullables](https://www.kairolang.org/docs/language/nullables/)
+- [Diagnostics](https://www.kairolang.org/docs/language/diagnostics/)

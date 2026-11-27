@@ -19,18 +19,18 @@ fn background() async -> Data          { /* ... */ }
 
 | Modifier | Free functions | Methods | Description |
 |---|---|---|---|
-| `const` | `fn f(...) const` (after the parameters) | `const self` | A method does not modify `self` (see [Variables](/docs/language/variables/#the-const-binding-rule)); a free const function reads only its inputs (see [Const functions](#const-functions)) |
+| `const` | `fn f(...) const` (after the parameters) | `const self` | A method does not modify `self` (see [Variables](https://www.kairolang.org/docs/language/variables/#the-const-binding-rule)); a free const function reads only its inputs (see [Const functions](#const-functions)) |
 | `volatile` | Yes | Yes | Prevents certain compiler optimizations; for hardware interaction |
-| `unsafe` | Yes | Yes | The body is an unsafe context. See [Unsafe functions](/docs/language/unsafe/#unsafe-functions) |
-| `eval` | Yes | Yes | Must be evaluable at compile time. See [Eval](/docs/language/eval/) |
-| `async` | Yes | Yes | Asynchronous execution. See [Concurrency](/docs/language/concurrency/) |
-| `panic` | Yes | Yes | May panic; callers must handle. `panic(E1, E2)` declares the set. See [Panic](/docs/language/panic/) |
+| `unsafe` | Yes | Yes | The body is an unsafe context. See [Unsafe functions](https://www.kairolang.org/docs/language/unsafe/#unsafe-functions) |
+| `eval` | Yes | Yes | Must be evaluable at compile time. See [Eval](https://www.kairolang.org/docs/language/eval/) |
+| `async` | Yes | Yes | Asynchronous execution. See [Concurrency](https://www.kairolang.org/docs/language/concurrency/) |
+| `panic` | Yes | Yes | May panic; callers must handle. `panic(E1, E2)` declares the set. See [Panic](https://www.kairolang.org/docs/language/panic/) |
 | `inline` | Yes | Yes | Puts the body in the interface. See [`inline`](#inline) |
-| `final` | | Yes | Prevents override in subclasses. See [Classes](/docs/language/classes-inheritance/#final) |
+| `final` | | Yes | Prevents override in subclasses. See [Classes](https://www.kairolang.org/docs/language/classes-inheritance/#final) |
 
 ### `inline`
 
-`inline` puts the body in the interface: importers compile it themselves. Use it for small functions on hot paths, and for functions the compiler calls on your behalf ([coroutine promises and awaiters](/docs/language/concurrency/#custom-awaitables)).
+`inline` puts the body in the interface: importers compile it themselves. Use it for small functions on hot paths, and for functions the compiler calls on your behalf ([coroutine promises and awaiters](https://www.kairolang.org/docs/language/concurrency/#custom-awaitables)).
 
 ```kairo
 pub inline fn twice(x: i32) -> i32 { return x * 2 }
@@ -44,7 +44,7 @@ Every module that can see the declaration gets the definition and compiles it, s
 
 ### Const functions
 
-A free function marked `const` after its parameters, `fn f(...) const`, reads strictly its inputs: no global memory, nothing through a pointer. It is a function in the mathematical sense, like `sin` or `abs`, and the compiler may merge two calls with the same arguments, hoist a call out of a loop, or drop one whose result is unused. In LLVM IR it is `memory(none)`. A function that keeps this promise without writing `const` is found and treated the same way by default ([function hints](/docs/language/attributes-builtin/#function-hints); `-fno-infer-purity` turns it off).
+A free function marked `const` after its parameters, `fn f(...) const`, reads strictly its inputs: no global memory, nothing through a pointer. It is a function in the mathematical sense, like `sin` or `abs`, and the compiler may merge two calls with the same arguments, hoist a call out of a loop, or drop one whose result is unused. In LLVM IR it is `memory(none)`. A function that keeps this promise without writing `const` is found and treated the same way by default ([function hints](https://www.kairolang.org/docs/language/attributes-builtin/#function-hints); `-fno-infer-purity` turns it off).
 
 ```kairo
 fn lerp(a: f64, b: f64, t: f64) const -> f64 {
@@ -54,7 +54,7 @@ fn lerp(a: f64, b: f64, t: f64) const -> f64 {
 
 Because the optimizer acts on the promise without looking, the compiler checks it. A const function must return a value (on a function without a result the promise means nothing, and the compiler offers to remove it), must not be `-> !` or `@unwind`, and its result type must not own memory (a `string`, a vector, a record holding one). In its body these are errors:
 
-- reading or writing a global or `static` variable (an [`eval`](/docs/language/eval/) constant is a compile-time value, not memory, and is allowed);
+- reading or writing a global or `static` variable (an [`eval`](https://www.kairolang.org/docs/language/eval/) constant is a compile-time value, not memory, and is allowed);
 - dereferencing a pointer: `*p`, `p->field`, or indexing a pointer with `p[i]`;
 - reading a parameter passed by reference: `@inout`, `@move`, or a `const` parameter of a class or struct type. A by-value parameter is a copy and may be read, fields included;
 - calling a function that is not itself const, an `eval fn` or a side-effect-free compiler intrinsic (a hint such as `__builtin_expect` or `__builtin_unpredictable`, or a bit intrinsic: `__builtin_ctz`, `__builtin_clz`, `__builtin_popcount`, `__builtin_bswap`, `__builtin_rotl`, `__builtin_rotr`; not `__builtin_trap` or the memory and atomic intrinsics). A user operator is a call too, including the two you do not write as one: the `@implicit op as` an implicit conversion runs, and the `op ==` a `match` pattern runs when it compares a value against a constant. A call through a function value or an interface requirement is always an error;
@@ -63,7 +63,7 @@ Because the optimizer acts on the promise without looking, the compiler checks i
 - a `for ... in` loop over anything but a range (`0..n`) or a fixed-size array: the iterator calls it makes are not checked;
 - `delete`, inline C++, `spawn`, `thread` and `await`.
 
-[`panic`](/docs/language/panic/) is allowed: it returns an error value, it does not unwind.
+[`panic`](https://www.kairolang.org/docs/language/panic/) is allowed: it returns an error value, it does not unwind.
 
 Each error carries a note on the function's head: `'lerp' is const: it may read only its own inputs`.
 
@@ -78,7 +78,7 @@ class Vec2 {
 }
 ```
 
-A function that may read globals or pointed-to memory, but writes nothing, is [`@pure`](/docs/language/attributes-builtin/#function-hints) instead.
+A function that may read globals or pointed-to memory, but writes nothing, is [`@pure`](https://www.kairolang.org/docs/language/attributes-builtin/#function-hints) instead.
 
 ### Modifier compatibility
 
@@ -115,7 +115,7 @@ priv fn internal_helper() { /* ... */ }
 prot fn library_helper()  { /* ... */ }
 ```
 
-See [Modules](/docs/language/modules/#visibility-on-top-level-declarations) for how visibility interacts with imports. Methods follow the member rules in [Classes](/docs/language/classes/#default-visibility).
+See [Modules](https://www.kairolang.org/docs/language/modules/#visibility-on-top-level-declarations) for how visibility interacts with imports. Methods follow the member rules in [Classes](https://www.kairolang.org/docs/language/classes/#default-visibility).
 
 ---
 
@@ -125,11 +125,11 @@ ABI modifiers control name mangling, dispatch mechanism, and symbol visibility a
 
 | Modifier | Description |
 |---|---|
-| `ffi "c"` | C linkage no name mangling. See [C/C++ Interop](/docs/language/c-cpp/) |
-| `ffi "c++"` | C++ linkage Itanium or MSVC mangling. See [C/C++ Interop](/docs/language/c-cpp/) |
+| `ffi "c"` | C linkage no name mangling. See [C/C++ Interop](https://www.kairolang.org/docs/language/c-cpp/) |
+| `ffi "c++"` | C++ linkage Itanium or MSVC mangling. See [C/C++ Interop](https://www.kairolang.org/docs/language/c-cpp/) |
 | `static` | Internal linkage; no vtable dispatch. Cannot be `virtual` or `override` |
-| `virtual` | Dynamic dispatch via vtable. See [Classes](/docs/language/classes-inheritance/#virtual-dispatch) |
-| `override` | Overrides a `virtual` method from a [base class](/docs/language/classes-inheritance/#inheritance); implies `virtual` |
+| `virtual` | Dynamic dispatch via vtable. See [Classes](https://www.kairolang.org/docs/language/classes-inheritance/#virtual-dispatch) |
+| `override` | Overrides a `virtual` method from a [base class](https://www.kairolang.org/docs/language/classes-inheritance/#inheritance); implies `virtual` |
 
 `static`, `virtual`, and `override` are mutually exclusive with each other. `ffi` can be combined with any of them.
 
@@ -173,7 +173,7 @@ fn is_odd(n: u32) -> bool  = if n == 0 => false else => is_even(n - 1)
 
 Forward declarations are used when the definition lives elsewhere:
 
-- **FFI imports** the body is provided by a C or C++ library. See [C/C++ Interop](/docs/language/c-cpp/).
+- **FFI imports** the body is provided by a C or C++ library. See [C/C++ Interop](https://www.kairolang.org/docs/language/c-cpp/).
 - **Separate translation units** the declaration is visible to callers; the definition is linked in from another `.k` file.
 - **Out-of-line class methods** declared in the class body, defined outside it using the `Class::method` qualified-name syntax:
 
@@ -193,7 +193,7 @@ Forward declarations are used when the definition lives elsewhere:
     fn Parser::peek(const self) -> Token = self.tokens[self.pos]
     ```
 
-    See [Classes](/docs/language/classes-out-of-line/#forward-declarations-and-out-of-line-definitions) for the full rules.
+    See [Classes](https://www.kairolang.org/docs/language/classes-out-of-line/#forward-declarations-and-out-of-line-definitions) for the full rules.
 
 ### Signature matching
 
@@ -204,7 +204,7 @@ When a definition follows a forward declaration, the two must match exactly:
 - ABI linkage (`ffi "c"`, `ffi "c++"`, `static`, `virtual`, `override`)
 - Calling convention (`@preserve_most`, `@preserve_all`, `@preserve_none`, or none); see [Calling conventions](#calling-conventions)
 
-Parameter names may differ; the definition's names are used in the body. So may the names of generic parameters: `fn <T impl Graph> g(x: T) -> i32` and a later `fn <U impl Graph> g(x: U) -> i32 { ... }` are one function. Their bounds may not: a declaration and its definition must name the same bounds for each generic parameter. (Two generic functions that both have bodies and differ only in their bounds are two overloads.) Defaults are not part of the match: each parameter's default may be written on any one declaration, and it applies to every call (see [Defaults apply to the whole function](/docs/language/functions-parameters/#defaults-apply-to-the-whole-function)).
+Parameter names may differ; the definition's names are used in the body. So may the names of generic parameters: `fn <T impl Graph> g(x: T) -> i32` and a later `fn <U impl Graph> g(x: U) -> i32 { ... }` are one function. Their bounds may not: a declaration and its definition must name the same bounds for each generic parameter. (Two generic functions that both have bodies and differ only in their bounds are two overloads.) Defaults are not part of the match: each parameter's default may be written on any one declaration, and it applies to every call (see [Defaults apply to the whole function](https://www.kairolang.org/docs/language/functions-parameters/#defaults-apply-to-the-whole-function)).
 
 A mismatch in any other element is a compile error.
 
@@ -250,12 +250,12 @@ None of them changes inlining: the optimizer may still inline the function, and 
 
 ### Rules
 
-- **One per function.** Two different conventions on one function is an error naming both ([SC133E](/docs/language/diagnostics/#sc133e)).
+- **One per function.** Two different conventions on one function is an error naming both ([SC133E](https://www.kairolang.org/docs/language/diagnostics/#sc133e)).
 - **Every declaration agrees.** A forward declaration and its definition, or an in-class declaration and its out-of-line definition, carry the same convention ([Signature matching](#signature-matching)). A convention alone never makes two declarations distinct overloads: the same signature with a different convention is a redeclaration error.
-- **Not on functions called by code Kairo does not write**: a constructor, a destructor (`op finally`), any operator, `main`, a generator, an `async` function, a closure or an `eval fn` ([SC134E](/docs/language/diagnostics/#sc134e)).
-- **One convention per override set.** A `virtual` or `override` method may carry a convention only if every method it overrides or is overridden by carries the same one ([SC135E](/docs/language/diagnostics/#sc135e)).
-- **Not across the C/C++ boundary.** GCC has no spelling for these conventions, so a function C or C++ can see may not carry one: an `ffi "c"` / `ffi "c++"` declaration, or any function that is not `priv`, written or by default (an unmarked function is `priv` when no `module.k` is above its file; under one it is `prot` and is in the header). Such a function is in the module's emitted C++ header and its `#include "x.k"` interface. A `priv` or local function is fine ([SC136E](/docs/language/diagnostics/#sc136e)).
-- **x86-64 and AArch64 only**, on any operating system. On any other target the attribute is an error, never silently ignored ([SC137E](/docs/language/diagnostics/#sc137e)).
+- **Not on functions called by code Kairo does not write**: a constructor, a destructor (`op finally`), any operator, `main`, a generator, an `async` function, a closure or an `eval fn` ([SC134E](https://www.kairolang.org/docs/language/diagnostics/#sc134e)).
+- **One convention per override set.** A `virtual` or `override` method may carry a convention only if every method it overrides or is overridden by carries the same one ([SC135E](https://www.kairolang.org/docs/language/diagnostics/#sc135e)).
+- **Not across the C/C++ boundary.** GCC has no spelling for these conventions, so a function C or C++ can see may not carry one: an `ffi "c"` / `ffi "c++"` declaration, or any function that is not `priv`, written or by default (an unmarked function is `priv` when no `module.k` is above its file; under one it is `prot` and is in the header). Such a function is in the module's emitted C++ header and its `#include "x.k"` interface. A `priv` or local function is fine ([SC136E](https://www.kairolang.org/docs/language/diagnostics/#sc136e)).
+- **x86-64 and AArch64 only**, on any operating system. On any other target the attribute is an error, never silently ignored ([SC137E](https://www.kairolang.org/docs/language/diagnostics/#sc137e)).
 
 ### In a function type
 
@@ -263,7 +263,7 @@ The convention is part of a function's type: `fn(usize, usize) @preserve_most ->
 
 ### Stability across LLVM versions
 
-LLVM documents these conventions as not stable across releases. Every object that defines or calls a function with one records which conventions it uses and the LLVM major that compiled it in its [ABI note](/docs/language/c-cpp-abi/#link-time-abi-verification), and `kld` refuses to link two such objects built by different LLVM majors:
+LLVM documents these conventions as not stable across releases. Every object that defines or calls a function with one records which conventions it uses and the LLVM major that compiled it in its [ABI note](https://www.kairolang.org/docs/language/c-cpp-abi/#link-time-abi-verification), and `kld` refuses to link two such objects built by different LLVM majors:
 
 ```
 error: '@preserve_most' is used by a.o (LLVM 22) and b.o (LLVM 23); this calling convention is not stable across LLVM versions; rebuild both
@@ -273,13 +273,13 @@ Objects that use none of the conventions are never compared.
 
 ## See also
 
-- [Functions](/docs/language/functions/)
-- [Default, Named, and Variadic Parameters](/docs/language/functions-parameters/)
-- [Parameter Passing Modes](/docs/language/functions-parameter-modes/)
-- [Function Overloading](/docs/language/functions-overloading/)
-- [Generators](/docs/language/functions-generators/)
-- [Modules](/docs/language/modules/)
-- [Classes](/docs/language/classes/)
-- [C/C++ Interop](/docs/language/c-cpp/)
-- [Eval](/docs/language/eval/)
-- [Panic](/docs/language/panic/)
+- [Functions](https://www.kairolang.org/docs/language/functions/)
+- [Default, Named, and Variadic Parameters](https://www.kairolang.org/docs/language/functions-parameters/)
+- [Parameter Passing Modes](https://www.kairolang.org/docs/language/functions-parameter-modes/)
+- [Function Overloading](https://www.kairolang.org/docs/language/functions-overloading/)
+- [Generators](https://www.kairolang.org/docs/language/functions-generators/)
+- [Modules](https://www.kairolang.org/docs/language/modules/)
+- [Classes](https://www.kairolang.org/docs/language/classes/)
+- [C/C++ Interop](https://www.kairolang.org/docs/language/c-cpp/)
+- [Eval](https://www.kairolang.org/docs/language/eval/)
+- [Panic](https://www.kairolang.org/docs/language/panic/)

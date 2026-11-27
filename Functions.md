@@ -5,11 +5,11 @@ Functions in Kairo follow a consistent declaration syntax for both free function
 
 ## In this section
 
-- [Default, Named, and Variadic Parameters](/docs/language/functions-parameters/)
-- [Parameter Passing Modes](/docs/language/functions-parameter-modes/)
-- [Function Overloading](/docs/language/functions-overloading/)
-- [Generators](/docs/language/functions-generators/)
-- [Function Declarations](/docs/language/functions-declarations/): modifiers, visibility, ABI and linkage, forward declarations
+- [Default, Named, and Variadic Parameters](https://www.kairolang.org/docs/language/functions-parameters/)
+- [Parameter Passing Modes](https://www.kairolang.org/docs/language/functions-parameter-modes/)
+- [Function Overloading](https://www.kairolang.org/docs/language/functions-overloading/)
+- [Generators](https://www.kairolang.org/docs/language/functions-generators/)
+- [Function Declarations](https://www.kairolang.org/docs/language/functions-declarations/): modifiers, visibility, ABI and linkage, forward declarations
 
 ---
 
@@ -55,9 +55,9 @@ fn greet(name: string, loud: bool) {
 }
 ```
 
-Default parameters, named arguments, and variadic functions are covered in [Default, Named, and Variadic Parameters](/docs/language/functions-parameters/).
+Default parameters, named arguments, and variadic functions are covered in [Default, Named, and Variadic Parameters](https://www.kairolang.org/docs/language/functions-parameters/).
 
-Parameter passing modes are covered in [Parameter Passing Modes](/docs/language/functions-parameter-modes/#parameter-passing-modes).
+Parameter passing modes are covered in [Parameter Passing Modes](https://www.kairolang.org/docs/language/functions-parameter-modes/#parameter-passing-modes).
 
 ---
 
@@ -87,7 +87,7 @@ fn log_explicit(msg: string) -> void {   // equivalent
 
 ### Arrays are not returned
 
-A function cannot return a fixed array `[T; N]` by value. Return a vector `[T]`, or fill an [`@inout` parameter](/docs/language/functions-parameter-modes/):
+A function cannot return a fixed array `[T; N]` by value. Return a vector `[T]`, or fill an [`@inout` parameter](https://www.kairolang.org/docs/language/functions-parameter-modes/):
 
 ```kairo
 fn make() -> [i32; 3] { ... }           // compile error: 'make' returns an array
@@ -97,7 +97,7 @@ fn make(@inout out: [i32; 3]) {         // ok: the caller owns the array
 }
 ```
 
-Returning a slice literal is also an error, because the literal's storage ends with the function. See [Primitives](/docs/language/collections/#how-long-a-slice-literals-storage-lives).
+Returning a slice literal is also an error, because the literal's storage ends with the function. See [Primitives](https://www.kairolang.org/docs/language/collections/#how-long-a-slice-literals-storage-lives).
 
 ### No-return `!`
 
@@ -116,7 +116,7 @@ fn event_loop() -> ! {
 }
 ```
 
-`!` is the **[no-return type](/docs/language/type-system/#the-never-type-)**. It is a subtype of every type, meaning it can appear anywhere a value is expected:
+`!` is the **[no-return type](https://www.kairolang.org/docs/language/type-system/#the-never-type-)**. It is a subtype of every type, meaning it can appear anywhere a value is expected:
 
 ```kairo
 var x: i32 = if valid => compute() else => fatal("bad state")
@@ -124,9 +124,9 @@ var x: i32 = if valid => compute() else => fatal("bad state")
 ```
 
 > [!WARNING]
-> No-return functions cannot have a [`panic` specifier](/docs/language/panic/#the-panic-specifier). Since `panic` acts as an alternative return path, it contradicts the guarantee that the function never returns. The compiler rejects `fn f() panic -> !`.
+> No-return functions cannot have a [`panic` specifier](https://www.kairolang.org/docs/language/panic/#the-panic-specifier). Since `panic` acts as an alternative return path, it contradicts the guarantee that the function never returns. The compiler rejects `fn f() panic -> !`.
 
-Special return types and generators are covered in [Generators](/docs/language/functions-generators/).
+Special return types and generators are covered in [Generators](https://www.kairolang.org/docs/language/functions-generators/).
 
 ---
 
@@ -140,7 +140,7 @@ fn square(x: f64) -> f64 = x * x
 fn greeting(name: string) -> string = f"Hello, {name}!"
 ```
 
-The return type annotation is optional for expression-bodied functions it is inferred from the expression when omitted. This is the only form of [return type inference](/docs/language/type-system/#return-type-inference) in Kairo; block-bodied functions always require an explicit return type (or default to `void`).
+The return type annotation is optional for expression-bodied functions it is inferred from the expression when omitted. This is the only form of [return type inference](https://www.kairolang.org/docs/language/type-system/#return-type-inference) in Kairo; block-bodied functions always require an explicit return type (or default to `void`).
 
 ```kairo
 fn add(a: i32, b: i32) = a + b              // inferred as i32
@@ -177,13 +177,13 @@ Early returns are permitted anywhere in a function body. The compiler verifies t
 
 ---
 
-Function overloading is covered in [Function Overloading](/docs/language/functions-overloading/).
+Function overloading is covered in [Function Overloading](https://www.kairolang.org/docs/language/functions-overloading/).
 
 ---
 
 ## Generic Functions
 
-Generic functions declare [type parameters](/docs/language/generics/) in angle brackets before the function name:
+Generic functions declare [type parameters](https://www.kairolang.org/docs/language/generics/) in angle brackets before the function name:
 
 ```kairo
 fn <T> identity(x: T) -> T {
@@ -204,7 +204,7 @@ fn <T derives Serialize> serialize(value: T) -> [byte] {
 ```
 
 > [!NOTE]
-> `impl` checks structural conformance the type satisfies the interface's required method signatures without needing an explicit `impl` declaration. `derives` checks polymorphic inheritance the type is a subclass of the specified class. See [Interfaces](/docs/language/interfaces/) and [Requires Clauses](/docs/language/requires/) for details.
+> `impl` checks structural conformance the type satisfies the interface's required method signatures without needing an explicit `impl` declaration. `derives` checks polymorphic inheritance the type is a subclass of the specified class. See [Interfaces](https://www.kairolang.org/docs/language/interfaces/) and [Requires Clauses](https://www.kairolang.org/docs/language/requires/) for details.
 
 ### Requires Clauses
 
@@ -216,17 +216,17 @@ fn <T impl ToString> print_value(value: T) requires sizeof T <= 64 {
 }
 ```
 
-`requires` is a compile-time gate: the condition must hold at compile time or the program does not compile. There is no runtime fallback and no dispatch. See [Requires Clauses](/docs/language/requires/) for the full constraint system and [Where Clauses](/docs/language/where/) for runtime-conditional overload dispatch.
+`requires` is a compile-time gate: the condition must hold at compile time or the program does not compile. There is no runtime fallback and no dispatch. See [Requires Clauses](https://www.kairolang.org/docs/language/requires/) for the full constraint system and [Where Clauses](https://www.kairolang.org/docs/language/where/) for runtime-conditional overload dispatch.
 
 ---
 
-Function modifiers, visibility, ABI and linkage, and forward declarations are covered in [Function Declarations](/docs/language/functions-declarations/).
+Function modifiers, visibility, ABI and linkage, and forward declarations are covered in [Function Declarations](https://www.kairolang.org/docs/language/functions-declarations/).
 
 ---
 
 ## Function Pointers
 
-Functions are first-class values. The type of a [function pointer](/docs/language/pointers/#function-pointers) is `fn(ParamTypes) -> ReturnType`:
+Functions are first-class values. The type of a [function pointer](https://www.kairolang.org/docs/language/pointers/#function-pointers) is `fn(ParamTypes) -> ReturnType`:
 
 ```kairo
 fn add(a: i32, b: i32) -> i32 = a + b
@@ -239,7 +239,7 @@ f = sub
 f(10, 3)  // 7
 ```
 
-A `fn(...)` value holds a function or a [closure](/docs/language/closures/), including one that captures variables. Where only a plain function pointer will do (a C callback, a table of functions called often), write the raw type `unsafe fn(ParamTypes) -> ReturnType`. It is one machine word and is called directly, and a named function or a closure that captures nothing converts to it. A raw pointer converts to a `fn(...)` value, but a `fn(...)` value does not convert back. See [Function Types](/docs/language/type-system/#function-types).
+A `fn(...)` value holds a function or a [closure](https://www.kairolang.org/docs/language/closures/), including one that captures variables. Where only a plain function pointer will do (a C callback, a table of functions called often), write the raw type `unsafe fn(ParamTypes) -> ReturnType`. It is one machine word and is called directly, and a named function or a closure that captures nothing converts to it. A raw pointer converts to a `fn(...)` value, but a `fn(...)` value does not convert back. See [Function Types](https://www.kairolang.org/docs/language/type-system/#function-types).
 
 ```kairo
 struct Handlers {
@@ -247,9 +247,9 @@ struct Handlers {
 }
 ```
 
-A function type for a function that may [panic](/docs/language/panic/) must declare its panic set: `fn(string) panic(IOError) -> i32`, not a bare `panic`, since a type has no body to infer the set from. A function converts to such a type when its own set is a subset of the declared one; a function that doesn't panic converts to any panicking function type. See [Declared Panic Sets](/docs/language/panic/#declared-panic-sets).
+A function type for a function that may [panic](https://www.kairolang.org/docs/language/panic/) must declare its panic set: `fn(string) panic(IOError) -> i32`, not a bare `panic`, since a type has no body to infer the set from. A function converts to such a type when its own set is a subset of the declared one; a function that doesn't panic converts to any panicking function type. See [Declared Panic Sets](https://www.kairolang.org/docs/language/panic/#declared-panic-sets).
 
-Functions can be nested [inner functions](/docs/language/closures/#closures-vs-inner-functions) are scoped to the enclosing function:
+Functions can be nested [inner functions](https://www.kairolang.org/docs/language/closures/#closures-vs-inner-functions) are scoped to the enclosing function:
 
 ```kairo
 fn outer(x: i32) -> i32 {
@@ -271,7 +271,7 @@ var scale = fn (x: i32) -> i32 { return x * multiplier }   // captures multiplie
 scale(10)   // 30
 ```
 
-See [Closures](/docs/language/closures/) for capture modes (`|*|`, `|a, *b|`), lifetime rules, and how closures interact with [Tether](/docs/language/tether/).
+See [Closures](https://www.kairolang.org/docs/language/closures/) for capture modes (`|*|`, `|a, *b|`), lifetime rules, and how closures interact with [Tether](https://www.kairolang.org/docs/language/tether/).
 
 ---
 
@@ -290,7 +290,7 @@ class Vec2 {
 }
 ```
 
-See [Operators](/docs/language/operator-overloading/) for the full list of overloadable operators, special operator syntax (`l++`/`r++`, `op as`, `op in`, `op finally`), and restrictions.
+See [Operators](https://www.kairolang.org/docs/language/operator-overloading/) for the full list of overloadable operators, special operator syntax (`l++`/`r++`, `op as`, `op in`, `op finally`), and restrictions.
 
 ---
 
@@ -340,11 +340,11 @@ fn abort() -> ! { crash!() }
 
 ## See also
 
-- [Default, Named, and Variadic Parameters](/docs/language/functions-parameters/)
-- [Parameter Passing Modes](/docs/language/functions-parameter-modes/)
-- [Function Overloading](/docs/language/functions-overloading/)
-- [Generators](/docs/language/functions-generators/)
-- [Function Declarations](/docs/language/functions-declarations/)
-- [Closures](/docs/language/closures/)
-- [Generics](/docs/language/generics/)
-- [Operator Overloading](/docs/language/operator-overloading/)
+- [Default, Named, and Variadic Parameters](https://www.kairolang.org/docs/language/functions-parameters/)
+- [Parameter Passing Modes](https://www.kairolang.org/docs/language/functions-parameter-modes/)
+- [Function Overloading](https://www.kairolang.org/docs/language/functions-overloading/)
+- [Generators](https://www.kairolang.org/docs/language/functions-generators/)
+- [Function Declarations](https://www.kairolang.org/docs/language/functions-declarations/)
+- [Closures](https://www.kairolang.org/docs/language/closures/)
+- [Generics](https://www.kairolang.org/docs/language/generics/)
+- [Operator Overloading](https://www.kairolang.org/docs/language/operator-overloading/)

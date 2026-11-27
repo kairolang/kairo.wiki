@@ -5,7 +5,7 @@
 
 Kairo ships two drivers, `kairo` and `kcc`, written in Kairo (the compiler compiles itself). Both embed the **same pinned Clang** (an LLVM 23 fork). Neither invokes a system compiler.
 
-A release archive holds `bin/` (`kairo`, `kcc`, `kld`, `kfmt`, `ksys`, `kals`, `llvm-symbolizer`, `llvm-ar`, `llvm-ranlib`, `llvm-lib`) and `lib/` (including `lib/clang/23`). There are no `clang` or `clang++` binaries: `kairo` and `kcc` run clang in-process and `kld` runs lld in-process. The `lib/` tree holds Clang's resource directory with compiler-rt, and the builtin, std and runtime sources). Archives exist for static musl Linux (x86_64, i686, aarch64, armv7, riscv64), Windows (MinGW; x86_64, i686, aarch64, armv7), FreeBSD (x86_64, aarch64), NetBSD (x86_64) and macOS (x86_64 10.15+, arm64 11+); [Installation](/docs/install/#prebuilt-package) lists the file names. Only x86_64 Linux is run by the test suite. `<prefix>/sysroot` holds the host's own prebuilt sysroots; every other target's is built on first use by [ksys](/docs/toolchain/ksys/) from `<prefix>/share/kairo/sysroot` and cached.
+A release archive holds `bin/` (`kairo`, `kcc`, `kld`, `kfmt`, `ksys`, `kals`, `llvm-symbolizer`, `llvm-ar`, `llvm-ranlib`, `llvm-lib`) and `lib/` (including `lib/clang/23`). There are no `clang` or `clang++` binaries: `kairo` and `kcc` run clang in-process and `kld` runs lld in-process. The `lib/` tree holds Clang's resource directory with compiler-rt, and the builtin, std and runtime sources). Archives exist for static musl Linux (x86_64, i686, aarch64, armv7, riscv64), Windows (MinGW; x86_64, i686, aarch64, armv7), FreeBSD (x86_64, aarch64), NetBSD (x86_64) and macOS (x86_64 10.15+, arm64 11+); [Installation](https://www.kairolang.org/docs/install/#prebuilt-package) lists the file names. Only x86_64 Linux is run by the test suite. `<prefix>/sysroot` holds the host's own prebuilt sysroots; every other target's is built on first use by [ksys](https://www.kairolang.org/docs/toolchain/ksys/) from `<prefix>/share/kairo/sysroot` and cached.
 
 ### `kairo`: the Kairo compiler
 
@@ -14,7 +14,7 @@ kairo foo.k              # links ./a.out
 kairo foo.k -o foo       # names the output
 ```
 
-When `foo.k` contains [`ffi "c++" import "header.h"`](/docs/language/imports/#ffi-header-imports), `kairo` runs the pinned Clang's frontend over `header.h` to extract declarations. At the interop boundary, Kairo hands **that same Clang instance** a token stream containing exactly what it would emit if you requested a C++ header for `foo.k`. The compiler that read the header and the compiler that consumes Kairo's declarations are byte-identical, so there is no version skew to reconcile.
+When `foo.k` contains [`ffi "c++" import "header.h"`](https://www.kairolang.org/docs/language/imports/#ffi-header-imports), `kairo` runs the pinned Clang's frontend over `header.h` to extract declarations. At the interop boundary, Kairo hands **that same Clang instance** a token stream containing exactly what it would emit if you requested a C++ header for `foo.k`. The compiler that read the header and the compiler that consumes Kairo's declarations are byte-identical, so there is no version skew to reconcile.
 
 ### `kcc`: the C++ driver
 
@@ -30,7 +30,7 @@ It takes Clang's command line: C, C++, Objective-C(++), `.k`, object and archive
 - **`-Xkairo <word>`** passes one word to the Kairo side untranslated, for settings only `kairo` has (`-Xkairo --cxx-std=c++26`).
 - `kcc --help` and `kcc --version` describe `kcc`, not Clang. `-###` prints each compile job and the link without running them.
 
-`kcc` is the supported way to compile C++ in a Kairo project. Using the system `clang++` or `g++` will usually work, but forfeits the link-time ABI verification described [below](/docs/language/c-cpp-abi/#link-time-abi-verification).
+`kcc` is the supported way to compile C++ in a Kairo project. Using the system `clang++` or `g++` will usually work, but forfeits the link-time ABI verification described [below](https://www.kairolang.org/docs/language/c-cpp-abi/#link-time-abi-verification).
 
 ### Why a pinned Clang
 
@@ -57,11 +57,11 @@ Sysroots are pinned to specific library versions (a particular glibc, a particul
 
 How `--target` finds its sysroot:
 
-- A `--target` uses the sysroot for it, looked up in order: `<prefix>/sysroot/<dir>` beside the compiler (`<prefix>` is the directory above the one holding `kairo`), then the [ksys](/docs/toolchain/ksys/) cache, then a build by `ksys` from the shipped input tree (first use only; `--no-sysroot-build` refuses it with `P009E`).
+- A `--target` uses the sysroot for it, looked up in order: `<prefix>/sysroot/<dir>` beside the compiler (`<prefix>` is the directory above the one holding `kairo`), then the [ksys](https://www.kairolang.org/docs/toolchain/ksys/) cache, then a build by `ksys` from the shipped input tree (first use only; `--no-sysroot-build` refuses it with `P009E`).
 - The folder is matched by target, not by spelling. Vendor, OS version, and LLVM's aliases do not matter, but the sub-architecture does. So `x86_64-pc-windows-msvc` finds `x86_64-windows-msvc`, `x86_64-linux-gnu` finds `x86_64-linux-gnu-glibc2.31`, `aarch64-apple-darwin` finds `arm64-apple-macosx`, and `arm64e` does not match `arm64`.
 - `-m32` / `-m64` look up the architecture they switch to: `--target=x86_64-linux-musl -m32` uses `i686-linux-musl`.
-- A bundled sysroot takes precedence over `--sysroot`, unless `--sysroot-exact` is given: then `--sysroot` is used exactly as written and no bundled or cached sysroot is substituted. With no matching folder, `--sysroot` is used if given; otherwise the compiler warns ([P008W](/docs/language/diagnostics/)) and there are no system headers.
-- A matching folder without a loadable `SYSROOT.toml` is an error: [P007E](/docs/language/diagnostics/#p007e-bundled-sysroot-for-the-target-is-malformed) "bundled sysroot for the target is malformed".
+- A bundled sysroot takes precedence over `--sysroot`, unless `--sysroot-exact` is given: then `--sysroot` is used exactly as written and no bundled or cached sysroot is substituted. With no matching folder, `--sysroot` is used if given; otherwise the compiler warns ([P008W](https://www.kairolang.org/docs/language/diagnostics/)) and there are no system headers.
+- A matching folder without a loadable `SYSROOT.toml` is an error: [P007E](https://www.kairolang.org/docs/language/diagnostics/#p007e-bundled-sysroot-for-the-target-is-malformed) "bundled sysroot for the target is malformed".
 
 ### Host headers and libraries
 
@@ -142,8 +142,8 @@ Kairo links its own libc++. A host C++ library built against GCC's libstdc++ is 
 
 `kcc` is the pinned Clang driver with a preprocessor hook that intercepts `#include` directives. When the included file has a `.k` extension:
 
-1. **Before anything compiles,** `kcc` scans each C++ input, and the project headers it includes, for `#include "*.k"`, resolving each the way Clang will (the including file's directory, then `-iquote`, then `-I`). An `-I` directory is also a Kairo [search directory](/docs/language/modules/#search-directories-and-library-names), so a `.k` found through it has the same module path as when it is imported. Every `.k` found is part of the build whether or not the command line names it. The scan does not preprocess: a `.k` behind `#if 0` is still built, and an include spelled through a macro is not found (it is an error at the include).
-2. **The Kairo compiler analyses the `.k` in the same process** and, at the include, hands Clang a token stream: the file's [`pub` interface](/docs/language/c-cpp-exposing/#what-crosses-an-include) in its [module namespace](/docs/language/modules/#module-paths-are-c-namespaces), plus every template and `inline` body the C++ code compiles itself. No header file is written, and the system and `ffi` headers the interface needs are included ahead of it. Diagnostics in the C++ code point into the `.k`.
+1. **Before anything compiles,** `kcc` scans each C++ input, and the project headers it includes, for `#include "*.k"`, resolving each the way Clang will (the including file's directory, then `-iquote`, then `-I`). An `-I` directory is also a Kairo [search directory](https://www.kairolang.org/docs/language/modules/#search-directories-and-library-names), so a `.k` found through it has the same module path as when it is imported. Every `.k` found is part of the build whether or not the command line names it. The scan does not preprocess: a `.k` behind `#if 0` is still built, and an include spelled through a macro is not found (it is an error at the include).
+2. **The Kairo compiler analyses the `.k` in the same process** and, at the include, hands Clang a token stream: the file's [`pub` interface](https://www.kairolang.org/docs/language/c-cpp-exposing/#what-crosses-an-include) in its [module namespace](https://www.kairolang.org/docs/language/modules/#module-paths-are-c-namespaces), plus every template and `inline` body the C++ code compiles itself. No header file is written, and the system and `ffi` headers the interface needs are included ahead of it. Diagnostics in the C++ code point into the `.k`.
 3. **In a run that links,** the `.k` is compiled to an object and linked with the C++ objects. Under `-c` it is a header to that run, and gets no object of its own (see [Separate compilation](#separate-compilation)).
 
 A `.k` included twice in one translation unit is included once, and two `.k` files that share a module (or the builtin library) share one copy of it. `-E` prints the stream as C++ that compiles on its own. A `.cc` and a `.k` with the same name write `foo.o` and `foo.k.o`.
@@ -211,7 +211,7 @@ kairo my_code.k -c --emit-scope=inputs -o my_code.o --emit-headers gen
 kcc -Igen main.cpp my_code.o -o main
 ```
 
-The final link needs Kairo's builtin library and runtime, which `kcc` supplies. Using a third-party compiler for the link means linking those yourself, and gives up the checks described in [Link-time ABI verification](/docs/language/c-cpp-abi/#link-time-abi-verification).
+The final link needs Kairo's builtin library and runtime, which `kcc` supplies. Using a third-party compiler for the link means linking those yourself, and gives up the checks described in [Link-time ABI verification](https://www.kairolang.org/docs/language/c-cpp-abi/#link-time-abi-verification).
 
 > [!TIP]
 > `kcc` is the simplest path for mixed codebases. The manual workflow is better when Kairo is a dependency consumed by an existing CMake/Meson/Bazel project that manages its own link step.
@@ -235,7 +235,7 @@ An unknown option is an error (`error: unknown argument: '--fno-float-prec'`), a
 
 ### Exceptions
 
-C++ exceptions are on in a Kairo translation unit on a hosted target, and off on a freestanding one (no OS in the triple, `--freestanding`, kernel mode) unless `-fexceptions` is given; `-fno-exceptions` turns them off. Separately, `-funwind` / `-fno-unwind` (the default) decide whether a panic can unwind through Kairo functions: see [Exceptions & Panics](/docs/language/c-cpp-exceptions/#c-exceptions-through-kairo-frames). Use one `-funwind` setting for every Kairo module and `kcc` host in a program.
+C++ exceptions are on in a Kairo translation unit on a hosted target, and off on a freestanding one (no OS in the triple, `--freestanding`, kernel mode) unless `-fexceptions` is given; `-fno-exceptions` turns them off. Separately, `-funwind` / `-fno-unwind` (the default) decide whether a panic can unwind through Kairo functions: see [Exceptions & Panics](https://www.kairolang.org/docs/language/c-cpp-exceptions/#c-exceptions-through-kairo-frames). Use one `-funwind` setting for every Kairo module and `kcc` host in a program.
 
 ### Hardening, symbol and code-model flags
 
@@ -266,11 +266,11 @@ A `kcc` link with no Kairo code (no `.k` input, no `#include` of a `.k`, no Kair
 
 ## See also
 
-- [C & C++ Interoperability](/docs/language/c-cpp/)
-- [Calling C and C++ from Kairo](/docs/language/c-cpp-calling/)
-- [Using Kairo in C++](/docs/language/c-cpp-exposing/)
-- [Allocators & Ownership](/docs/language/c-cpp-memory/)
-- [Exceptions & Panics](/docs/language/c-cpp-exceptions/)
-- [ABI Contract & Verification](/docs/language/c-cpp-abi/)
-- [Diagnostics](/docs/language/diagnostics/)
-- [Modules](/docs/language/modules/)
+- [C & C++ Interoperability](https://www.kairolang.org/docs/language/c-cpp/)
+- [Calling C and C++ from Kairo](https://www.kairolang.org/docs/language/c-cpp-calling/)
+- [Using Kairo in C++](https://www.kairolang.org/docs/language/c-cpp-exposing/)
+- [Allocators & Ownership](https://www.kairolang.org/docs/language/c-cpp-memory/)
+- [Exceptions & Panics](https://www.kairolang.org/docs/language/c-cpp-exceptions/)
+- [ABI Contract & Verification](https://www.kairolang.org/docs/language/c-cpp-abi/)
+- [Diagnostics](https://www.kairolang.org/docs/language/diagnostics/)
+- [Modules](https://www.kairolang.org/docs/language/modules/)

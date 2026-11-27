@@ -7,7 +7,7 @@ Kairo's control flow is block-scoped and brace-delimited. Every statement-form b
 
 ## In this section
 
-- [Pattern Matching](/docs/language/pattern-matching/): `match`, guards, destructuring, ranges, and exhaustiveness.
+- [Pattern Matching](https://www.kairolang.org/docs/language/pattern-matching/): `match`, guards, destructuring, ranges, and exhaustiveness.
 
 ---
 
@@ -25,7 +25,7 @@ if x > 0 {
 }
 ```
 
-Braces are mandatory on all branches. The condition must evaluate to [`bool`](/docs/language/primitives/#bool) no implicit conversion from integers or pointers.
+Braces are mandatory on all branches. The condition must evaluate to [`bool`](https://www.kairolang.org/docs/language/primitives/#bool) no implicit conversion from integers or pointers.
 
 ### `if` as an expression (ternary equivalent)
 
@@ -39,7 +39,7 @@ var z = if a == b => 2 else if b > 2 => 1 else => 0
 
 The form is `if cond => value else if cond => value else => value`. Every arm is one expression, and the final `else` is mandatory. All arms must produce the same type.
 
-When the arms have a [move-only](/docs/language/ownership/#move-types) type, an arm that names a local or a by-value parameter moves it into the value. An arm that names a field, an element, a `const` parameter or a pointer's target is [SC182E](/docs/language/diagnostics/#sc182e-a-value-that-cannot-be-copied-or-moved-out): copy it or borrow it instead.
+When the arms have a [move-only](https://www.kairolang.org/docs/language/ownership/#move-types) type, an arm that names a local or a by-value parameter moves it into the value. An arm that names a field, an element, a `const` parameter or a pointer's target is [SC182E](https://www.kairolang.org/docs/language/diagnostics/#sc182e-a-value-that-cannot-be-copied-or-moved-out): copy it or borrow it instead.
 
 ```kairo
 fn pick(c: bool, m: M) -> M {
@@ -53,7 +53,7 @@ fn field(c: bool, h: *H) -> M {
 
 #### Arms are expressions, not blocks
 
-A braced arm is an error ([S073E](/docs/language/diagnostics/#s073e-braced-value-arm-in-an-if-try-or-match-expression)), and the compiler offers a fix-it. An arm needs a value: `=>` with nothing after it is an error. For several statements, use a [statement expression](/docs/language/operators/#statement-expressions): So is `=>` followed by braces, in an `if` or a `match` arm: `=> { e }` loses its braces and `=> { x(); y(); }` loses its `=>` (the fix-it does either). A one-element set as an arm's value takes a trailing comma, `=> { e, }`; two or more elements and map literals are unaffected.
+A braced arm is an error ([S073E](https://www.kairolang.org/docs/language/diagnostics/#s073e-braced-value-arm-in-an-if-try-or-match-expression)), and the compiler offers a fix-it. An arm needs a value: `=>` with nothing after it is an error. For several statements, use a [statement expression](https://www.kairolang.org/docs/language/operators/#statement-expressions): So is `=>` followed by braces, in an `if` or a `match` arm: `=> { e }` loses its braces and `=> { x(); y(); }` loses its `=>` (the fix-it does either). A one-element set as an arm's value takes a trailing comma, `=> { e, }`; two or more elements and map literals are unaffected.
 
 ```kairo
 var v = if ready => ({ var t = load(); t.normalize(); (t.value); }) else => 0
@@ -73,7 +73,7 @@ An arm stops at `,`, `)`, `]`, `}`, and the end of the line, so call arguments w
 draw(if wide => 80 else => 40, height)
 ```
 
-Using an `if` as the operand of an operator is legal, but it produces a warning ([S078W](/docs/language/diagnostics/#s078w-if-or-try-expression-as-an-operators-operand)). Parenthesize it:
+Using an `if` as the operand of an operator is legal, but it produces a warning ([S078W](https://www.kairolang.org/docs/language/diagnostics/#s078w-if-or-try-expression-as-an-operators-operand)). Parenthesize it:
 
 ```kairo
 var w = base + (if wide => 80 else => 40)
@@ -96,7 +96,7 @@ Inside an arm the ordinary rule applies: break after an operator, not before it.
 
 #### Nesting
 
-A nested `if` in any arm except the last must be in parentheses, and so must an `if` used as a condition. Otherwise it is a compile error ([S077E](/docs/language/diagnostics/#s077e-nested-if-or-try-expression-must-be-parenthesized)), and the compiler offers a fix-it. A nested `if` in the final `else` arm is allowed, but write it as `else if`: `else => if` produces a warning ([S079W](/docs/language/diagnostics/#s079w--between-else-and-if-is-redundant)).
+A nested `if` in any arm except the last must be in parentheses, and so must an `if` used as a condition. Otherwise it is a compile error ([S077E](https://www.kairolang.org/docs/language/diagnostics/#s077e-nested-if-or-try-expression-must-be-parenthesized)), and the compiler offers a fix-it. A nested `if` in the final `else` arm is allowed, but write it as `else if`: `else => if` produces a warning ([S079W](https://www.kairolang.org/docs/language/diagnostics/#s079w--between-else-and-if-is-redundant)).
 
 ```kairo
 var r = if a => (if b => 1 else => 2) else => 3     // ok
@@ -130,7 +130,7 @@ if condition {
 
 ## `match`
 
-`match` is covered in [Pattern Matching](/docs/language/pattern-matching/).
+`match` is covered in [Pattern Matching](https://www.kairolang.org/docs/language/pattern-matching/).
 
 ---
 
@@ -154,7 +154,7 @@ for item in collection {
 }
 ```
 
-The range operators `..` and `..=` produce a `Range` object that implements the iterator protocol. Any type that defines `fn op in (self) -> yield T` is iterable. Defining `begin()` and `end()` on a Kairo class does not make it iterable. See [Operators](/docs/language/operators/#ranges) for the `Step` interface and [Operators](/docs/language/operator-overloading/#special-operators) for the `op in` overload. A `const` iterable uses `op in (const self)`, and so does any loop over a mutable iterable that has no `*x` binder, so a by-value parameter a loop only reads is passed by reference; a type whose `op in` takes `self` cannot be iterated through a const value (SC063E). A plain binder is a copy of each element of a copyable type; a binder of a non-copyable element borrows it read-only, and a `const` binder always borrows. A binder with a written type converts into a new value, as `var y: T = elem` does.
+The range operators `..` and `..=` produce a `Range` object that implements the iterator protocol. Any type that defines `fn op in (self) -> yield T` is iterable. Defining `begin()` and `end()` on a Kairo class does not make it iterable. See [Operators](https://www.kairolang.org/docs/language/operators/#ranges) for the `Step` interface and [Operators](https://www.kairolang.org/docs/language/operator-overloading/#special-operators) for the `op in` overload. A `const` iterable uses `op in (const self)`, and so does any loop over a mutable iterable that has no `*x` binder, so a by-value parameter a loop only reads is passed by reference; a type whose `op in` takes `self` cannot be iterated through a const value (SC063E). A plain binder is a copy of each element of a copyable type; a binder of a non-copyable element borrows it read-only, and a `const` binder always borrows. A binder with a written type converts into a new value, as `var y: T = elem` does.
 
 ```kairo
 for y: i64 in xs { }     // converts each element to i64
@@ -164,13 +164,13 @@ for s in names { }       // borrows when string is not copyable here
 
 Over a generator (a call of a `-> yield T` function, or a `Yield<T>` value) a move-only element is moved into the binder instead: the generator gives each value up when it is resumed. The binder is then an ordinary variable; it can be passed on, and reading it after that is SC052E. Bind `*x` for the element's address. Over a generator whose declaration yields a pointer (`-> yield *T`, such as a map's `keys()`, which yields `*const K`), a single `*k` or `const *k` binder is the pointer the generator yielded, as over an `op in` that yields `*T`: `k->copy()` copies the key, `k.copy()` the pointer. A plain binder there is the pointer itself.
 
-An [imported C++ class](/docs/language/c-cpp-calling/) iterates the way a C++ range-based `for` does: through its member `begin()` and `end()`, or else through free `begin()` and `end()` functions found by argument-dependent lookup.
+An [imported C++ class](https://www.kairolang.org/docs/language/c-cpp-calling/) iterates the way a C++ range-based `for` does: through its member `begin()` and `end()`, or else through free `begin()` and `end()` functions found by argument-dependent lookup.
 
 The header expression is evaluated once. The temporaries a call in it creates live until the loop ends: the object a method is called on, a value passed to a `const` parameter, and what those are built from. `for line in read_file(path).lines()` and `for part in text.split(';')` are safe, because the generator reads its receiver and its pattern on every step. Each is destroyed once, after the last iteration, however the loop is left. A temporary created inside an `if`, `&&`, `||` or `??` arm of the header, or as an element of an array literal header, ends before the loop starts; bind it to a variable first.
 
 ### Multi-variable iteration
 
-If the collection yields [tuples](/docs/language/collections/#tuples-t1-t2-), [destructure](/docs/language/variables/#destructuring) directly in the loop header:
+If the collection yields [tuples](https://www.kairolang.org/docs/language/collections/#tuples-t1-t2-), [destructure](https://www.kairolang.org/docs/language/variables/#destructuring) directly in the loop header:
 
 ```kairo
 for (key, value) in some_map {
@@ -249,7 +249,7 @@ outer: for i in 0..10 {
 }
 ```
 
-Labels follow the same [naming conventions](/docs/language/variables/#naming-conventions) as variables (`snake_case`). `break` and `continue` without a label target the innermost enclosing loop.
+Labels follow the same [naming conventions](https://www.kairolang.org/docs/language/variables/#naming-conventions) as variables (`snake_case`). `break` and `continue` without a label target the innermost enclosing loop.
 
 ---
 
@@ -270,7 +270,7 @@ Labels follow the same [naming conventions](/docs/language/variables/#naming-con
 
 ### `try` / `catch`
 
-`try`/`catch` handles panics from functions annotated with the `panic` specifier. The compiler statically verifies that `catch` blocks cover all panic types that can propagate from the `try` body uncovered types are a compile error. See [Panic](/docs/language/panic/) for the full panic model.
+`try`/`catch` handles panics from functions annotated with the `panic` specifier. The compiler statically verifies that `catch` blocks cover all panic types that can propagate from the `try` body uncovered types are a compile error. See [Panic](https://www.kairolang.org/docs/language/panic/) for the full panic model.
 
 ```kairo
 try {
@@ -281,7 +281,7 @@ try {
 }
 ```
 
-Catch blocks can filter by specific error types. An error type is any movable type; it may define [`op panic`](/docs/language/operator-overloading/#op-panic) to give itself a message. The compiler checks exhaustiveness against the panic sets of the called functions:
+Catch blocks can filter by specific error types. An error type is any movable type; it may define [`op panic`](https://www.kairolang.org/docs/language/operator-overloading/#op-panic) to give itself a message. The compiler checks exhaustiveness against the panic sets of the called functions:
 
 ```kairo
 struct IOError {
@@ -305,7 +305,7 @@ try {
 }
 ```
 
-A bare `catch` (no type) acts as a catch-all and satisfies exhaustiveness for any remaining types. Each typed arm catches exactly its type, with no subtyping between error types; an arm for a type the body cannot panic with is a warning. See [Panic](/docs/language/panic/#arms-match-exact-types).
+A bare `catch` (no type) acts as a catch-all and satisfies exhaustiveness for any remaining types. Each typed arm catches exactly its type, with no subtyping between error types; an arm for a type the body cannot panic with is a warning. See [Panic](https://www.kairolang.org/docs/language/panic/#arms-match-exact-types).
 
 ### `try`/`catch` as an expression
 
@@ -362,7 +362,7 @@ fn work() {
 }
 ```
 
-A `finally` directly after a `try`/`catch` is a [warning](/docs/language/diagnostics/#sc001w-finally-runs-when-the-enclosing-block-exits-like-any-finally-not-when-the-try-before-it-finishes) for that reason. To clean up as soon as the `try` is done, on every way out of it, register the `finally` first, in a block of its own: `{ finally { release_resource() } try { ... } catch { ... } }`.
+A `finally` directly after a `try`/`catch` is a [warning](https://www.kairolang.org/docs/language/diagnostics/#sc001w-finally-runs-when-the-enclosing-block-exits-like-any-finally-not-when-the-try-before-it-finishes) for that reason. To clean up as soon as the `try` is done, on every way out of it, register the `finally` first, in a block of its own: `{ finally { release_resource() } try { ... } catch { ... } }`.
 
 ### Standalone `finally` (scope exit)
 
@@ -383,7 +383,7 @@ fn process_file(path: string) panic -> void {
 }
 ```
 
-A standalone `finally` behaves like the [destructor](/docs/language/classes-lifecycle/#destructors---op-finally) (`fn op finally(self)`) of a local declared at the same point (the compiler lowers it to exactly that):
+A standalone `finally` behaves like the [destructor](https://www.kairolang.org/docs/language/classes-lifecycle/#destructors---op-finally) (`fn op finally(self)`) of a local declared at the same point (the compiler lowers it to exactly that):
 
 - **It is tied to the enclosing block, not the function.** A `finally` inside an `if` body or a loop body runs when that block ends. In a loop it runs at the end of every iteration that reached it.
 - **It only runs if execution reached it.** A `return` or panic before the `finally` statement skips it, just as a local that was never declared is never destroyed.
@@ -428,7 +428,7 @@ The `-fassert-mode` compiler flag replaces the default failure behavior:
 
 | Mode | Behavior |
 |---|---|
-| `crash`  | Crashes with the provided message or a generated diagnostic: prints it with the source location and terminates, like [`crash!()`](/docs/language/panic/#main-and-crash). A failed assert is never a [panic](/docs/language/panic/): it joins no panic set and cannot be caught |
+| `crash`  | Crashes with the provided message or a generated diagnostic: prints it with the source location and terminates, like [`crash!()`](https://www.kairolang.org/docs/language/panic/#main-and-crash). A failed assert is never a [panic](https://www.kairolang.org/docs/language/panic/): it joins no panic set and cannot be caught |
 | `return` | Returns a default-constructed value of the function's return type |
 | `log` | Logs the assertion failure and continues execution |
 
@@ -441,7 +441,7 @@ Asserts cannot appear at file scope they are only valid inside function bodies.
 
 ## `panic`
 
-`panic` is a statement that raises an error from the current function: the function returns the error to its caller instead of a value. Functions that can panic must be annotated with the `panic` specifier in their signature, and the compiler enforces that callers handle the panic via `try`/`catch` or propagate it. The value panicked can be of any movable type (see [Error Types](/docs/language/panic/#error-types)).
+`panic` is a statement that raises an error from the current function: the function returns the error to its caller instead of a value. Functions that can panic must be annotated with the `panic` specifier in their signature, and the compiler enforces that callers handle the panic via `try`/`catch` or propagate it. The value panicked can be of any movable type (see [Error Types](https://www.kairolang.org/docs/language/panic/#error-types)).
 
 ```kairo
 struct DivideByZero {
@@ -456,7 +456,7 @@ fn divide(a: i32, b: i32) panic -> i32 {
 }
 ```
 
-A panic never stops the program: an error can't reach `main` unhandled. To stop the program, use `crash!()`. See [Panic](/docs/language/panic/) for the full panic model, including panic sets, `main` and `crash!`, and the zero-cost codegen strategy.
+A panic never stops the program: an error can't reach `main` unhandled. To stop the program, use `crash!()`. See [Panic](https://www.kairolang.org/docs/language/panic/) for the full panic model, including panic sets, `main` and `crash!`, and the zero-cost codegen strategy.
 
 ---
 
@@ -470,11 +470,11 @@ fn max(a: i32, b: i32) -> i32 {
 }
 ```
 
-A statement written after a `return` in the same block (or after a `break`, `continue`, `panic` or `jump!`) can never run, and the compiler warns about it ([SC003W](/docs/language/diagnostics/#sc003w-unreachable-code)). A `return` inside a closure ends only the closure.
+A statement written after a `return` in the same block (or after a `break`, `continue`, `panic` or `jump!`) can never run, and the compiler warns about it ([SC003W](https://www.kairolang.org/docs/language/diagnostics/#sc003w-unreachable-code)). A `return` inside a closure ends only the closure.
 
 ## Blocks and Scope
 
-A block is a brace-delimited sequence of statements. Every block introduces a new lexical scope variables declared inside are not visible outside, and [destructors run at the closing brace](/docs/language/ownership/#destruction-order) in reverse declaration order.
+A block is a brace-delimited sequence of statements. Every block introduces a new lexical scope variables declared inside are not visible outside, and [destructors run at the closing brace](https://www.kairolang.org/docs/language/ownership/#destruction-order) in reverse declaration order.
 
 ```kairo
 {
@@ -485,7 +485,7 @@ A block is a brace-delimited sequence of statements. Every block introduces a ne
 // x and y are destroyed and no longer accessible
 ```
 
-A plain block does not produce a value. To compute a value with statements, use a [statement expression](/docs/language/operators/#statement-expressions), whose value is its last expression:
+A plain block does not produce a value. To compute a value with statements, use a [statement expression](https://www.kairolang.org/docs/language/operators/#statement-expressions), whose value is its last expression:
 
 ```kairo
 var result = ({
@@ -515,13 +515,13 @@ fn process() {
 
 All control flow constructs (`if`, `match`, `for`, `while`, `loop`, `try`) create implicit blocks their bodies follow the same scoping and destruction rules.
 
-See [Variables](/docs/language/variables/#scope-and-lifetime) and [Tether](/docs/language/tether/) for full lifetime semantics.
+See [Variables](https://www.kairolang.org/docs/language/variables/#scope-and-lifetime) and [Tether](https://www.kairolang.org/docs/language/tether/) for full lifetime semantics.
 
 ---
 
 ## Jumps
 
-For low-level control flow (state machines, interpreters, hot loops), Kairo provides labeled jumps via [compiler intrinsics](/docs/language/macros-builtin/#compiler-intrinsic-macros):
+For low-level control flow (state machines, interpreters, hot loops), Kairo provides labeled jumps via [compiler intrinsics](https://www.kairolang.org/docs/language/macros-builtin/#compiler-intrinsic-macros):
 
 ```kairo
 label!(entry)
@@ -534,7 +534,7 @@ jump!(entry)   // unconditional jump to 'entry'
 > [!CAUTION]
 > `jump!` bypasses destructors and `finally` blocks. Jumping over a variable's declaration and then referencing it is undefined behavior. Use structured control flow (`loop`, `break`, `return`) unless you have a concrete reason not to.
 
-Kairo does not have a `goto` keyword. `label!` and `jump!` are compiler intrinsics surfaced with macro syntax to make jump usage explicit and greppable in a codebase. They are not user-defined macros see [Macros](/docs/language/macros/) for the macro system.
+Kairo does not have a `goto` keyword. `label!` and `jump!` are compiler intrinsics surfaced with macro syntax to make jump usage explicit and greppable in a codebase. They are not user-defined macros see [Macros](https://www.kairolang.org/docs/language/macros/) for the macro system.
 
 ---
 
@@ -552,13 +552,13 @@ eval if defined!(__linux__) {
 }
 ```
 
-This is equivalent to `#if` / `#elif` / `#else` in C/C++, but operates on Kairo's compile-time evaluation system rather than a preprocessor. See [Eval](/docs/language/eval/) for details on what qualifies as a compile-time constant.
+This is equivalent to `#if` / `#elif` / `#else` in C/C++, but operates on Kairo's compile-time evaluation system rather than a preprocessor. See [Eval](https://www.kairolang.org/docs/language/eval/) for details on what qualifies as a compile-time constant.
 
 ---
 
 ## Branch Hints
 
-Kairo provides [attributes](/docs/language/attributes-builtin/#branch-hints) to communicate branch likelihood to the compiler's optimizer. These map directly to LLVM's branch weight metadata and `__builtin_expect` semantics in the generated code.
+Kairo provides [attributes](https://www.kairolang.org/docs/language/attributes-builtin/#branch-hints) to communicate branch likelihood to the compiler's optimizer. These map directly to LLVM's branch weight metadata and `__builtin_expect` semantics in the generated code.
 
 ```kairo
 @likely if hot_path {
@@ -628,9 +628,9 @@ fn sum(xs: *i32, n: usize) -> i32 {
 
 In an optimized build a false assumption is undefined behavior: the compiler does not check it and may build code that is wrong for every input that breaks it.
 
-An unoptimized build (`-O0`, which is the `debug` profile) checks it instead. The condition is evaluated, and a false one stops the program with a trap at that `@assume`, so a debugger shows the line of the assumption that did not hold. Nothing is printed. From `-O1` up the check is gone and the condition is not evaluated, so do not put a call the program relies on inside it. Use [`assert`](/docs/language/control-flow/) when you want a check that stays in every build.
+An unoptimized build (`-O0`, which is the `debug` profile) checks it instead. The condition is evaluated, and a false one stops the program with a trap at that `@assume`, so a debugger shows the line of the assumption that did not hold. Nothing is printed. From `-O1` up the check is gone and the condition is not evaluated, so do not put a call the program relies on inside it. Use [`assert`](https://www.kairolang.org/docs/language/control-flow/) when you want a check that stays in every build.
 
-Outside an [`unsafe`](/docs/language/unsafe/) block, `@assume` and `__builtin_unreachable()` are a warning ([SC362W](/docs/language/diagnostics/#sc362w-an-unchecked-assumption-outside-unsafe)) from `-O1` up, where the assert is stripped and a false condition is undefined behavior. At `-O0` the condition is asserted and there is no warning. Wrapping the statement in `unsafe` acknowledges the risk:
+Outside an [`unsafe`](https://www.kairolang.org/docs/language/unsafe/) block, `@assume` and `__builtin_unreachable()` are a warning ([SC362W](https://www.kairolang.org/docs/language/diagnostics/#sc362w-an-unchecked-assumption-outside-unsafe)) from `-O1` up, where the assert is stripped and a false condition is undefined behavior. At `-O0` the condition is asserted and there is no warning. Wrapping the statement in `unsafe` acknowledges the risk:
 
 ```kairo
 fn f(n: i32) -> i32 {
@@ -640,7 +640,7 @@ fn f(n: i32) -> i32 {
 }
 ```
 
-`@unreachable` is reserved for a branch that never executes. It is not implemented: it is rejected with [SC116E](/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported). See [`@unreachable`](/docs/language/attributes-builtin/#unreachable). To tell the optimizer a point is never reached, call `__builtin_unreachable()`; reaching it is undefined behavior, and outside `unsafe` it warns from `-O1` up (SC362W).
+`@unreachable` is reserved for a branch that never executes. It is not implemented: it is rejected with [SC116E](https://www.kairolang.org/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported). See [`@unreachable`](https://www.kairolang.org/docs/language/attributes-builtin/#unreachable). To tell the optimizer a point is never reached, call `__builtin_unreachable()`; reaching it is undefined behavior, and outside `unsafe` it warns from `-O1` up (SC362W).
 
 Branch hints cannot be applied to `eval if` branches compile-time branches are resolved before codegen and have no runtime cost to optimize.
 
@@ -648,7 +648,7 @@ Branch hints cannot be applied to `eval if` branches compile-time branches are r
 
 ## The Never Type
 
-Functions that never return (they crash, loop forever, or call a noreturn function) use `!` as their return type. A `-> !` function cannot be [`panic`](/docs/language/panic/#panic-and-no-return-):
+Functions that never return (they crash, loop forever, or call a noreturn function) use `!` as their return type. A `-> !` function cannot be [`panic`](https://www.kairolang.org/docs/language/panic/#panic-and-no-return-):
 
 ```kairo
 fn fatal(msg: string) -> ! {
@@ -670,15 +670,15 @@ var x: i32 = if valid => compute() else => fatal("invalid state")
 // fatal() returns ! which coerces to i32
 ```
 
-Because a call to a `-> !` function never comes back, a statement after it in the same block is unreachable, and the compiler warns ([SC003W](/docs/language/diagnostics/#sc003w-unreachable-code)). The same holds after an `if` whose every branch leaves, an exhaustive `match` whose every arm leaves, and a `loop` or `while true` that no `break` exits.
+Because a call to a `-> !` function never comes back, a statement after it in the same block is unreachable, and the compiler warns ([SC003W](https://www.kairolang.org/docs/language/diagnostics/#sc003w-unreachable-code)). The same holds after an `if` whose every branch leaves, an exhaustive `match` whose every arm leaves, and a `loop` or `while true` that no `break` exits.
 
-See [Functions](/docs/language/functions/) for return type syntax and [Type System](/docs/language/type-system/) for how `!` interacts with type inference.
+See [Functions](https://www.kairolang.org/docs/language/functions/) for return type syntax and [Type System](https://www.kairolang.org/docs/language/type-system/) for how `!` interacts with type inference.
 
 ---
 
 ## `return`
 
-`return` exits the current function with a value. See [Functions](/docs/language/functions/) for full details on return types, `void` returns, and expression-bodied functions.
+`return` exits the current function with a value. See [Functions](https://www.kairolang.org/docs/language/functions/) for full details on return types, `void` returns, and expression-bodied functions.
 
 ---
 
@@ -705,19 +705,19 @@ For C++ developers the following C++ constructs have no equivalent in Kairo:
 | `? :` (ternary) | `if`/`else` expressions |
 | `goto` | `label!` / `jump!` intrinsics |
 | `do { ... } while` | `loop` with a conditional `break` at the end |
-| `switch` fall-through | `match` but [no fall-through](/docs/language/pattern-matching/#no-fall-through) |
-| `throw` / C++ exceptions | `panic` / `try`/`catch` (see [Panic](/docs/language/panic/)) |
-| `#if` / `#ifdef` | `eval if` (see [Eval](/docs/language/eval/)) |
-| `constexpr` / `consteval` | `eval` functions / vars (see [Eval](/docs/language/eval/)) |
+| `switch` fall-through | `match` but [no fall-through](https://www.kairolang.org/docs/language/pattern-matching/#no-fall-through) |
+| `throw` / C++ exceptions | `panic` / `try`/`catch` (see [Panic](https://www.kairolang.org/docs/language/panic/)) |
+| `#if` / `#ifdef` | `eval if` (see [Eval](https://www.kairolang.org/docs/language/eval/)) |
+| `constexpr` / `consteval` | `eval` functions / vars (see [Eval](https://www.kairolang.org/docs/language/eval/)) |
 
 ## See also
 
-- [Pattern Matching](/docs/language/pattern-matching/)
-- [Operators](/docs/language/operators/)
-- [Panic](/docs/language/panic/)
-- [Eval](/docs/language/eval/)
-- [Functions](/docs/language/functions/)
-- [Variables](/docs/language/variables/#scope-and-lifetime)
-- [Attributes](/docs/language/attributes-builtin/#branch-hints)
+- [Pattern Matching](https://www.kairolang.org/docs/language/pattern-matching/)
+- [Operators](https://www.kairolang.org/docs/language/operators/)
+- [Panic](https://www.kairolang.org/docs/language/panic/)
+- [Eval](https://www.kairolang.org/docs/language/eval/)
+- [Functions](https://www.kairolang.org/docs/language/functions/)
+- [Variables](https://www.kairolang.org/docs/language/variables/#scope-and-lifetime)
+- [Attributes](https://www.kairolang.org/docs/language/attributes-builtin/#branch-hints)
 
-Over a type's own `op in`, including the builtin containers, what `op in` yields decides the binders: `for *x` needs an `op in` that yields `*T`, and over a const container it is `for const *x` (SC298E otherwise). Over a map, `for (k, v) in m` copies each key and value, and `for (k, *v) in m` binds a pointer to the stored value, so `*v = x` changes the map; a key is never writable through a loop. Each plain binder in a binder list is a copy of its part, and a part that cannot be copied is SC182E at that binder; over a pointer part the fix-it inserts `const *` before the name. `for (const *k, const *v) in m` reads every entry with no copy. Over a generator value the tuple is given up at each step, and its parts are moved into the binders. Over a generator value, `for *x` binds a pointer to const unless a mutable place is yielded (SC071E for a write through it). See [Iteration: `op in` and loop binders](/docs/language/operator-overloading/#iteration-op-in-and-loop-binders).
+Over a type's own `op in`, including the builtin containers, what `op in` yields decides the binders: `for *x` needs an `op in` that yields `*T`, and over a const container it is `for const *x` (SC298E otherwise). Over a map, `for (k, v) in m` copies each key and value, and `for (k, *v) in m` binds a pointer to the stored value, so `*v = x` changes the map; a key is never writable through a loop. Each plain binder in a binder list is a copy of its part, and a part that cannot be copied is SC182E at that binder; over a pointer part the fix-it inserts `const *` before the name. `for (const *k, const *v) in m` reads every entry with no copy. Over a generator value the tuple is given up at each step, and its parts are moved into the binders. Over a generator value, `for *x` binds a pointer to const unless a mutable place is yielded (SC071E for a write through it). See [Iteration: `op in` and loop binders](https://www.kairolang.org/docs/language/operator-overloading/#iteration-op-in-and-loop-binders).

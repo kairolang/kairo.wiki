@@ -3,14 +3,14 @@
 
 ## Link-time ABI Verification
 
-Flag translation only sees a single invocation. Objects compiled at different times, by different people, with different flags, and linked later are outside its reach. **[`kld`](/docs/toolchain/kld/)** closes that gap.
+Flag translation only sees a single invocation. Objects compiled at different times, by different people, with different flags, and linked later are outside its reach. **[`kld`](https://www.kairolang.org/docs/toolchain/kld/)** closes that gap.
 
 Every object produced by `kairo` or `kcc` carries an ABI note section recording:
 
 - the set of ABI-affecting settings that were in effect, canonicalized and sorted
 - a hash of that set, for fast comparison
 - a format version
-- the calling conventions the object defines or calls (`@preserve_most`, `@preserve_all`, `@preserve_none`), and, when it uses any, the LLVM major that generated it. LLVM does not keep these conventions stable across releases, so `kld` rejects a link in which two objects that use them were built by different LLVM majors (see [Calling conventions](/docs/language/functions-declarations/#calling-conventions)). Objects that use none of them never take part in this check.
+- the calling conventions the object defines or calls (`@preserve_most`, `@preserve_all`, `@preserve_none`), and, when it uses any, the LLVM major that generated it. LLVM does not keep these conventions stable across releases, so `kld` rejects a link in which two objects that use them were built by different LLVM majors (see [Calling conventions](https://www.kairolang.org/docs/language/functions-declarations/#calling-conventions)). Objects that use none of them never take part in this check.
 
 At link time, `kld` compares hashes. A mismatch is a clean link error naming the specific flag:
 
@@ -54,11 +54,11 @@ Kairo emits object code conforming to the platform's native C++ ABI:
 
 Name mangling, vtable layout, RTTI, and struct layout all follow the platform convention, so Kairo `.o`/`.obj` files link with object files from any ABI-compliant C++ compiler without shims or translation layers.
 
-[`ffi "c++"` declarations](/docs/language/imports/#ffi-linkage-declarations) use C++ mangling. `ffi "c"` declarations use C mangling (no decoration). This matches the behavior of `extern "C++"` and `extern "C"` in C++.
+[`ffi "c++"` declarations](https://www.kairolang.org/docs/language/imports/#ffi-linkage-declarations) use C++ mangling. `ffi "c"` declarations use C mangling (no decoration). This matches the behavior of `extern "C++"` and `extern "C"` in C++.
 
 Two Kairo-specific guarantees strengthen the baseline:
 
-- **Kairo never throws.** See [above](/docs/language/c-cpp-exceptions/#kairo-to-c-kairo-never-throws).
+- **Kairo never throws.** See [above](https://www.kairolang.org/docs/language/c-cpp-exceptions/#kairo-to-c-kairo-never-throws).
 - **ABI settings are recorded in the object and verified at link.** See [Link-time ABI verification](#link-time-abi-verification).
 
 ### ABI stability across compiler stages
@@ -97,12 +97,12 @@ Pointer and reference members do not create this edge, which is why `struct B { 
 
 ## See also
 
-- [C & C++ Interoperability](/docs/language/c-cpp/)
-- [kairo, kcc & Cross-compilation](/docs/language/c-cpp-toolchain/)
-- [Calling C and C++ from Kairo](/docs/language/c-cpp-calling/)
-- [Using Kairo in C++](/docs/language/c-cpp-exposing/)
-- [Allocators & Ownership](/docs/language/c-cpp-memory/)
-- [Exceptions & Panics](/docs/language/c-cpp-exceptions/)
-- [Attributes](/docs/language/attributes/)
-- [Built-in Attributes](/docs/language/attributes-builtin/)
-- [Classes](/docs/language/classes/)
+- [C & C++ Interoperability](https://www.kairolang.org/docs/language/c-cpp/)
+- [kairo, kcc & Cross-compilation](https://www.kairolang.org/docs/language/c-cpp-toolchain/)
+- [Calling C and C++ from Kairo](https://www.kairolang.org/docs/language/c-cpp-calling/)
+- [Using Kairo in C++](https://www.kairolang.org/docs/language/c-cpp-exposing/)
+- [Allocators & Ownership](https://www.kairolang.org/docs/language/c-cpp-memory/)
+- [Exceptions & Panics](https://www.kairolang.org/docs/language/c-cpp-exceptions/)
+- [Attributes](https://www.kairolang.org/docs/language/attributes/)
+- [Built-in Attributes](https://www.kairolang.org/docs/language/attributes-builtin/)
+- [Classes](https://www.kairolang.org/docs/language/classes/)

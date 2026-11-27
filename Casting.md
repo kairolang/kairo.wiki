@@ -3,18 +3,18 @@
 
 All explicit type conversions in Kairo use the `as` keyword. There are no separate cast operators like C++'s `static_cast`, `dynamic_cast`, `reinterpret_cast`, and `const_cast` `as` handles all conversion categories, with safety determined by the source and target types.
 
-For implicit conversions (numeric widening, `T` to `T?`, derived-to-base pointers), see [Type System](/docs/language/type-system/#implicit-conversions).
+For implicit conversions (numeric widening, `T` to `T?`, derived-to-base pointers), see [Type System](https://www.kairolang.org/docs/language/type-system/#implicit-conversions).
 
 ## In this section
 
-- [Implicit Conversions](/docs/language/casting-implicit/): numeric widening and derived-to-base upcasts that need no `as`
-- [Conversion Lattice](/docs/language/conversion-lattice/): the normative rules for primitive conversions
+- [Implicit Conversions](https://www.kairolang.org/docs/language/casting-implicit/): numeric widening and derived-to-base upcasts that need no `as`
+- [Conversion Lattice](https://www.kairolang.org/docs/language/conversion-lattice/): the normative rules for primitive conversions
 
 ---
 
 ## Numeric Casts
 
-Implicit widening is covered in [Implicit Conversions](/docs/language/casting-implicit/#widening).
+Implicit widening is covered in [Implicit Conversions](https://www.kairolang.org/docs/language/casting-implicit/#widening).
 
 ### Narrowing (truncation)
 
@@ -67,13 +67,13 @@ var u: u8 = s as u8    // 255 (same bits, different interpretation)
 
 ## Pointer Casts
 
-Implicit upcasting is covered in [Implicit Conversions](/docs/language/casting-implicit/#upcasting-derived-to-base).
+Implicit upcasting is covered in [Implicit Conversions](https://www.kairolang.org/docs/language/casting-implicit/#upcasting-derived-to-base).
 
 ### Downcasting (base to derived)
 
 Base-to-derived casts come in two forms:
 
-**Asserting downcast** crashes the program if the runtime type does not match, like [`unwrap!`](/docs/language/nullables/) on null. A failed cast is a programmer error, not a [panic](/docs/language/panic/#what-is-not-a-panic): it is in no panic set and no `try` can catch it, so the function needs no `panic` specifier. The compiler warns on every asserting downcast and offers a fix-it rewriting it to the checked form below:
+**Asserting downcast** crashes the program if the runtime type does not match, like [`unwrap!`](https://www.kairolang.org/docs/language/nullables/) on null. A failed cast is a programmer error, not a [panic](https://www.kairolang.org/docs/language/panic/#what-is-not-a-panic): it is in no panic set and no `try` can catch it, so the function needs no `panic` specifier. The compiler warns on every asserting downcast and offers a fix-it rewriting it to the checked form below:
 
 ```kairo
 fn process(animal: *Animal) {
@@ -91,7 +91,7 @@ animal as *Dog: the object is not a 'Dog' (static type '*Animal') at /home/me/ap
 
 A null pointer is not a miss: it stays null.
 
-**Checked downcast** returns a [nullable pointer](/docs/language/nullables/#pointers-and-nullability) `*Derived?` (a nullable pointer, `(*Derived)?`), which is null if the runtime type does not match:
+**Checked downcast** returns a [nullable pointer](https://www.kairolang.org/docs/language/nullables/#pointers-and-nullability) `*Derived?` (a nullable pointer, `(*Derived)?`), which is null if the runtime type does not match:
 
 ```kairo
 fn process(animal: *Animal) {
@@ -102,7 +102,7 @@ fn process(animal: *Animal) {
 }
 ```
 
-Both forms perform a runtime type check using the [vtable](/docs/language/classes-inheritance/#virtual-dispatch) (the class must have at least one `virtual` method). Downcasting a non-polymorphic class is a compile error. The checked form also takes a nullable pointer: `maybe_animal as *Dog?` is null when `maybe_animal` is null ([Nullable to Nullable](#nullable-to-nullable)). Inside a generic body, a pointee that is a type parameter works only with the checked form (`a as (*T)?`); the asserting form is an error there for now.
+Both forms perform a runtime type check using the [vtable](https://www.kairolang.org/docs/language/classes-inheritance/#virtual-dispatch) (the class must have at least one `virtual` method). Downcasting a non-polymorphic class is a compile error. The checked form also takes a nullable pointer: `maybe_animal as *Dog?` is null when `maybe_animal` is null ([Nullable to Nullable](#nullable-to-nullable)). Inside a generic body, a pointee that is a type parameter works only with the checked form (`a as (*T)?`); the asserting form is an error there for now.
 
 **The CRTP downcast** is the one exception that needs no vtable. Inside a generic base whose parameter is bounded by `derives` on the base itself, `&self as *X` (or `*const X`) is allowed without `unsafe`: the bound proves every `X` derives the base, so the target is known statically, and the cast also adjusts the pointer when the base is not the first one:
 
@@ -125,7 +125,7 @@ Casting to `unsafe *T` reinterprets the pointer with no type checking equivalent
 
 The one exception is a cast between a class and one of its bases, in either direction (`unsafe *Derived as unsafe *Base`, or back). There the cast moves the pointer to the base subobject, exactly as the implicit upcast does. A first base usually sits at offset 0, so a plain reinterpret would happen to work for it; for any other base it would point into the wrong fields. The downcast is still unchecked: the caller vouches that the object really is the derived class.
 
-Casting a safe pointer to a raw pointer `*T as unsafe *U` requires an [`unsafe` block](/docs/language/unsafe/#unsafe-blocks). This is the point where [Tether](/docs/language/tether-bounds/#provenance-and-epochs) loses provenance: after the cast the compiler can no longer relate the pointer to the allocation it came from, so the loss is made visible at the source:
+Casting a safe pointer to a raw pointer `*T as unsafe *U` requires an [`unsafe` block](https://www.kairolang.org/docs/language/unsafe/#unsafe-blocks). This is the point where [Tether](https://www.kairolang.org/docs/language/tether-bounds/#provenance-and-epochs) loses provenance: after the cast the compiler can no longer relate the pointer to the allocation it came from, so the loss is made visible at the source:
 
 ```kairo
 var ptr: *i32 = &some_value
@@ -139,7 +139,7 @@ unsafe {
 Casting between `unsafe *T` types needs no `unsafe` block there is no provenance left to lose. The result is the same pointer value with a different type no runtime check, and no adjustment unless the two pointees are a class and its base (above).
 
 > [!CAUTION]
-> Raw pointer casts bypass Tether's safety guarantees. Casting to `unsafe *void` erases type information permanently the compiler cannot verify the correctness of a subsequent cast back. Use only for [C/C++ interop](/docs/language/c-cpp/), custom allocators, and other low-level scenarios.
+> Raw pointer casts bypass Tether's safety guarantees. Casting to `unsafe *void` erases type information permanently the compiler cannot verify the correctness of a subsequent cast back. Use only for [C/C++ interop](https://www.kairolang.org/docs/language/c-cpp/), custom allocators, and other low-level scenarios.
 
 ### Pointer to integer
 
@@ -150,7 +150,7 @@ var ptr: *i32 = &some_value
 var addr = ptr as usize    // ok: numeric address
 ```
 
-`usize` is the only permitted target it is the one integer type guaranteed to hold a full address. Casting a pointer directly to any other integer is a compile error, not a warning, `u64` and `isize` included even on a target where they are as wide ([SC026E](/docs/language/diagnostics/), with a fix-it inserting `usize as`): silently discarding the high bits of an address is never what the programmer meant, and a cast that compiles on one target must not truncate on another.
+`usize` is the only permitted target it is the one integer type guaranteed to hold a full address. Casting a pointer directly to any other integer is a compile error, not a warning, `u64` and `isize` included even on a target where they are as wide ([SC026E](https://www.kairolang.org/docs/language/diagnostics/), with a fix-it inserting `usize as`): silently discarding the high bits of an address is never what the programmer meant, and a cast that compiles on one target must not truncate on another.
 
 ```kairo
 // var truncated = ptr as u8       // compile error: cannot cast pointer to u8
@@ -162,7 +162,7 @@ If you genuinely want the low byte of an address (tag bits, alignment checks), s
 
 ### Integer to pointer
 
-Casting an integer to a pointer fabricates a pointer from a numeric address. The result must be an `unsafe` pointer safe pointers require provenance tracking that an integer cannot provide and the cast requires an [`unsafe` block](/docs/language/unsafe/#unsafe-blocks). The integer carries no provenance, so the cast invents one that Tether has no way to verify:
+Casting an integer to a pointer fabricates a pointer from a numeric address. The result must be an `unsafe` pointer safe pointers require provenance tracking that an integer cannot provide and the cast requires an [`unsafe` block](https://www.kairolang.org/docs/language/unsafe/#unsafe-blocks). The integer carries no provenance, so the cast invents one that Tether has no way to verify:
 
 ```kairo
 var addr: usize = 0x7FFE_0000_1000
@@ -195,7 +195,7 @@ Every pointer cast is classified by what it does to *provenance* the compiler's 
 
 The two error rows are deliberate refusals rather than warnings. `ptr as u8` has an honest spelling (`ptr as usize as u8`) that says the same thing in two steps, and `n as *T` has no honest spelling at all a safe pointer's guarantees cannot be reconstructed from a number.
 
-`unsafe` blocks appear on exactly the rows where Tether stops being able to reason about the pointer. See [Unsafe](/docs/language/unsafe/#the-safety-boundary) for the boundary model and [Tether](/docs/language/tether/) for what provenance tracking buys.
+`unsafe` blocks appear on exactly the rows where Tether stops being able to reason about the pointer. See [Unsafe](https://www.kairolang.org/docs/language/unsafe/#the-safety-boundary) for the boundary model and [Tether](https://www.kairolang.org/docs/language/tether/) for what provenance tracking buys.
 
 ---
 
@@ -203,7 +203,7 @@ The two error rows are deliberate refusals rather than warnings. `ptr as u8` has
 
 ### Plain enums
 
-[Plain enums](/docs/language/enums-plain/) can be cast to their underlying integer type and back:
+[Plain enums](https://www.kairolang.org/docs/language/enums-plain/) can be cast to their underlying integer type and back:
 
 ```kairo
 enum Direction derives u8 {
@@ -217,13 +217,13 @@ var raw = Direction::North as u8   // 0
 var dir = 2u8 as Direction         // Direction::South
 ```
 
-A plain enum is [closed](/docs/language/enums-plain/#closed-and-open-enums) unless it is declared `@open`, and casting an integer that is no variant's value into a closed enum fails: with a constant operand it is a compile error ([SC001E](/docs/language/diagnostics/#sc001e-a-constant-cast-into-a-closed-enum-is-no-variants-value)), otherwise the program crashes when the cast runs (a message and an abort, like a failed bounds check; no `try` catches it). The check is a compare on the integer before the cast (`v >= N` when the values are `0` to `N-1`), which the compiler drops when it can see the value. An `@open` enum, and every enum imported from C or C++, takes any value of its underlying type unchecked.
+A plain enum is [closed](https://www.kairolang.org/docs/language/enums-plain/#closed-and-open-enums) unless it is declared `@open`, and casting an integer that is no variant's value into a closed enum fails: with a constant operand it is a compile error ([SC001E](https://www.kairolang.org/docs/language/diagnostics/#sc001e-a-constant-cast-into-a-closed-enum-is-no-variants-value)), otherwise the program crashes when the cast runs (a message and an abort, like a failed bounds check; no `try` catches it). The check is a compare on the integer before the cast (`v >= N` when the values are `0` to `N-1`), which the compiler drops when it can see the value. An `@open` enum, and every enum imported from C or C++, takes any value of its underlying type unchecked.
 
 The cast target must match the underlying type. `Direction::North as i32` requires the enum to be backed by `i32`, or an intermediate cast: `Direction::North as u8 as i32`.
 
 ### ADT enums
 
-[ADT enums](/docs/language/enums-adt/) cannot be cast to integers. The discriminant tag is an internal implementation detail. If you need the tag value, expose it through an [`extend` method](/docs/language/extends/):
+[ADT enums](https://www.kairolang.org/docs/language/enums-adt/) cannot be cast to integers. The discriminant tag is an internal implementation detail. If you need the tag value, expose it through an [`extend` method](https://www.kairolang.org/docs/language/extends/):
 
 ```kairo
 enum <T> ParseResult {
@@ -266,7 +266,7 @@ There is no collapsing cast in Kairo. A cast that quietly produced a default-con
 
 Both read at the call site as a decision about null. `x as i32` reads as a type conversion and hides one.
 
-A nullable the compiler has [proven non-null](/docs/language/nullables/#narrowing) is already its `T`, so a cast reads the value and converts it like any other `T`:
+A nullable the compiler has [proven non-null](https://www.kairolang.org/docs/language/nullables/#narrowing) is already its `T`, so a cast reads the value and converts it like any other `T`:
 
 ```kairo
 fn body_size(length: i64?) -> usize {
@@ -302,7 +302,7 @@ The operand is evaluated once. A conversion that `T` does not have is still an e
 
 A cast to a non-nullable target still needs the value. `code as string` with an unchecked `code: i32?` is a compile error that names the three ways out: check `code` first, supply a value with `??`, or cast to `string?` to keep the null.
 
-See [Nullables](/docs/language/nullables/#nullable-types) for the rest of the nullable operations (`?.`, `??`, `unwrap!()`, null checking).
+See [Nullables](https://www.kairolang.org/docs/language/nullables/#nullable-types) for the rest of the nullable operations (`?.`, `??`, `unwrap!()`, null checking).
 
 ---
 
@@ -332,9 +332,9 @@ var s = temp as string   // "100.0C"
 
 `op as` can be overloaded for multiple target types. The compiler selects the overload based on the target type in the `as` expression, which must be exactly one overload's result: no second conversion follows a user one, so `x as f64` with only `op as -> i32` declared is an error. Two `op as` with the same target are one member declared twice. `op as` must take only `self` as a parameter and return the target type. In a generic class, `fn op as(self) -> T` converts to whatever the instance binds `T` to (`Wrap<i64> as i64`), and an interface may require several `op as`, one per target.
 
-Marking an `op as` with `@implicit` lets it apply without `as` where its exact result type is wanted. See [Implicit `op as`](/docs/language/operator-overloading/#implicit-op-as).
+Marking an `op as` with `@implicit` lets it apply without `as` where its exact result type is wanted. See [Implicit `op as`](https://www.kairolang.org/docs/language/operator-overloading/#implicit-op-as).
 
-See [Operators](/docs/language/operator-overloading/#special-operators) for the full operator overloading reference.
+See [Operators](https://www.kairolang.org/docs/language/operator-overloading/#special-operators) for the full operator overloading reference.
 
 ## Conversion Through a Constructor
 
@@ -350,7 +350,7 @@ class Celsius {
 var c = 21.5 as Celsius     // calls Celsius(21.5)
 ```
 
-A slice is copied into a new vector with `[T]::from_slice(s)`, not with a cast: `s as [T]` is error SC027E, and its fix-it writes the `from_slice` call (see [slice to vector](/docs/language/collections/#conversions-between-the-three)):
+A slice is copied into a new vector with `[T]::from_slice(s)`, not with a cast: `s as [T]` is error SC027E, and its fix-it writes the `from_slice` call (see [slice to vector](https://www.kairolang.org/docs/language/collections/#conversions-between-the-three)):
 
 ```kairo
 var s: [i32;] = [1, 2, 3]
@@ -404,11 +404,11 @@ If the source type declares `op as` for `T` and `T` also has a matching construc
 
 ## See also
 
-- [Implicit Conversions](/docs/language/casting-implicit/)
-- [Conversion Lattice](/docs/language/conversion-lattice/)
-- [Type System](/docs/language/type-system/#implicit-conversions)
-- [Pointers](/docs/language/pointers/)
-- [Unsafe](/docs/language/unsafe/)
-- [Enums](/docs/language/enums/)
-- [Nullables](/docs/language/nullables/)
-- [Operator Overloading](/docs/language/operator-overloading/)
+- [Implicit Conversions](https://www.kairolang.org/docs/language/casting-implicit/)
+- [Conversion Lattice](https://www.kairolang.org/docs/language/conversion-lattice/)
+- [Type System](https://www.kairolang.org/docs/language/type-system/#implicit-conversions)
+- [Pointers](https://www.kairolang.org/docs/language/pointers/)
+- [Unsafe](https://www.kairolang.org/docs/language/unsafe/)
+- [Enums](https://www.kairolang.org/docs/language/enums/)
+- [Nullables](https://www.kairolang.org/docs/language/nullables/)
+- [Operator Overloading](https://www.kairolang.org/docs/language/operator-overloading/)

@@ -5,7 +5,7 @@ import '@/styles/math.css';
 
 ## The Dereference Obligation
 
-Every [safe-pointer](/docs/language/pointers/#safe-pointers-t) dereference `*p` where `p: *T` carries a single safety obligation, stated as a conjunction of independent clauses. The access is sound if and only if every clause holds:
+Every [safe-pointer](https://www.kairolang.org/docs/language/pointers/#safe-pointers-t) dereference `*p` where `p: *T` carries a single safety obligation, stated as a conjunction of independent clauses. The access is sound if and only if every clause holds:
 
 $$
 \def\arraystretch{1.5}
@@ -31,7 +31,7 @@ $$
 Where:
 
 - $$\operatorname{prov}(p)$$ is the **provenance** of `p`: which allocation it points into and the epoch at which that pointer value was derived.
-- $$\operatorname{alloc}(\operatorname{prov}(p))$$ is the originating allocation; $$\operatorname{size}(\dots)$$ is its byte size; $$\operatorname{live\_epoch}(\dots)$$ is its current generation (see [Provenance and Epochs](/docs/language/tether-bounds/#provenance-and-epochs)).
+- $$\operatorname{alloc}(\operatorname{prov}(p))$$ is the originating allocation; $$\operatorname{size}(\dots)$$ is its byte size; $$\operatorname{live\_epoch}(\dots)$$ is its current generation (see [Provenance and Epochs](https://www.kairolang.org/docs/language/tether-bounds/#provenance-and-epochs)).
 - $$\operatorname{byte\_offset}(p)$$ is the offset of `p` from the allocation base, in bytes. Stated in bytes so the $$\operatorname{sizeof} T$$ scaling in C3 is explicit and the element-count-times-size multiply cannot silently overflow.
 
 Each clause is a distinct **proof domain** with its own analysis. Tether discharges as many clauses as it can statically. The clauses that remain (the **residual**) determine what is generated. The mapping from a residual clause to a code-generation response is the entire specification of Tether's behavior, and it is given in [The Residual Table](#the-residual-table).
@@ -42,7 +42,7 @@ $$
 0 \le \operatorname{byte\_offset}(q) \le \operatorname{size}(\operatorname{alloc}(\operatorname{prov}(q)))
 $$
 
-that is, `q` lies in the allocation or exactly one past its end. A formation proven in range emits nothing; one statically out of range is a compile error; an unprovable one is a Tier R check at the arithmetic, discharged and hoisted by the same bounds machinery as C3. Because every safe pointer value satisfies the formation range, C2 holds for every formed pointer, and at `*q` only C3's extra `sizeof T` of room (and the other clauses) remain. Tether still carries symbolic offsets through SSA and discharges both obligations as late and as rarely as it can; adjacent formation and dereference checks fuse into one (see [Pointer Arithmetic](/docs/language/tether-bounds/#pointer-arithmetic)).
+that is, `q` lies in the allocation or exactly one past its end. A formation proven in range emits nothing; one statically out of range is a compile error; an unprovable one is a Tier R check at the arithmetic, discharged and hoisted by the same bounds machinery as C3. Because every safe pointer value satisfies the formation range, C2 holds for every formed pointer, and at `*q` only C3's extra `sizeof T` of room (and the other clauses) remain. Tether still carries symbolic offsets through SSA and discharges both obligations as late and as rarely as it can; adjacent formation and dereference checks fuse into one (see [Pointer Arithmetic](https://www.kairolang.org/docs/language/tether-bounds/#pointer-arithmetic)).
 
 ---
 
@@ -88,7 +88,7 @@ $$
 
 ordered componentwise. The product of finite-height lattices is itself a finite-height lattice; the height of $$L$$ is the sum of the component heights, which is a small constant (independent of program size). The transfer functions for each IR operation are **monotone** with respect to $$\sqsubseteq$$: an operation never increases the proof strength of a clause it has no evidence for, and joining facts at control-flow merge points takes the weaker (less proven) state.
 
-Monotone transfer functions over a finite-height lattice means the Kleene iteration over the classification reaches a fixed point in a bounded number of passes (bounded by the lattice height times the number of program points). (A pass ceiling exists for *interprocedural* recursion, but it degrades precision, never soundness: hitting it demotes clauses to Residual, which is always safe. See [Summaries](/docs/language/tether-internals/#amt-summaries).)
+Monotone transfer functions over a finite-height lattice means the Kleene iteration over the classification reaches a fixed point in a bounded number of passes (bounded by the lattice height times the number of program points). (A pass ceiling exists for *interprocedural* recursion, but it degrades precision, never soundness: hitting it demotes clauses to Residual, which is always safe. See [Summaries](https://www.kairolang.org/docs/language/tether-internals/#amt-summaries).)
 
 This argument covers the classification lattice only. Deciding *which* state a clause is in needs the numeric facts underneath, and that domain is not finite-height.
 
@@ -121,7 +121,7 @@ The compiler walks every dereference, reads its residual set, classifies it, and
 
 ## The Residual Table
 
-A residual clause does not have a uniform response. Bounds falls back to a runtime check; a lost provenance is a hard error; an unchecked [nullable](/docs/language/nullables/) access is a compile error in every mode. The response is **per-clause**, and the full mapping is the specification of the system:
+A residual clause does not have a uniform response. Bounds falls back to a runtime check; a lost provenance is a hard error; an unchecked [nullable](https://www.kairolang.org/docs/language/nullables/) access is a compile error in every mode. The response is **per-clause**, and the full mapping is the specification of the system:
 
 | Residual clause / condition                                  | Response                                              | Tier |
 |--------------------------------------------------------------|-------------------------------------------------------|------|
@@ -148,7 +148,7 @@ A residual clause does not have a uniform response. Bounds falls back to a runti
 The three response classes are:
 
 - **Tier R, runtime-check fallback, both debug and release.** The residual is a property that can be established by a cheap, side-effect-free runtime check. The program is unchanged; it pays a comparison. **This is the only tier that emits runtime code in a release build.**
-- **Tier P, debug transforms, release hard-errors with the fix.** The residual can be established by *changing the program* (inserting a [smart pointer](/docs/language/tether-promotion/), lifting a stack value to the heap). Debug performs the transformation and warns. Release refuses, because the transformation would be a hidden allocation or hidden control flow in a release binary, and emits a hard error showing the exact source change the programmer must make.
+- **Tier P, debug transforms, release hard-errors with the fix.** The residual can be established by *changing the program* (inserting a [smart pointer](https://www.kairolang.org/docs/language/tether-promotion/), lifting a stack value to the heap). Debug performs the transformation and warns. Release refuses, because the transformation would be a hidden allocation or hidden control flow in a release binary, and emits a hard error showing the exact source change the programmer must make.
 - **Tier N, never allowed, hard error in all modes.** No runtime check and no transformation can establish safety, because the information required to even *form* a check is absent (lost provenance, undeterminable ownership) or the property is genuinely uncheckable (a data race is UB that a single-threaded check cannot rule out).
 
 The organizing principle in one sentence: **debug is allowed to rewrite your code to make it work; release makes you write the code that debug would have written; some things are wrong no matter who writes them.**
@@ -157,17 +157,17 @@ The organizing principle in one sentence: **debug is allowed to rewrite your cod
 
 Both are access-safety clauses. They differ in the *nature of the fallback*.
 
-A bounds check (`assert(off < count)`) does not change the meaning of the program. `buf[i]` still means `buf[i]`; the access either proceeds or crashes on exactly the inputs that would have been UB (a crash, not a [panic](/docs/language/panic/): it joins no panic set). Emitting it in release costs one predictable branch and is the price of permitting safe pointer arithmetic with runtime indices. That is the entire point of Kairo's pointer model; see [Pointer Arithmetic](/docs/language/tether-bounds/#pointer-arithmetic).
+A bounds check (`assert(off < count)`) does not change the meaning of the program. `buf[i]` still means `buf[i]`; the access either proceeds or crashes on exactly the inputs that would have been UB (a crash, not a [panic](https://www.kairolang.org/docs/language/panic/): it joins no panic set). Emitting it in release costs one predictable branch and is the price of permitting safe pointer arithmetic with runtime indices. That is the entire point of Kairo's pointer model; see [Pointer Arithmetic](https://www.kairolang.org/docs/language/tether-bounds/#pointer-arithmetic).
 
-A null fallback (`if (p == null) crash!()`) *introduces a control-flow edge that is not visible in the source*. A release binary that silently crashes on a null dereference the programmer never guarded has hidden control flow, which violates the same guarantee that forbids hidden allocation. So no mode inserts that guard. An access to a nullable the compiler cannot prove non-null is a compile error in debug and release alike: check it (`if x?`), give a fallback (`??`), or force it (`unwrap!()`), each of which writes the null path into the source. See [Nullables](/docs/language/nullables/#null-checking).
+A null fallback (`if (p == null) crash!()`) *introduces a control-flow edge that is not visible in the source*. A release binary that silently crashes on a null dereference the programmer never guarded has hidden control flow, which violates the same guarantee that forbids hidden allocation. So no mode inserts that guard. An access to a nullable the compiler cannot prove non-null is a compile error in debug and release alike: check it (`if x?`), give a fallback (`??`), or force it (`unwrap!()`), each of which writes the null path into the source. See [Nullables](https://www.kairolang.org/docs/language/nullables/#null-checking).
 
 ## See also
 
-- [Tether](/docs/language/tether/)
-- [Bounds and Provenance](/docs/language/tether-bounds/)
-- [Ownership and Promotion](/docs/language/tether-promotion/)
-- [Threading](/docs/language/tether-threading/)
-- [Tether Internals](/docs/language/tether-internals/)
-- [Pointers](/docs/language/pointers/)
-- [Nullables](/docs/language/nullables/)
-- [Unsafe](/docs/language/unsafe/)
+- [Tether](https://www.kairolang.org/docs/language/tether/)
+- [Bounds and Provenance](https://www.kairolang.org/docs/language/tether-bounds/)
+- [Ownership and Promotion](https://www.kairolang.org/docs/language/tether-promotion/)
+- [Threading](https://www.kairolang.org/docs/language/tether-threading/)
+- [Tether Internals](https://www.kairolang.org/docs/language/tether-internals/)
+- [Pointers](https://www.kairolang.org/docs/language/pointers/)
+- [Nullables](https://www.kairolang.org/docs/language/nullables/)
+- [Unsafe](https://www.kairolang.org/docs/language/unsafe/)

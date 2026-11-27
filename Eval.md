@@ -7,7 +7,7 @@ The `eval` keyword forces compile-time evaluation. An `eval` variable, function,
 
 ## Eval Variables
 
-`eval` declares a [binding](/docs/language/variables/#compile-time-constants-eval) whose value is computed at compile time. The result is baked into the binary as a constant:
+`eval` declares a [binding](https://www.kairolang.org/docs/language/variables/#compile-time-constants-eval) whose value is computed at compile time. The result is baked into the binary as a constant:
 
 ```kairo
 eval PI = 3.14159265358979
@@ -31,7 +31,7 @@ eval N: u64 = 10      // explicitly u64
 
 ### Usage as generic arguments
 
-`eval` variables can be used wherever a compile-time constant is required, including array sizes and [generic arguments](/docs/language/generics/):
+`eval` variables can be used wherever a compile-time constant is required, including array sizes and [generic arguments](https://www.kairolang.org/docs/language/generics/):
 
 ```kairo
 eval BUFFER_SIZE = 256
@@ -119,7 +119,7 @@ Eval bodies must be deterministic and free of side effects. The following are no
 | Control flow | `if`/`else`, `for`, `while`, `loop`, `match` |
 | Local variables | `var`, `const` within the eval body |
 | Calling other `eval` functions | `eval fn` calls; a C++ `constexpr` or `consteval` function from an `ffi` header |
-| C++ `constexpr` variables | `eval MASK: u32 = K_EPOLLIN \| K_EPOLLRDHUP` with `constexpr unsigned K_EPOLLIN = EPOLLIN;` in the header, static members included ([C/C++ interop](/docs/language/c-cpp/)) |
+| C++ `constexpr` variables | `eval MASK: u32 = K_EPOLLIN \| K_EPOLLRDHUP` with `constexpr unsigned K_EPOLLIN = EPOLLIN;` in the header, static members included ([C/C++ interop](https://www.kairolang.org/docs/language/c-cpp/)) |
 | `sizeof`, `alignof` | Type size queries |
 | `typeof` (type position) | Compile-time type resolution |
 | Struct/enum construction (trivial) | Literal aggregate initialization |
@@ -146,7 +146,7 @@ eval if defined!(__linux__) {
 
 A chain may also continue with `else eval if`: `eval if a { } else eval if b { } else { }` is the nested `else { eval if b { } else { } }`, and each condition is decided as in that form. In a function body it may follow a run-time `if`: in `if n > 5 { } else eval if MODE == 2 { } else { }` the `eval if` part is decided inside the `else` branch.
 
-Outside a function body the condition decides which declarations exist. It may use literals, `eval` constants (including ones an earlier `eval if` declared), `!`, `&&`, `||`, comparisons, integer arithmetic, [`defined!`](/docs/language/macros-builtin/#conditional), and type facts: `sizeof` and `alignof` of builtins, pointers, arrays, and plain enums and structs of them, and `is_trivially_copyable!(T)` / `is_trivially_destructible!(T)` of any concrete type. A condition that reads a type fact is decided once types are known, and the branch kept matches the size and alignment the program has at run time. Its branches may declare functions, constants and fields, not types. Calling an `eval fn` there is an error, and so is a type fact that depends on a generic parameter: a generic's members are the same for every instantiation, so select a type instead, with a partial specialization chosen by a `requires` clause. Inside a function body a condition that depends on a generic parameter (`sizeof T`) is decided per instance, and only the taken branch is instantiated. A function-body condition on a type fact of a concrete type (`sizeof`, `alignof`, `is_trivially_copyable!`, `is_trivially_destructible!`) discards its untaken branch.
+Outside a function body the condition decides which declarations exist. It may use literals, `eval` constants (including ones an earlier `eval if` declared), `!`, `&&`, `||`, comparisons, integer arithmetic, [`defined!`](https://www.kairolang.org/docs/language/macros-builtin/#conditional), and type facts: `sizeof` and `alignof` of builtins, pointers, arrays, and plain enums and structs of them, and `is_trivially_copyable!(T)` / `is_trivially_destructible!(T)` of any concrete type. A condition that reads a type fact is decided once types are known, and the branch kept matches the size and alignment the program has at run time. Its branches may declare functions, constants and fields, not types. Calling an `eval fn` there is an error, and so is a type fact that depends on a generic parameter: a generic's members are the same for every instantiation, so select a type instead, with a partial specialization chosen by a `requires` clause. Inside a function body a condition that depends on a generic parameter (`sizeof T`) is decided per instance, and only the taken branch is instantiated. A function-body condition on a type fact of a concrete type (`sizeof`, `alignof`, `is_trivially_copyable!`, `is_trivially_destructible!`) discards its untaken branch.
 
 ```kairo
 eval if sizeof usize == 8 {
@@ -190,7 +190,7 @@ fn <T> process(x: T) -> T {
 
 ### Type-based branching
 
-`eval if` combined with [`typeof`](/docs/language/type-system/#compile-time-typeof) enables type-specialized code paths in generic functions:
+`eval if` combined with [`typeof`](https://www.kairolang.org/docs/language/type-system/#compile-time-typeof) enables type-specialized code paths in generic functions:
 
 ```kairo
 fn <T> serialize(value: T) -> [byte] {
@@ -204,12 +204,12 @@ fn <T> serialize(value: T) -> [byte] {
 }
 ```
 
-The unselected branches are not type-checked, so they can contain code that would be invalid for the current `T`. This is the mechanism for writing type-specialized generic code without separate [overloads](/docs/language/functions-overloading/).
+The unselected branches are not type-checked, so they can contain code that would be invalid for the current `T`. This is the mechanism for writing type-specialized generic code without separate [overloads](https://www.kairolang.org/docs/language/functions-overloading/).
 
 > [!NOTE]
-> Not yet: today a generic body is checked once against its bounds, so both branches are type-checked and the example above does not compile. See [Status](/docs/status/).
+> Not yet: today a generic body is checked once against its bounds, so both branches are type-checked and the example above does not compile. See [Status](https://www.kairolang.org/docs/status/).
 
-See [Control Flow](/docs/language/control-flow/#compile-time-branching) for `eval if` in the context of control flow.
+See [Control Flow](https://www.kairolang.org/docs/language/control-flow/#compile-time-branching) for `eval if` in the context of control flow.
 
 ---
 
@@ -300,7 +300,7 @@ eval DEFAULT = Config("default")
 
 An f-string is not a compile-time value: it formats into a buffer allocated at run time.
 
-The primitives' [limits](/docs/language/primitives/#limits) are compile-time values too: `eval BIG = u32::MAX`, `eval TINY = f64::MIN_POSITIVE`, and `eval if usize::BITS == 64 { ... }`.
+The primitives' [limits](https://www.kairolang.org/docs/language/primitives/#limits) are compile-time values too: `eval BIG = u32::MAX`, `eval TINY = f64::MIN_POSITIVE`, and `eval if usize::BITS == 64 { ... }`.
 
 ### Fixed-size arrays
 
@@ -346,7 +346,7 @@ Classes with constructors that are not marked `eval`, classes and function who l
 | Heap allocation in initializer | No | Yes |
 | IO in initializer | No | Yes |
 
-[`const`](/docs/language/variables/#constants) is an immutable binding. `eval` is a compile-time computed value. Use `const` for values that are fixed after initialization but may depend on runtime computation. Use `eval` for values that must be known at compile time.
+[`const`](https://www.kairolang.org/docs/language/variables/#constants) is an immutable binding. `eval` is a compile-time computed value. Use `const` for values that are fixed after initialization but may depend on runtime computation. Use `eval` for values that must be known at compile time.
 
 ```kairo
 const config = load_config("config.toml") // runtime: reads a file
@@ -367,9 +367,9 @@ fn <T> stack_alloc() -> T
 ```
 
 > [!WARNING]
-> Using `eval` and [`where`](/docs/language/where/#what-where-cannot-do) will cause a compile error. Only `requires` based bounding is allowed in a `eval` context.
+> Using `eval` and [`where`](https://www.kairolang.org/docs/language/where/#what-where-cannot-do) will cause a compile error. Only `requires` based bounding is allowed in a `eval` context.
 
-See [Requires Clauses](/docs/language/requires/) for the full constraint system.
+See [Requires Clauses](https://www.kairolang.org/docs/language/requires/) for the full constraint system.
 
 ---
 
@@ -383,7 +383,7 @@ Inside a class, `eval` marks three different things:
 
 An `eval` field can be an array length (`[i32; Grid::W]`), also for a field of its own class when its initializer is plain arithmetic over literals and constants. One whose value has to be computed by calling an `eval fn` cannot size a field of its own class: inside its own body the class is still incomplete, so the value does not exist there yet. The compiler reports it (SC116E) and offers to move the constant to module scope, where it can size the field. For the same reason, a field's length may call an `eval fn` (`var a: [i32; size()]`) only when that function does not itself need the class: one that takes `sizeof` of it, builds a local of it or is a method of it is an error.
 
-A class can mix `eval` and regular members; regular methods cannot be called from compile-time code. A class with a non-trivial [destructor](/docs/language/classes-lifecycle/#destructors---op-finally) cannot be an `eval` value: a compile-time object is never destroyed. A destructor cannot be `eval` (SC290E). An `eval` constant cannot have a slice type yet (SC116E); use a fixed array.
+A class can mix `eval` and regular members; regular methods cannot be called from compile-time code. A class with a non-trivial [destructor](https://www.kairolang.org/docs/language/classes-lifecycle/#destructors---op-finally) cannot be an `eval` value: a compile-time object is never destroyed. A destructor cannot be `eval` (SC290E). An `eval` constant cannot have a slice type yet (SC116E); use a fixed array.
 
 ```kairo
 eval FNV_OFFSET: u64 = 2166136261
@@ -450,10 +450,10 @@ eval SUM_100 = sum_range(100)   // 5050
 ```
 ## See also
 
-- [Compile-time constants](/docs/language/variables/#compile-time-constants-eval)
-- [Compile-time `typeof`](/docs/language/type-system/#compile-time-typeof)
-- [Conditional macros](/docs/language/macros-builtin/#conditional)
-- [Requires Clauses](/docs/language/requires/)
-- [Generics](/docs/language/generics/)
-- [Macros](/docs/language/macros/)
-- [Attributes](/docs/language/attributes/)
+- [Compile-time constants](https://www.kairolang.org/docs/language/variables/#compile-time-constants-eval)
+- [Compile-time `typeof`](https://www.kairolang.org/docs/language/type-system/#compile-time-typeof)
+- [Conditional macros](https://www.kairolang.org/docs/language/macros-builtin/#conditional)
+- [Requires Clauses](https://www.kairolang.org/docs/language/requires/)
+- [Generics](https://www.kairolang.org/docs/language/generics/)
+- [Macros](https://www.kairolang.org/docs/language/macros/)
+- [Attributes](https://www.kairolang.org/docs/language/attributes/)

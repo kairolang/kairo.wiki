@@ -1,11 +1,11 @@
 
 # Class Lifecycle
 
-How instances of a [class](/docs/language/classes/) are destroyed, and how they are transferred between variables.
+How instances of a [class](https://www.kairolang.org/docs/language/classes/) are destroyed, and how they are transferred between variables.
 
 ## Destructors - op finally
 
-A destructor is written `fn op finally(self)`. It is the same idea as a standalone [`finally { }` block](/docs/language/control-flow/#standalone-finally-scope-exit): code that runs when the object's scope ends, on every way out of it.
+A destructor is written `fn op finally(self)`. It is the same idea as a standalone [`finally { }` block](https://www.kairolang.org/docs/language/control-flow/#standalone-finally-scope-exit): code that runs when the object's scope ends, on every way out of it.
 
 ```kairo
 class Resource {
@@ -45,17 +45,17 @@ fn copy_log(path: string) {
 }
 ```
 
-`x` holds no object after the call: reading it, calling a method on it or writing one of its fields is an error on every path the call can reach ([SC303E](/docs/language/diagnostics/#sc303e-a-local-is-used-after-finally)), and so is a second `finally()` on a path where the first already ran ([SC304E](/docs/language/diagnostics/#sc304e-a-local-is-finalized-twice)). The call may sit on some paths only, `if done { f.finally() }`: on the others the scope's end destroys `x` as usual.
+`x` holds no object after the call: reading it, calling a method on it or writing one of its fields is an error on every path the call can reach ([SC303E](https://www.kairolang.org/docs/language/diagnostics/#sc303e-a-local-is-used-after-finally)), and so is a second `finally()` on a path where the first already ran ([SC304E](https://www.kairolang.org/docs/language/diagnostics/#sc304e-a-local-is-finalized-twice)). The call may sit on some paths only, `if done { f.finally() }`: on the others the scope's end destroys `x` as usual.
 
 Assigning the whole local a new value, `f = File("next.txt")`, makes it usable again: the value is built in place, nothing old is destroyed or assigned, and the new object is destroyed at the scope's end or by another `finally()`. Writing part of it (`f.name = ...`) before that is still an error.
 
-`finally()` ends a local variable declared in the function or closure that calls it. On a parameter, `self`, a field, a global or a static it is an error, since their owner destroys them ([SC305E](/docs/language/diagnostics/#sc305e-finally-on-something-that-is-not-a-local)); on a local whose type has nothing to destroy (`i32`, a pointer, a class with no destructor) it does nothing and warns (SC305W). Not supported yet ([SC116E](/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported)): a fixed-size array, a local of an `eval fn`, the variable of a C-style `for`, and a call inside a `finally { }` block. In a generic function, `finally()` on a local of type `T` runs the destructor in each instance whose type has one and does nothing for a type without one.
+`finally()` ends a local variable declared in the function or closure that calls it. On a parameter, `self`, a field, a global or a static it is an error, since their owner destroys them ([SC305E](https://www.kairolang.org/docs/language/diagnostics/#sc305e-finally-on-something-that-is-not-a-local)); on a local whose type has nothing to destroy (`i32`, a pointer, a class with no destructor) it does nothing and warns (SC305W). Not supported yet ([SC116E](https://www.kairolang.org/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported)): a fixed-size array, a local of an `eval fn`, the variable of a C-style `for`, and a call inside a `finally { }` block. In a generic function, `finally()` on a local of type `T` runs the destructor in each instance whose type has one and does nothing for a type without one.
 
-A move out of a local of a Kairo MOVE class ends it too: a [move is destructive](/docs/language/moves/#destructive-moves) in the cases listed there (a plain function body, a whole local moved by value), so nothing is destroyed for the moved-from local at the end of its scope. In the other cases the moved-from object is destroyed as in C++. `finally()` on a moved-from local is the same error as any other use of a moved-from binding. A heap object is destroyed with `@destroy` (see [Freeing memory](#freeing-memory)). The destructor itself, `fn op finally(self)`, is unchanged.
+A move out of a local of a Kairo MOVE class ends it too: a [move is destructive](https://www.kairolang.org/docs/language/moves/#destructive-moves) in the cases listed there (a plain function body, a whole local moved by value), so nothing is destroyed for the moved-from local at the end of its scope. In the other cases the moved-from object is destroyed as in C++. `finally()` on a moved-from local is the same error as any other use of a moved-from binding. A heap object is destroyed with `@destroy` (see [Freeing memory](#freeing-memory)). The destructor itself, `fn op finally(self)`, is unchanged.
 
 ### Constructors and destructors never panic
 
-No constructor (one with parameters, the default constructor, or a transfer constructor) and no destructor can [panic](/docs/language/panic/). Marking one `panic` is a compile error, and so is a panic that would escape one: an unhandled panicking call or `panic` statement in its body, or in a field default it runs. An object is either built whole or not at all, and a destructor runs on every exit from its scope, where nothing could take an error. Handle the error inside with `try`/`catch`, or stop the program with `crash!()`. Construction that can fail belongs in a static factory function, which may panic and returns the object:
+No constructor (one with parameters, the default constructor, or a transfer constructor) and no destructor can [panic](https://www.kairolang.org/docs/language/panic/). Marking one `panic` is a compile error, and so is a panic that would escape one: an unhandled panicking call or `panic` statement in its body, or in a field default it runs. An object is either built whole or not at all, and a destructor runs on every exit from its scope, where nothing could take an error. Handle the error inside with `try`/`catch`, or stop the program with `crash!()`. Construction that can fail belongs in a static factory function, which may panic and returns the object:
 
 ```kairo
 class Conn {
@@ -69,7 +69,7 @@ class Conn {
 
 ### Freeing memory
 
-`op finally` never frees the object's own storage. Heap memory is allocated with `@create T(args)` and freed with `@destroy p`, both through the [allocator in effect](/docs/language/allocators/). `@destroy p` runs the destructor of `*p` and then returns the memory to the allocator that produced it. There is no `delete` expression in Kairo.
+`op finally` never frees the object's own storage. Heap memory is allocated with `@create T(args)` and freed with `@destroy p`, both through the [allocator in effect](https://www.kairolang.org/docs/language/allocators/). `@destroy p` runs the destructor of `*p` and then returns the memory to the allocator that produced it. There is no `delete` expression in Kairo.
 
 ```kairo
 class MyClass {
@@ -100,7 +100,7 @@ heap.init()
 
 `@destroy` runs the destructor, which here frees the buffer owned by the `data` member, and then returns the object's own storage to the allocator. To run a destructor without freeing the storage, see [Running cleanup early](#running-cleanup-early).
 
-Memory that comes from or goes to C++ code uses C++'s own allocation: `@cxx::new T(args)` is a plain C++ `new T(args)` (it returns an `unsafe *T`), and `@cxx::delete p` is `delete p`. See [C++ memory](/docs/language/c-cpp-memory/).
+Memory that comes from or goes to C++ code uses C++'s own allocation: `@cxx::new T(args)` is a plain C++ `new T(args)` (it returns an `unsafe *T`), and `@cxx::delete p` is `delete p`. See [C++ memory](https://www.kairolang.org/docs/language/c-cpp-memory/).
 
 ---
 
@@ -117,7 +117,7 @@ Every class has a lifecycle category that determines how its instances can be tr
 fn Buffer(self, const other: Self) = default
 ```
 
-Inline placement (`@copy fn Buffer(self, const other: Self) = default`) is permitted but discouraged. See [Attributes](/docs/language/attributes/) for the full attribute syntax.
+Inline placement (`@copy fn Buffer(self, const other: Self) = default`) is permitted but discouraged. See [Attributes](https://www.kairolang.org/docs/language/attributes/) for the full attribute syntax.
 
 ### The transfer constructor
 
@@ -163,7 +163,7 @@ class X {
 
 A move is written bare at the call site, `X(h)`, with no marker on the argument.
 
-A transfer constructor written `= default` copies or moves every field, which initializes each of them. One with a body is a constructor like any other: it must initialize every `const` member and every [field without a default](/docs/language/classes/#fields-without-a-default), and its first whole write of such a field is that field's initialization.
+A transfer constructor written `= default` copies or moves every field, which initializes each of them. One with a body is a constructor like any other: it must initialize every `const` member and every [field without a default](https://www.kairolang.org/docs/language/classes/#fields-without-a-default), and its first whole write of such a field is that field's initialization.
 
 A class with no transfer constructor takes the weakest category its bases and fields allow: **COPY** if all of them are COPY, **MOVE** if any is move-only, **NON_TRANSFER** if any cannot be transferred. Its special members are compiler-generated to match. This holds with a destructor too: a COPY class with `op finally` is copied, never moved, so its destructor always runs on an intact object, and a class with a move-only field and `op finally` is moved.
 
@@ -178,7 +178,7 @@ class Bad {
 
 The one exception is both being `= delete`, the canonical **NON_TRANSFER** form.
 
-A class also cannot declare two transfer constructors of the same kind, such as `@copy` with and without `const` ([SC057E](/docs/language/diagnostics/#sc057e-more-than-one-transfer-constructor)).
+A class also cannot declare two transfer constructors of the same kind, such as `@copy` with and without `const` ([SC057E](https://www.kairolang.org/docs/language/diagnostics/#sc057e-more-than-one-transfer-constructor)).
 
 ### The four categories
 
@@ -266,7 +266,7 @@ This implies a consistency rule: if the transfer ctor has a body and `op finally
 
 `= default` on a `@move` ctor performs memberwise move: each member is moved through its own `@move` ctor. If a member is COPY-only (no `@move` available), that member is **copied** as part of the move matching C++ semantics. This is silent and almost always what you want; if a member must be moved or nothing, write the transfer ctor body explicitly and let the compiler error on the COPY-only field.
 
-The converse is checked too. A defaulted `@copy` constructor requires every base and field to be copyable, and a defaulted `@move` requires every base and field to be movable or copyable. Otherwise it is a compile error ([SC129E](/docs/language/diagnostics/#sc129e-a-defaulted-transfer-constructor-cannot-be-generated)) naming the field. A transfer constructor with a body is exempt; it decides for itself how each field is transferred.
+The converse is checked too. A defaulted `@copy` constructor requires every base and field to be copyable, and a defaulted `@move` requires every base and field to be movable or copyable. Otherwise it is a compile error ([SC129E](https://www.kairolang.org/docs/language/diagnostics/#sc129e-a-defaulted-transfer-constructor-cannot-be-generated)) naming the field. A transfer constructor with a body is exempt; it decides for itself how each field is transferred.
 
 ### Implicit-copy-with-custom-destructor warning
 
@@ -287,18 +287,18 @@ class UniqueFile {
 
 ### Tether copy elision
 
-For COPY classes, [Tether](/docs/language/tether/) may emit a move instead of a copy when it proves the source is unused after the transfer. This is a pure optimization with no observable semantic difference the source is destroyed either way, just earlier when elided. Tether does not elide if the move constructor is deleted. Users do not opt into or out of this optimization.
+For COPY classes, [Tether](https://www.kairolang.org/docs/language/tether/) may emit a move instead of a copy when it proves the source is unused after the transfer. This is a pure optimization with no observable semantic difference the source is destroyed either way, just earlier when elided. Tether does not elide if the move constructor is deleted. Users do not opt into or out of this optimization.
 
 ---
 
 ## See also
 
-- [Classes](/docs/language/classes/)
-- [Inheritance and Virtual Dispatch](/docs/language/classes-inheritance/)
-- [Forward Declarations and Out-of-Line Definitions](/docs/language/classes-out-of-line/)
-- [Ownership](/docs/language/ownership/)
-- [Interface Requirements](/docs/language/interfaces-requirements/#lifecycle-attributes-on-constructor-requirements)
-- [Tether](/docs/language/tether/)
-- [Attributes](/docs/language/attributes/)
-- [Built-in Attributes](/docs/language/attributes-builtin/)
-- [Diagnostics](/docs/language/diagnostics/)
+- [Classes](https://www.kairolang.org/docs/language/classes/)
+- [Inheritance and Virtual Dispatch](https://www.kairolang.org/docs/language/classes-inheritance/)
+- [Forward Declarations and Out-of-Line Definitions](https://www.kairolang.org/docs/language/classes-out-of-line/)
+- [Ownership](https://www.kairolang.org/docs/language/ownership/)
+- [Interface Requirements](https://www.kairolang.org/docs/language/interfaces-requirements/#lifecycle-attributes-on-constructor-requirements)
+- [Tether](https://www.kairolang.org/docs/language/tether/)
+- [Attributes](https://www.kairolang.org/docs/language/attributes/)
+- [Built-in Attributes](https://www.kairolang.org/docs/language/attributes-builtin/)
+- [Diagnostics](https://www.kairolang.org/docs/language/diagnostics/)

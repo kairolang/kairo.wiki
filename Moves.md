@@ -3,7 +3,7 @@
 
 A move hands a value from one place to another without duplicating it. The source gives the value up and holds nothing afterwards. This is the part of Kairo's memory model that works like **affine types**: a value of a move-only type is used, in the sense of being moved out of, at most once. The compiler checks this in every build, debug and release. The check needs no annotations and has no runtime cost.
 
-This page covers what a move is, which values move, what the compiler catches, what it does not catch, and what happens to a moved-from object. [Ownership](/docs/language/ownership/) covers the rest of the model: categories, aliasing, closure captures and destruction order.
+This page covers what a move is, which values move, what the compiler catches, what it does not catch, and what happens to a moved-from object. [Ownership](https://www.kairolang.org/docs/language/ownership/) covers the rest of the model: categories, aliasing, closure captures and destruction order.
 
 The examples use this class. It owns a file descriptor, so it can be moved but not copied:
 
@@ -20,7 +20,7 @@ class File {
 
 ## Copy or move: the type decides
 
-Kairo has no `move` keyword and no move marker at the call site. Whether a transfer copies or moves is decided by the type of the value, through its [lifecycle category](/docs/language/classes-lifecycle/#lifecycle-categories):
+Kairo has no `move` keyword and no move marker at the call site. Whether a transfer copies or moves is decided by the type of the value, through its [lifecycle category](https://www.kairolang.org/docs/language/classes-lifecycle/#lifecycle-categories):
 
 | Type | A transfer by value |
 |---|---|
@@ -30,7 +30,7 @@ Kairo has no `move` keyword and no move marker at the call site. Whether a trans
 | a class with no transfer constructor | takes the weakest category of its bases and fields: COPY if all are COPY, MOVE if any is move-only, NON_TRANSFER if any cannot be transferred |
 | a struct, a primitive, a pointer | copies |
 | an enum with payloads, a tuple | the weakest category of its parts |
-| a fixed-size array | is not transferred whole (SC083E: initialize it from a list literal, or view it through a slice or a pointer; see [Collections](/docs/language/collections/#arrays-t-n)) |
+| a fixed-size array | is not transferred whole (SC083E: initialize it from a list literal, or view it through a slice or a pointer; see [Collections](https://www.kairolang.org/docs/language/collections/#arrays-t-n)) |
 | an imported C++ class | follows its C++ copy and move constructors |
 
 A transfer by value is any of these: initializing a variable, assigning, passing to a by-value parameter, returning, capturing in a closure by value, and the value of an `if` expression arm. A `const` parameter, a C++ `T&` or `const T&` parameter, and a pointer borrow the value instead: nothing moves.
@@ -74,7 +74,7 @@ fn main() -> i32 {
 }
 ```
 
-A parameter written `@move x: T` takes its argument by move, whatever `T` is; see [Parameter passing modes](/docs/language/functions-parameter-modes/#move-is-checked).
+A parameter written `@move x: T` takes its argument by move, whatever `T` is; see [Parameter passing modes](https://www.kairolang.org/docs/language/functions-parameter-modes/#move-is-checked).
 
 ### Last-use moves
 
@@ -111,7 +111,7 @@ The check is static and runs on each function body. It follows every path throug
 
 ### Use after move (SC052E)
 
-Reading a moved-from place, calling a method on it, passing it, or moving it again is [SC052E](/docs/language/diagnostics/#sc052e-a-value-is-used-after-being-moved). The notes say where the move happened. When the type declares a public `copy`, a further note offers a fix-it that appends `.copy()` at the move, in case a copy was meant.
+Reading a moved-from place, calling a method on it, passing it, or moving it again is [SC052E](https://www.kairolang.org/docs/language/diagnostics/#sc052e-a-value-is-used-after-being-moved). The notes say where the move happened. When the type declares a public `copy`, a further note offers a fix-it that appends `.copy()` at the move, in case a copy was meant.
 
 ```kairo
 fn main() -> i32 {
@@ -311,7 +311,7 @@ error [SC052E]: 'h' is used after being moved
 note: 'h' was moved here, by the call to 'native_fill', whose body cannot be read and is taken to move it
 ```
 
-A C or C++ function whose body is in an imported header is read too: if the body binds an argument passed as `T&` or `T*` to a `T&&`, directly or through a function it passes the argument on to, the argument is moved-from after the call. See [Calling C and C++](/docs/language/c-cpp-calling/#moves-out-of-a-t-or-t).
+A C or C++ function whose body is in an imported header is read too: if the body binds an argument passed as `T&` or `T*` to a `T&&`, directly or through a function it passes the argument on to, the argument is moved-from after the call. See [Calling C and C++](https://www.kairolang.org/docs/language/c-cpp-calling/#moves-out-of-a-t-or-t).
 
 ### Moving out through a pointer or reference (SC182E)
 
@@ -356,7 +356,7 @@ After `cxx::std::move(*p)`, reading `*p` through the same pointer is SC052E.
 
 ### `const` values
 
-A `const` value is never moved from. Passing one to a `@move` parameter is [SC301E](/docs/language/diagnostics/#sc301e-a-const-argument-to-a-move-parameter). Transferring one by value when its type cannot be copied is [SC182E](/docs/language/diagnostics/#sc182e-a-value-that-cannot-be-copied-or-moved-out): it can be neither moved nor copied.
+A `const` value is never moved from. Passing one to a `@move` parameter is [SC301E](https://www.kairolang.org/docs/language/diagnostics/#sc301e-a-const-argument-to-a-move-parameter). Transferring one by value when its type cannot be copied is [SC182E](https://www.kairolang.org/docs/language/diagnostics/#sc182e-a-value-that-cannot-be-copied-or-moved-out): it can be neither moved nor copied.
 
 ```kairo
 fn keep(@move f: File) { }
@@ -376,7 +376,7 @@ error [SC182E]: cannot copy a value of type 'File': it declares a move construct
 
 ### `if` expression arms
 
-The arms of an [`if` expression](/docs/language/control-flow/#if-as-an-expression-ternary-equivalent) are values. An arm of a move-only type that names a local or a by-value parameter moves it into the result. An arm that names a field, an element, a `const` parameter or a pointer's target cannot be moved from, and the type has no copy, so it is [SC182E](/docs/language/diagnostics/#sc182e-a-value-that-cannot-be-copied-or-moved-out). Write `x.copy()` where the type can be copied, or borrow the value.
+The arms of an [`if` expression](https://www.kairolang.org/docs/language/control-flow/#if-as-an-expression-ternary-equivalent) are values. An arm of a move-only type that names a local or a by-value parameter moves it into the result. An arm that names a field, an element, a `const` parameter or a pointer's target cannot be moved from, and the type has no copy, so it is [SC182E](https://www.kairolang.org/docs/language/diagnostics/#sc182e-a-value-that-cannot-be-copied-or-moved-out). Write `x.copy()` where the type can be copied, or borrow the value.
 
 ```kairo
 class Box {
@@ -412,7 +412,7 @@ A loop or `case` binder takes its value by its type:
 | `x` (`case var x`), element not copyable | borrows the element read-only |
 | `x` (`case var x`), element COPY | a copy |
 
-A borrowing binder cannot be moved out of. Passing it by value is [SC182E](/docs/language/diagnostics/#sc182e-a-value-that-cannot-be-copied-or-moved-out):
+A borrowing binder cannot be moved out of. Passing it by value is [SC182E](https://www.kairolang.org/docs/language/diagnostics/#sc182e-a-value-that-cannot-be-copied-or-moved-out):
 
 ```kairo
 fn take(f: File) -> i32 { return f.fd }
@@ -453,7 +453,7 @@ error [SC052E]: 's' is used after being moved
 note: 's' was moved here, by the match, whose binder 'f' takes its payload
 ```
 
-Over a generator, a move-only element is moved into the binder: the generator gives each value up when it is resumed. See [Loops](/docs/language/control-flow/#for-range-and-iterator).
+Over a generator, a move-only element is moved into the binder: the generator gives each value up when it is resumed. See [Loops](https://www.kairolang.org/docs/language/control-flow/#for-range-and-iterator).
 
 ### Values that cannot be moved (SC051E)
 
@@ -497,7 +497,7 @@ error [SC001E]: 'f' is borrowed by this argument and moved by a later argument o
 
 ### A `@move` constructor that never writes its source (SC001W)
 
-A `@move` constructor with a body that only reads `other`, in a class with a destructor that holds a pointer, leaves source and target holding the same address. Some moved-from objects are still destroyed (see [Which moves are destructive](#which-moves-are-destructive)), so the destructor would run on both. That is the warning [SC001W](/docs/language/diagnostics/#sc001w-a-move-constructor-never-writes-its-source):
+A `@move` constructor with a body that only reads `other`, in a class with a destructor that holds a pointer, leaves source and target holding the same address. Some moved-from objects are still destroyed (see [Which moves are destructive](#which-moves-are-destructive)), so the destructor would run on both. That is the warning [SC001W](https://www.kairolang.org/docs/language/diagnostics/#sc001w-a-move-constructor-never-writes-its-source):
 
 ```kairo
 class Owns {
@@ -630,7 +630,7 @@ On each path the destructor runs once. When `a` is moved, `b` destroys the value
 - Moving a value into a closure by value hands it to the closure, which destroys it when the closure is destroyed.
 - A by-value parameter is the caller's object, not a copy of it. When the function's body is compiled with the call, the argument's storage is handed over: the function destroys the value, or moves it on, and the caller destroys nothing. A function that only reads the parameter leaves the value to the caller, and so does a call through a vtable, a `fn` value or an interface, where the body is not known. A `@relocatable` class is still passed by value in registers.
 
-The rule does not change the order of destruction: the values that are still owned at the end of a scope are destroyed in reverse declaration order, as always. See [Destruction Order](/docs/language/ownership/#destruction-order).
+The rule does not change the order of destruction: the values that are still owned at the end of a scope are destroyed in reverse declaration order, as always. See [Destruction Order](https://www.kairolang.org/docs/language/ownership/#destruction-order).
 
 ### Which moves are destructive
 
@@ -651,7 +651,7 @@ Every other move leaves a moved-from object that is still destroyed at the end o
 - a field moved on some paths only, out of a value whose class has a destructor of its own, or inside a method, a closure or a generic function;
 - enums, tuples, nullables and arrays holding a destructive type.
 
-Calling `finally()` on a local after it was moved is an error ([SC052E](/docs/language/diagnostics/#sc052e-a-value-is-used-after-being-moved)), like any other use of a moved-from variable.
+Calling `finally()` on a local after it was moved is an error ([SC052E](https://www.kairolang.org/docs/language/diagnostics/#sc052e-a-value-is-used-after-being-moved)), like any other use of a moved-from variable.
 
 ### What this means for a type with a destructor
 
@@ -684,11 +684,11 @@ A C++ caller of a Kairo function, through an emitted header, sees ordinary C++ m
 
 ## See also
 
-- [Ownership](/docs/language/ownership/)
-- [Class Lifecycle](/docs/language/classes-lifecycle/#lifecycle-categories)
-- [Parameter Passing Modes](/docs/language/functions-parameter-modes/)
-- [Closures](/docs/language/closures/#capture-modes)
-- [Pattern Matching](/docs/language/pattern-matching/)
-- [Calling C and C++](/docs/language/c-cpp-calling/#moves-out-of-a-t-or-t)
-- [Diagnostics](/docs/language/diagnostics/#sc052e-a-value-is-used-after-being-moved)
+- [Ownership](https://www.kairolang.org/docs/language/ownership/)
+- [Class Lifecycle](https://www.kairolang.org/docs/language/classes-lifecycle/#lifecycle-categories)
+- [Parameter Passing Modes](https://www.kairolang.org/docs/language/functions-parameter-modes/)
+- [Closures](https://www.kairolang.org/docs/language/closures/#capture-modes)
+- [Pattern Matching](https://www.kairolang.org/docs/language/pattern-matching/)
+- [Calling C and C++](https://www.kairolang.org/docs/language/c-cpp-calling/#moves-out-of-a-t-or-t)
+- [Diagnostics](https://www.kairolang.org/docs/language/diagnostics/#sc052e-a-value-is-used-after-being-moved)
 

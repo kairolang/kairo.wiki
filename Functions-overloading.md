@@ -17,7 +17,7 @@ A candidate either matches an argument exactly or through a conversion, and ther
 2. **Float literal.** An untyped float literal is a double, as in C++: against candidates that differ by float type it prefers `f64`, so `cxx::std::sqrt(16.0)` calls the `double` overload and `f(1.5)` picks `fn f(x: f64)` over `fn f(x: f32)`. A lone `f32` parameter still takes the literal. Integer literals are not ordered this way (C++ converts an integer to every float type alike), and neither are typed arguments.
 3. **Non-generic over generic.** A non-generic candidate beats a generic one.
 4. **Most specialized generic.** Among generic candidates still tied, the most specialized wins: `fn <T> f(a: Box<T>, b: Box<T>)` beats `fn <A, B> f(a: Box<A>, b: Box<B>)` for `f(x, y)` with two `Box<i32>`.
-5. **More constrained generic.** Among generic candidates still tied, with the same parameter lists, the one whose `requires` clause includes the other's wins (see [Requires Clauses](/docs/language/requires/#choosing-among-overloads)).
+5. **More constrained generic.** Among generic candidates still tied, with the same parameter lists, the one whose `requires` clause includes the other's wins (see [Requires Clauses](https://www.kairolang.org/docs/language/requires/#choosing-among-overloads)).
 
 These tie-breaks never order conversions. For a list literal argument, a `[T; N]` parameter with the same element count is an exact match, while `[T;]` and `[T]` parameters both need a conversion:
 
@@ -33,7 +33,7 @@ g([1, 2, 3])                // compile error: call to 'g' is ambiguous
 g([1, 2, 3] as [i32])       // ok
 ```
 
-See [Primitives](/docs/language/conversion-lattice/#list-literal-arguments) for the ranking rules.
+See [Primitives](https://www.kairolang.org/docs/language/conversion-lattice/#list-literal-arguments) for the ranking rules.
 
 ## Unsafe overloads
 
@@ -44,13 +44,13 @@ fn add(a: i32, b: i32) -> i32 { return a + b }
 fn add(a: i32, b: i32) unsafe -> i32 { return a + b }   // error [R039E]: redeclared with a different 'unsafe' qualifier
 ```
 
-> **Not yet: an unsafe overload beside a safe one.** In the design, the two coexist in separate namespaces and `unsafe add(10, 20)` selects the unsafe one. See [Unsafe functions](/docs/language/unsafe/#unsafe-functions).
+> **Not yet: an unsafe overload beside a safe one.** In the design, the two coexist in separate namespaces and `unsafe add(10, 20)` selects the unsafe one. See [Unsafe functions](https://www.kairolang.org/docs/language/unsafe/#unsafe-functions).
 
 A generic overload whose `requires` clause (or bound) is false for the deduced arguments is not viable.
 
 ## Const overloading restriction
 
-`const` and non-`const` methods with the same name and parameter types cannot coexist, use distinct names like `get()` and `get_mut()`. This restriction applies to named methods declared in Kairo source. An imported C++ class may have such a pair, and both members can be defined out of line (see [Overloading on mode](#overloading-on-mode)). **Place operators are exempt**, because they cannot be renamed: a place-returning operator (`[]`, `->`) may declare both a `self` overload (returning `*T`) and a `const self` overload (returning `*const T`), dispatched by receiver const-ness. See [Operators](/docs/language/operator-overloading/#const-overloading-operators).
+`const` and non-`const` methods with the same name and parameter types cannot coexist, use distinct names like `get()` and `get_mut()`. This restriction applies to named methods declared in Kairo source. An imported C++ class may have such a pair, and both members can be defined out of line (see [Overloading on mode](#overloading-on-mode)). **Place operators are exempt**, because they cannot be renamed: a place-returning operator (`[]`, `->`) may declare both a `self` overload (returning `*T`) and a `const self` overload (returning `*const T`), dispatched by receiver const-ness. See [Operators](https://www.kairolang.org/docs/language/operator-overloading/#const-overloading-operators).
 
 ```kairo
 class Foo {
@@ -88,7 +88,7 @@ v.push_back(if c => n else => m)   // both arms are lvalues -> push_back(const i
 
 ## Overloading on mode
 
-[Modes](/docs/language/functions-parameter-modes/) are part of a function's signature. `x: T`, `@inout x: T`, and `@move x: T` are three distinct overloads. A C++ class that declares `set(const int&)`, `set(int&)`, and `set(int&&)` gets three separate out-of-line definitions:
+[Modes](https://www.kairolang.org/docs/language/functions-parameter-modes/) are part of a function's signature. `x: T`, `@inout x: T`, and `@move x: T` are three distinct overloads. A C++ class that declares `set(const int&)`, `set(int&)`, and `set(int&&)` gets three separate out-of-line definitions:
 
 ```kairo
 // cxx.hh:
@@ -114,7 +114,7 @@ The `at` pair shows the one exception to the [const overloading restriction](#co
 
 C++ can't overload `f(T)` against `f(const T&)`, and in Kairo both are spelled `x: T`, so that ambiguity never arises in Kairo code. If an imported header declares both, the compiler reports an error at the import, naming the header, not at each call.
 
-Overriding an imported [virtual](/docs/language/classes-inheritance/#virtual-dispatch) uses the same spelling:
+Overriding an imported [virtual](https://www.kairolang.org/docs/language/classes-inheritance/#virtual-dispatch) uses the same spelling:
 
 ```kairo
 // cxx.hh:  class Base { virtual void foo(int& x); };
@@ -131,12 +131,12 @@ d.foo(&n)        // n is 42
 
 ## See also
 
-- [Functions](/docs/language/functions/)
-- [Default, Named, and Variadic Parameters](/docs/language/functions-parameters/)
-- [Parameter Passing Modes](/docs/language/functions-parameter-modes/)
-- [Generators](/docs/language/functions-generators/)
-- [Function Declarations](/docs/language/functions-declarations/)
-- [Operator Overloading](/docs/language/operator-overloading/)
-- [Where Clauses](/docs/language/where/)
-- [Unsafe](/docs/language/unsafe/)
-- [Generics](/docs/language/generics/)
+- [Functions](https://www.kairolang.org/docs/language/functions/)
+- [Default, Named, and Variadic Parameters](https://www.kairolang.org/docs/language/functions-parameters/)
+- [Parameter Passing Modes](https://www.kairolang.org/docs/language/functions-parameter-modes/)
+- [Generators](https://www.kairolang.org/docs/language/functions-generators/)
+- [Function Declarations](https://www.kairolang.org/docs/language/functions-declarations/)
+- [Operator Overloading](https://www.kairolang.org/docs/language/operator-overloading/)
+- [Where Clauses](https://www.kairolang.org/docs/language/where/)
+- [Unsafe](https://www.kairolang.org/docs/language/unsafe/)
+- [Generics](https://www.kairolang.org/docs/language/generics/)

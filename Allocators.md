@@ -1,11 +1,11 @@
 
 # Allocators
 
-Allocation goes through [`@create T()`](/docs/language/pointers/#heap-allocation) and `@destroy`; both route to the allocator in effect at that point. `@destroy p` runs the destructor (`fn op finally`) of `*p` and returns the memory to the allocator (`@free p`). Kairo has no `delete` expression, and `x.finally()` runs the destructor early without freeing. See [Freeing memory](/docs/language/classes-lifecycle/#freeing-memory). Three kinds exist, chosen by scope: **global**, **scoped** and **freestanding**.
+Allocation goes through [`@create T()`](https://www.kairolang.org/docs/language/pointers/#heap-allocation) and `@destroy`; both route to the allocator in effect at that point. `@destroy p` runs the destructor (`fn op finally`) of `*p` and returns the memory to the allocator (`@free p`). Kairo has no `delete` expression, and `x.finally()` runs the destructor early without freeing. See [Freeing memory](https://www.kairolang.org/docs/language/classes-lifecycle/#freeing-memory). Three kinds exist, chosen by scope: **global**, **scoped** and **freestanding**.
 
 ### Global allocator
 
-The default for [`@create T()`](/docs/language/pointers/#heap-allocation) and all standard-library heap operations. Out of the box it is `System`, the runtime's bundled [mimalloc](https://github.com/microsoft/mimalloc) (see [Sharing the heap with C and C++](#sharing-the-heap-with-c-and-c)). A program replaces it with `@set_global_allocator`, on a line of its own at file scope:
+The default for [`@create T()`](https://www.kairolang.org/docs/language/pointers/#heap-allocation) and all standard-library heap operations. Out of the box it is `System`, the runtime's bundled [mimalloc](https://github.com/microsoft/mimalloc) (see [Sharing the heap with C and C++](#sharing-the-heap-with-c-and-c)). A program replaces it with `@set_global_allocator`, on a line of its own at file scope:
 
 ```kairo
 class Arena {
@@ -39,11 +39,11 @@ An allocator with RAII semantics it frees everything it allocated when it leaves
 
 Coroutine frames and direct C `malloc` calls are not scope-aware.
 
-A pointer allocated through a scoped allocator that escapes the allocator's scope is [**Tier N**](/docs/language/tether-proof-model/#the-residual-table). The arena frees the memory at scope end; no smart pointer and no runtime check rescues a pointer to freed arena memory (and across threads, the free races the access). The escape increments the allocation's epoch at the scope close, so the escaping pointer fails C1 by the same machinery as any other dangling pointer. The only fix is restructuring: allocate through the global allocator, or move the scoped boundary outward.
+A pointer allocated through a scoped allocator that escapes the allocator's scope is [**Tier N**](https://www.kairolang.org/docs/language/tether-proof-model/#the-residual-table). The arena frees the memory at scope end; no smart pointer and no runtime check rescues a pointer to freed arena memory (and across threads, the free races the access). The escape increments the allocation's epoch at the scope close, so the escaping pointer fails C1 by the same machinery as any other dangling pointer. The only fix is restructuring: allocate through the global allocator, or move the scoped boundary outward.
 
 ### Arena allocators
 
-`@set_scoped_allocator(A)` on a [function or block](/docs/language/attributes-builtin/#set_scoped_allocator) opens a scope of `A` for its body. On a class or struct, each object owns an arena of `A`, freed when the object is destroyed, and every method of the type allocates from it. For that, `A` implements `ArenaAllocator`: the five static allocator functions plus static `arena_open`, `arena_close`, `arena_enter`, `arena_leave` and `arena_range`.
+`@set_scoped_allocator(A)` on a [function or block](https://www.kairolang.org/docs/language/attributes-builtin/#set_scoped_allocator) opens a scope of `A` for its body. On a class or struct, each object owns an arena of `A`, freed when the object is destroyed, and every method of the type allocates from it. For that, `A` implements `ArenaAllocator`: the five static allocator functions plus static `arena_open`, `arena_close`, `arena_enter`, `arena_leave` and `arena_range`.
 
 | Function | Job |
 |---|---|
@@ -73,7 +73,7 @@ A scoped-allocator variant for embedded and bare-metal targets, conforming throu
 
 ## The Allocator Interface
 
-A type passed to `@set_global_allocator`, or used as a freestanding allocator, must satisfy `Allocator` (and `@set_global_allocator` needs the whole `FullAllocator`: `Resizer`, `Reallocator` and `ZeroAllocator` too). Conformance is [structural](/docs/language/interfaces/#structural-conformance) and goes through static functions only, so an allocator carries no instance state and no vtable:
+A type passed to `@set_global_allocator`, or used as a freestanding allocator, must satisfy `Allocator` (and `@set_global_allocator` needs the whole `FullAllocator`: `Resizer`, `Reallocator` and `ZeroAllocator` too). Conformance is [structural](https://www.kairolang.org/docs/language/interfaces/#structural-conformance) and goes through static functions only, so an allocator carries no instance state and no vtable:
 
 ```kairo
 interface Allocator {
@@ -88,7 +88,7 @@ interface Reallocator derives Allocator {
 
 An allocator that does not conform to `Reallocator` is grown with `alloc`, a copy, and `free`.
 
-This is not the same thing as the `Heap` example on the Interfaces page. That is a [virtual interface](/docs/language/interfaces/#virtual-interfaces): instance-based, called through a pointer with dynamic dispatch. `Allocator` is static and resolved at compile time.
+This is not the same thing as the `Heap` example on the Interfaces page. That is a [virtual interface](https://www.kairolang.org/docs/language/interfaces/#virtual-interfaces): instance-based, called through a pointer with dynamic dispatch. `Allocator` is static and resolved at compile time.
 
 ---
 
@@ -136,16 +136,16 @@ On ELF targets (Linux, FreeBSD, NetBSD) and on WebAssembly, the bundled mimalloc
 
 ## Allocators and C++
 
-In the C++ an including file sees (a `kcc` `#include "x.k"`, an `--emit-headers` header), every Kairo class, struct and ADT enum carries class-specific `operator new` and `operator delete`, defined by the compiler (Kairo code cannot define or overload them), that always bind to the global allocator. C++ code can `new` and `delete` Kairo objects directly, a C++ `delete` may free what `@create` made (and `@destroy` what C++ `new`ed), and a C++ global `operator new` override does not affect them. In the other direction, memory that must come from or go to C++'s allocator is allocated with `@cxx::new T(args)` (plain C++ `new`, returning `unsafe *T`) and freed with `@cxx::delete p`, never with `@destroy`. To route Kairo's own allocations through C++'s allocation path instead, set `core::CxxNewAllocator` as the global allocator. See [Allocators & Ownership](/docs/language/c-cpp-memory/) for the details.
+In the C++ an including file sees (a `kcc` `#include "x.k"`, an `--emit-headers` header), every Kairo class, struct and ADT enum carries class-specific `operator new` and `operator delete`, defined by the compiler (Kairo code cannot define or overload them), that always bind to the global allocator. C++ code can `new` and `delete` Kairo objects directly, a C++ `delete` may free what `@create` made (and `@destroy` what C++ `new`ed), and a C++ global `operator new` override does not affect them. In the other direction, memory that must come from or go to C++'s allocator is allocated with `@cxx::new T(args)` (plain C++ `new`, returning `unsafe *T`) and freed with `@cxx::delete p`, never with `@destroy`. To route Kairo's own allocations through C++'s allocation path instead, set `core::CxxNewAllocator` as the global allocator. See [Allocators & Ownership](https://www.kairolang.org/docs/language/c-cpp-memory/) for the details.
 
 ## See also
 
-- [Tether](/docs/language/tether/)
-- [Pointers](/docs/language/pointers/)
-- [Ownership](/docs/language/ownership/)
-- [Allocators & Ownership (C++)](/docs/language/c-cpp-memory/)
-- [Unsafe](/docs/language/unsafe/)
-- [Built-in Attributes](/docs/language/attributes-builtin/#create-and-destroy)
+- [Tether](https://www.kairolang.org/docs/language/tether/)
+- [Pointers](https://www.kairolang.org/docs/language/pointers/)
+- [Ownership](https://www.kairolang.org/docs/language/ownership/)
+- [Allocators & Ownership (C++)](https://www.kairolang.org/docs/language/c-cpp-memory/)
+- [Unsafe](https://www.kairolang.org/docs/language/unsafe/)
+- [Built-in Attributes](https://www.kairolang.org/docs/language/attributes-builtin/#create-and-destroy)
 
 ## Optimisation
 

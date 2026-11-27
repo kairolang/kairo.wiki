@@ -54,9 +54,9 @@ A `const` parameter is a reference to the caller's object for the whole call. If
 
 Some functions keep the by-value signature because something else fixes it, and the compiler neither infers the reference nor warns for them: `virtual` and `override` methods (and every method of a class with a polymorphic base), interface members, `ffi "c"` / `ffi "c++"` functions and functions with a calling convention, generic functions and members of generic types, generators and `async` functions, `-> !` and `@cold_path` functions, and `main`. The warning is not reported for the builtin and standard libraries.
 
-For a function declared in an [imported C++ header](/docs/language/c-cpp-calling/), the compiler doesn't choose. The parameter is passed exactly as the header declares it.
+For a function declared in an [imported C++ header](https://www.kairolang.org/docs/language/c-cpp-calling/), the compiler doesn't choose. The parameter is passed exactly as the header declares it.
 
-A [fixed array](/docs/language/collections/#arrays-t-n) `[T; N]` is the exception: it is not a value type, so a plain `xs: [T; N]` parameter is an error. Take it as `const` or `@inout`, both of which pass by reference, or take a slice:
+A [fixed array](https://www.kairolang.org/docs/language/collections/#arrays-t-n) `[T; N]` is the exception: it is not a value type, so a plain `xs: [T; N]` parameter is an error. Take it as `const` or `@inout`, both of which pass by reference, or take a slice:
 
 ```kairo
 fn f(xs: [i32; 3]) { }          // compile error: parameter 'xs' takes an array by value;
@@ -114,7 +114,7 @@ c.tick()
 var v = c.get()
 ```
 
-Overload resolution by mode and overloading on mode are covered in [Function Overloading](/docs/language/functions-overloading/#overload-resolution).
+Overload resolution by mode and overloading on mode are covered in [Function Overloading](https://www.kairolang.org/docs/language/functions-overloading/#overload-resolution).
 
 ## Reference returns from C++
 
@@ -140,7 +140,7 @@ class D derives Base {         // virtual const std::string& name() const;
 }
 ```
 
-[Calling an imported function that returns a reference](/docs/language/c-cpp-calling/#calls-that-return-a-reference) needs no spelling at all: the call is a place.
+[Calling an imported function that returns a reference](https://www.kairolang.org/docs/language/c-cpp-calling/#calls-that-return-a-reference) needs no spelling at all: the call is a place.
 
 Because a `T&&` return is an xvalue, `f(g())` where `g` returns `T&&` selects `f`'s `@move` overload, as it does in C++.
 
@@ -163,11 +163,11 @@ The same holds for `*p` and for operators that return a reference, such as `cout
 
 `@move` is checked against the parameter's type, not just recorded:
 
-- **[Move-only class](/docs/language/classes-lifecycle/#the-four-categories):** `@move` is redundant, since passing already consumes the argument (see [Ownership](/docs/language/ownership/#function-parameters)), but it's allowed and checked.
+- **[Move-only class](https://www.kairolang.org/docs/language/classes-lifecycle/#the-four-categories):** `@move` is redundant, since passing already consumes the argument (see [Ownership](https://www.kairolang.org/docs/language/ownership/#function-parameters)), but it's allowed and checked.
 - **Copy-only class:** `@move` is a compile error.
 - **Generic `T`:** `@move` is the only way to declare that the function consumes its argument. The body can then consume `x` whatever `T` turns out to be.
 
-In every case the call counts as the consuming use, and any later use of the argument in the caller is a [use-after-move error](/docs/language/moves/#use-after-move-sc052e).
+In every case the call counts as the consuming use, and any later use of the argument in the caller is a [use-after-move error](https://www.kairolang.org/docs/language/moves/#use-after-move-sc052e).
 
 ## Imported-only forms
 
@@ -181,13 +181,13 @@ Kairo also deliberately has no call-site marker for `@move` and no separate mode
 
 ## See also
 
-- [Functions](/docs/language/functions/)
-- [Default, Named, and Variadic Parameters](/docs/language/functions-parameters/)
-- [Function Overloading](/docs/language/functions-overloading/)
-- [Generators](/docs/language/functions-generators/)
-- [Function Declarations](/docs/language/functions-declarations/)
-- [Ownership](/docs/language/ownership/)
-- [Moves](/docs/language/moves/)
-- [Built-in Attributes](/docs/language/attributes-builtin/#inout)
-- [Pointers](/docs/language/pointers/)
-- [C/C++ Interop](/docs/language/c-cpp/)
+- [Functions](https://www.kairolang.org/docs/language/functions/)
+- [Default, Named, and Variadic Parameters](https://www.kairolang.org/docs/language/functions-parameters/)
+- [Function Overloading](https://www.kairolang.org/docs/language/functions-overloading/)
+- [Generators](https://www.kairolang.org/docs/language/functions-generators/)
+- [Function Declarations](https://www.kairolang.org/docs/language/functions-declarations/)
+- [Ownership](https://www.kairolang.org/docs/language/ownership/)
+- [Moves](https://www.kairolang.org/docs/language/moves/)
+- [Built-in Attributes](https://www.kairolang.org/docs/language/attributes-builtin/#inout)
+- [Pointers](https://www.kairolang.org/docs/language/pointers/)
+- [C/C++ Interop](https://www.kairolang.org/docs/language/c-cpp/)

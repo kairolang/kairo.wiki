@@ -3,7 +3,7 @@
 
 Kairo's module system maps source files and directories to namespaces. Every `.k` file is a module. A directory containing a `module.k` entry file is a library. Use the `module` keyword to declare namespaces within a file, similar to C++ `namespace`.
 
-See [Imports](/docs/language/imports/) for how to bring names from modules into scope.
+See [Imports](https://www.kairolang.org/docs/language/imports/) for how to bring names from modules into scope.
 
 ## File-to-Module Mapping
 
@@ -25,7 +25,7 @@ Nested files create nested module names via `::`. A file at `utils/io.k` is acce
 
 ### Module paths are C++ namespaces
 
-A module's path is exactly its C++ namespace. `utils/strings.k` in a library named `utils` is `utils::strings` in Kairo and `namespace utils::strings` in the [C++ a Kairo declaration looks like to C++ code](/docs/language/c-cpp-exposing/#what-a-kairo-declaration-looks-like-in-c); a `module codec { }` block inside it is `utils::strings::codec`. The mapping is fixed by the file's location in its library or [search directory](#search-directories-and-library-names), not by how any importer spelled the import, not by an alias, and not by the directory a library happens to be checked out in. So the C++ name of a declaration is the same in every build of the same tree.
+A module's path is exactly its C++ namespace. `utils/strings.k` in a library named `utils` is `utils::strings` in Kairo and `namespace utils::strings` in the [C++ a Kairo declaration looks like to C++ code](https://www.kairolang.org/docs/language/c-cpp-exposing/#what-a-kairo-declaration-looks-like-in-c); a `module codec { }` block inside it is `utils::strings::codec`. The mapping is fixed by the file's location in its library or [search directory](#search-directories-and-library-names), not by how any importer spelled the import, not by an alias, and not by the directory a library happens to be checked out in. So the C++ name of a declaration is the same in every build of the same tree.
 
 This holds for the files you compile, too. A `.k` named on the command line, or included from C++, is a module like any other, with the path an import of it gets: compiled from `project/`, `utils/io.k` is `utils::io` whether it is compiled, imported or included. So `kcc -c utils/io.k` in one run defines `utils::io::read_file`, and a `main.k` compiled in another run that imports `utils::io` links against it. A path segment that is not a valid C++ identifier is rewritten into one (`operator.k` is `namespace operator_`).
 
@@ -55,7 +55,7 @@ Every top-level `var`, `const`, `static`, `thread` and `eval` stays a global: fu
 
 Reading such a variable before its line has run is an error when the compiler can see it: a read in the top-level code above the line, a read in the variable's own initializer, or a top-level call, above the line, of a function in the file that reads it on every path. Anywhere the order cannot be seen (in a function called through another function, a method, a closure), the read is checked when it runs, and the program stops with `script variable 'x' used before its line ran (file:line)`, in every build mode. Values whose line has run are destroyed when the program ends, in reverse order, after the last statement and on every `return`.
 
-A file with `fn main` cannot also have top-level statements, and only the file the program starts from runs them: a top-level statement in an imported module, or in a `.k` file a C++ file includes, is an error. Every command-line input may be a script, but two scripts linked into one program are an error naming both (compiling them with `-c` and no link is fine). A `jump!` at the top level may not cross a line whose initializer runs there. See [Diagnostics](/docs/language/diagnostics/#scripts) for the errors, and [Implementation Status](/docs/status/) for what is not supported yet.
+A file with `fn main` cannot also have top-level statements, and only the file the program starts from runs them: a top-level statement in an imported module, or in a `.k` file a C++ file includes, is an error. Every command-line input may be a script, but two scripts linked into one program are an error naming both (compiling them with `-c` and no link is fine). A `jump!` at the top level may not cross a line whose initializer runs there. See [Diagnostics](https://www.kairolang.org/docs/language/diagnostics/#scripts) for the errors, and [Implementation Status](https://www.kairolang.org/docs/status/) for what is not supported yet.
 
 ## Library Entry Files
 
@@ -68,7 +68,7 @@ pub import self::io         // re-export utils/io.k
 priv import self::internal  // NOT re-exported (implementation detail)
 ```
 
-An entry file reaches the files beside it with [`self::`](/docs/language/imports/#sibling-imports): [`pub import self::strings`](/docs/language/imports/#re-export-pattern) resolves to `utils/strings.k`. In a [named library](#naming-a-library) a plain path works too, since a library's files resolve plain paths from the library's own top directory; `self::` says the same thing in any directory, named or not.
+An entry file reaches the files beside it with [`self::`](https://www.kairolang.org/docs/language/imports/#sibling-imports): [`pub import self::strings`](https://www.kairolang.org/docs/language/imports/#re-export-pattern) resolves to `utils/strings.k`. In a [named library](#naming-a-library) a plain path works too, since a library's files resolve plain paths from the library's own top directory; `self::` says the same thing in any directory, named or not.
 
 Consumers of the library see only the public API:
 
@@ -86,7 +86,7 @@ The library entry file is the public face of the library. Use it to re-export su
 
 The compiler finds modules in **search directories**: the working directory, and every directory given with `-I`. A search directory has no name of its own. A file under one is its path relative to that directory, so with `kairo main.k -I vendor`, `./math.k` is `math` and `vendor/text/utf8.k` is `text::utf8`. The folder name `vendor` is not part of either path.
 
-`-I` is also Clang's `-I`. The same directory is searched for the headers of C and C++ inputs, for [`ffi` header imports](/docs/language/imports/#ffi-header-imports), and for [`#include "foo.k"`](/docs/language/c-cpp-toolchain/#how-kcc-works) in C++, so a `.k` file can sit next to the headers that include it. `--cxx-include` and `--ffi-include` add a directory for Clang only.
+`-I` is also Clang's `-I`. The same directory is searched for the headers of C and C++ inputs, for [`ffi` header imports](https://www.kairolang.org/docs/language/imports/#ffi-header-imports), and for [`#include "foo.k"`](https://www.kairolang.org/docs/language/c-cpp-toolchain/#how-kcc-works) in C++, so a `.k` file can sit next to the headers that include it. `--cxx-include` and `--ffi-include` add a directory for Clang only.
 
 ### Naming a library
 
@@ -112,7 +112,7 @@ The bare `module name` declaration is only allowed in a `module.k`, and only as 
 
 The compiler looks for named libraries in each search directory and in its immediate subdirectories. It does not search deeper, because a search directory can be a whole repository. A `module.k` deeper in the tree still names the files under it, but its library cannot be imported by name from outside it. Inside it, its files import each other by the library's name (`import geo::shapes`) or by their path in it (`import shapes`), as in any library.
 
-Import a library by its name. A file in a library never falls back to the search directories: a library does not depend on what one build's command line contains. Files beside each other can always use [`self::`](/docs/language/imports/#sibling-imports), and files anywhere in one module [`module::`](/docs/language/imports/#module-imports).
+Import a library by its name. A file in a library never falls back to the search directories: a library does not depend on what one build's command line contains. Files beside each other can always use [`self::`](https://www.kairolang.org/docs/language/imports/#sibling-imports), and files anywhere in one module [`module::`](https://www.kairolang.org/docs/language/imports/#module-imports).
 
 > [!NOTE]
 > Older compilers named a directory after its folder (`-I ~/foo` was library `foo`) or with `-I name=dir`. Both are gone. An `-I` with an `=` that is not an existing directory is an error that says where the name goes: put `module name` as the first line of that directory's `module.k`.
@@ -205,7 +205,7 @@ prot module platform {
 | `prot` | Every file of the declaring file's module |
 | `priv` | The declaring file only |
 
-A file's **module** is the directory tree under the nearest directory, at or above the file, that holds a `module.k`. The `module.k` does not have to name a library (an empty one is enough): it marks where a module starts. That directory is also the **module root** that [`import module::x`](/docs/language/imports/#module-imports) resolves from, so the files that share `prot` are exactly the files one `module::` path reaches. `prot` (protected) reaches every file anywhere under that directory, including subdirectories that have no `module.k` of their own; a deeper `module.k` starts a separate module. This is analogous to "package-private" in other languages.
+A file's **module** is the directory tree under the nearest directory, at or above the file, that holds a `module.k`. The `module.k` does not have to name a library (an empty one is enough): it marks where a module starts. That directory is also the **module root** that [`import module::x`](https://www.kairolang.org/docs/language/imports/#module-imports) resolves from, so the files that share `prot` are exactly the files one `module::` path reaches. `prot` (protected) reaches every file anywhere under that directory, including subdirectories that have no `module.k` of their own; a deeper `module.k` starts a separate module. This is analogous to "package-private" in other languages.
 
 A file with no `module.k` above it belongs to no module, and its `prot` reaches only what `priv` reaches: the file itself (and, for a class member, the classes deriving from it). Using such a `prot` declaration from another file is the same error as using a `priv` one, with a warning (SC272W) on the use that says a `module.k` is missing to share it.
 
@@ -280,13 +280,13 @@ import std::io::println
 println("hello")
 ```
 
-[**Core language primitives**](/docs/language/primitives/) (`i32`, `string`, `bool`, `[T]`, etc.) and **built-in syntax** (`if`, `for`, `match`, etc.) are always available without any import. Only **standard library functions and types** (`std::io::println`, `std::mem::create`, `std::Shared`, etc.) require an explicit import.
+[**Core language primitives**](https://www.kairolang.org/docs/language/primitives/) (`i32`, `string`, `bool`, `[T]`, etc.) and **built-in syntax** (`if`, `for`, `match`, etc.) are always available without any import. Only **standard library functions and types** (`std::io::println`, `std::mem::create`, `std::Shared`, etc.) require an explicit import.
 
-See [Imports](/docs/language/imports/) for import syntax and the `pub import` pattern for re-exporting.
+See [Imports](https://www.kairolang.org/docs/language/imports/) for import syntax and the `pub import` pattern for re-exporting.
 
 ## Circular Dependencies
 
-Modules may import each other in a cycle: `a` imports `b` and `b` imports `a`, a longer chain, or a file that imports itself. A cycle compiles: every file on it sees the others' declarations and macros, functions may call each other across it, and a `pub import` on a cycle re-exports through it. The compiler warns on each cycle ([R001W](/docs/language/diagnostics/#r001w-import-cycle)), because a cycle hinders maintainability: no module on it can be read, built or tested without the others.
+Modules may import each other in a cycle: `a` imports `b` and `b` imports `a`, a longer chain, or a file that imports itself. A cycle compiles: every file on it sees the others' declarations and macros, functions may call each other across it, and a `pub import` on a cycle re-exports through it. The compiler warns on each cycle ([R001W](https://www.kairolang.org/docs/language/diagnostics/#r001w-import-cycle)), because a cycle hinders maintainability: no module on it can be read, built or tested without the others.
 
 ```kairo
 // a.k
@@ -340,14 +340,14 @@ Using a declaration where it is not visible is an error at the use, with a note 
 > [!NOTE]
 > Until 2026-11-08 an unmarked declaration was `pub` (a class's variables `priv`). The standard library and `builtin` still follow that rule until they are marked, and so does the compiler's own source, built with an internal flag.
 
-See [Imports](/docs/language/imports/#visibility-on-imports) for how visibility affects what is re-exported via `pub import`.
+See [Imports](https://www.kairolang.org/docs/language/imports/#visibility-on-imports) for how visibility affects what is re-exported via `pub import`.
 In a script, a list literal of constants initializes a top-level array in place. An array variable with a non-constant initializer is SC235E.
 
 ## See also
 
-- [Imports](/docs/language/imports/)
-- [Re-export Pattern](/docs/language/imports/#re-export-pattern)
-- [Using Kairo in C++](/docs/language/c-cpp-exposing/)
-- [A Note on C++ Modules](/docs/language/c-cpp/#a-note-on-c-modules)
-- [Macro Scoping](/docs/language/macros/#scoping)
-- [Class Visibility](/docs/language/classes/#visibility)
+- [Imports](https://www.kairolang.org/docs/language/imports/)
+- [Re-export Pattern](https://www.kairolang.org/docs/language/imports/#re-export-pattern)
+- [Using Kairo in C++](https://www.kairolang.org/docs/language/c-cpp-exposing/)
+- [A Note on C++ Modules](https://www.kairolang.org/docs/language/c-cpp/#a-note-on-c-modules)
+- [Macro Scoping](https://www.kairolang.org/docs/language/macros/#scoping)
+- [Class Visibility](https://www.kairolang.org/docs/language/classes/#visibility)

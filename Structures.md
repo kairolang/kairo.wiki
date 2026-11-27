@@ -1,7 +1,7 @@
 
 # Structures
 
-Structs are plain data types no constructors, no methods in the body, trivially copyable via `memcpy`. They exist for cases where you want a named bag of fields with aggregate initialization and no lifecycle management. If you need constructors, destructors, inheritance, or virtual dispatch, use a [class](/docs/language/classes/).
+Structs are plain data types no constructors, no methods in the body, trivially copyable via `memcpy`. They exist for cases where you want a named bag of fields with aggregate initialization and no lifecycle management. If you need constructors, destructors, inheritance, or virtual dispatch, use a [class](https://www.kairolang.org/docs/language/classes/).
 
 ---
 
@@ -17,7 +17,7 @@ var p = Point { x: 1.0, y: 2.0 }
 p.x   // 1.0
 ```
 
-The body contains only field declarations (`var`, `const`, `eval`, `static`) and nested type definitions. Methods and constructors are not permitted inside the struct body use [extends](/docs/language/extends/) to add behavior.
+The body contains only field declarations (`var`, `const`, `eval`, `static`) and nested type definitions. Methods and constructors are not permitted inside the struct body use [extends](https://www.kairolang.org/docs/language/extends/) to add behavior.
 
 ---
 
@@ -61,7 +61,7 @@ var teal = Color::from_hex(0x008080)
 
 ## Visibility
 
-All struct members default to `pub`. You can explicitly mark a member `priv` or `prot`, but the compiler emits a warning if you need access control on fields, a [class](/docs/language/classes/) is the better fit. Kairo enforces a `priv` field in its own checks, but a struct's fields stay public in its layout: a struct is a plain aggregate with the C layout, and a private field would change how C and MSVC pass it.
+All struct members default to `pub`. You can explicitly mark a member `priv` or `prot`, but the compiler emits a warning if you need access control on fields, a [class](https://www.kairolang.org/docs/language/classes/) is the better fit. Kairo enforces a `priv` field in its own checks, but a struct's fields stay public in its layout: a struct is a plain aggregate with the C layout, and a private field would change how C and MSVC pass it.
 
 ```kairo
 struct Packet {
@@ -102,7 +102,7 @@ fn report(const self: Metrics) {
 }
 ```
 
-See [Classes](/docs/language/classes/#mutable-members) for the `mutable` rationale and usage guidance.
+See [Classes](https://www.kairolang.org/docs/language/classes/#mutable-members) for the `mutable` rationale and usage guidance.
 
 ---
 
@@ -117,7 +117,7 @@ b.x = 9.0
 a.x   // still 1.0
 ```
 
-This is a hard guarantee. Extending a destructor (`fn op finally`), copy assignment (`fn op =`), or move assignment onto a struct is a compile error. If you need custom lifecycle management, use a [class](/docs/language/classes-lifecycle/#the-rule-of-three).
+This is a hard guarantee. Extending a destructor (`fn op finally`), copy assignment (`fn op =`), or move assignment onto a struct is a compile error. If you need custom lifecycle management, use a [class](https://www.kairolang.org/docs/language/classes-lifecycle/#the-rule-of-three).
 
 ---
 
@@ -175,13 +175,13 @@ extend Vec2 impl Draw {
 }
 ```
 
-The `extend` block and the struct definition must be in the same file the same restriction as Rust's `impl` blocks. See [Extends](/docs/language/extends/) for the full `extend` system and [Interfaces](/docs/language/interfaces/) for interface declarations.
+The `extend` block and the struct definition must be in the same file the same restriction as Rust's `impl` blocks. See [Extends](https://www.kairolang.org/docs/language/extends/) for the full `extend` system and [Interfaces](https://www.kairolang.org/docs/language/interfaces/) for interface declarations.
 
 ---
 
 ## Generic Structs
 
-[Type parameters](/docs/language/generics/) are declared in angle brackets before the struct name:
+[Type parameters](https://www.kairolang.org/docs/language/generics/) are declared in angle brackets before the struct name:
 
 ```kairo
 struct <T> Pair {
@@ -211,7 +211,7 @@ struct <T impl Ord> Range {
 }
 ```
 
-See [Requires Clauses](/docs/language/requires/) for the full constraint system.
+See [Requires Clauses](https://www.kairolang.org/docs/language/requires/) for the full constraint system.
 
 ---
 
@@ -258,13 +258,13 @@ var c = Composed { base: Base { x: 10 }, y: 20 }
 c.base.x   // 10
 ```
 
-This keeps aggregate initialization unambiguous and avoids layout questions that inheritance introduces. If you need polymorphism or a type hierarchy, use [classes](/docs/language/classes-inheritance/#inheritance).
+This keeps aggregate initialization unambiguous and avoids layout questions that inheritance introduces. If you need polymorphism or a type hierarchy, use [classes](https://www.kairolang.org/docs/language/classes-inheritance/#inheritance).
 
 ---
 
 ## Destructuring
 
-Destructuring a struct by field name is not yet supported ([SC116E](/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported)). Read the fields one at a time:
+Destructuring a struct by field name is not yet supported ([SC116E](https://www.kairolang.org/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported)). Read the fields one at a time:
 
 ```kairo
 struct Color {
@@ -280,13 +280,13 @@ var b = color.b
 // r = 255, g = 128, b = 0
 ```
 
-Tuples can be destructured; see [Variables](/docs/language/variables/#destructuring).
+Tuples can be destructured; see [Variables](https://www.kairolang.org/docs/language/variables/#destructuring).
 
 ---
 
 ## Memory Layout
 
-Struct layout follows the platform's C++ ABI members in declaration order with standard padding and alignment rules. Control layout with [attributes](/docs/language/attributes-builtin/#layout):
+Struct layout follows the platform's C++ ABI members in declaration order with standard padding and alignment rules. Control layout with [attributes](https://www.kairolang.org/docs/language/attributes-builtin/#layout):
 
 ```kairo
 @packed
@@ -308,13 +308,13 @@ var local = Point { x: 1.0, y: 2.0 }           // stack
 var *heap = @create Point{ x: 1.0, y: 2.0 }    // heap
 ```
 
-See [Pointers](/docs/language/pointers/) and [Tether](/docs/language/tether/) for allocation and pointer semantics.
+See [Pointers](https://www.kairolang.org/docs/language/pointers/) and [Tether](https://www.kairolang.org/docs/language/tether/) for allocation and pointer semantics.
 
 ---
 
 ## Forward Declarations
 
-Structs can be forward-declared for use in [pointer types](/docs/language/pointers/) before the full definition is available:
+Structs can be forward-declared for use in [pointer types](https://www.kairolang.org/docs/language/pointers/) before the full definition is available:
 
 ```kairo
 struct Node    // forward declaration
@@ -349,7 +349,7 @@ class Queue {
 | | Struct | Class |
 |---|---|---|
 | Member default visibility | `pub` | `priv` for variables |
-| Methods in body | No (use [extends](/docs/language/extends/)) | Yes |
+| Methods in body | No (use [extends](https://www.kairolang.org/docs/language/extends/)) | Yes |
 | Constructors | No (aggregate init only) | Yes |
 | Destructors | No | Yes |
 | Copy semantics | `memcpy` (trivial) | Rule of Three |
@@ -420,11 +420,11 @@ var r = Rect {
 
 ## See also
 
-- [Classes](/docs/language/classes/)
-- [Extends](/docs/language/extends/#structs)
-- [Pattern Matching](/docs/language/pattern-matching/#struct-matching)
-- [Class Lifecycle](/docs/language/classes-lifecycle/)
-- [Variables](/docs/language/variables/#default-initialization)
-- [Unions](/docs/language/unions/)
-- [Enums](/docs/language/enums/)
-- [Generics](/docs/language/generics/)
+- [Classes](https://www.kairolang.org/docs/language/classes/)
+- [Extends](https://www.kairolang.org/docs/language/extends/#structs)
+- [Pattern Matching](https://www.kairolang.org/docs/language/pattern-matching/#struct-matching)
+- [Class Lifecycle](https://www.kairolang.org/docs/language/classes-lifecycle/)
+- [Variables](https://www.kairolang.org/docs/language/variables/#default-initialization)
+- [Unions](https://www.kairolang.org/docs/language/unions/)
+- [Enums](https://www.kairolang.org/docs/language/enums/)
+- [Generics](https://www.kairolang.org/docs/language/generics/)

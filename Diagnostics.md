@@ -9,7 +9,7 @@ This page lists compiler error messages verbatim so they can be searched. Placeh
 
 ### `array literal has {n} element(s), but '[T; M]' needs {m}`
 
-A [list literal](/docs/language/collections/#list-literals) initializes a fixed array of a different length. The literal is not silently turned into a slice.
+A [list literal](https://www.kairolang.org/docs/language/collections/#list-literals) initializes a fixed array of a different length. The literal is not silently turned into a slice.
 
 ```kairo
 var x: [i32; 4] = [1, 2, 3]    // error: array literal has 3 element(s), but '[i32; 4]' needs 4
@@ -32,7 +32,7 @@ var f: [i32] = []              // ok
 
 ## Slice Literal Lifetime
 
-A list literal that becomes a slice `[T;]` is a view of a temporary array. These errors report the positions where the view would outlive that array. See [Primitives](/docs/language/collections/#how-long-a-slice-literals-storage-lives).
+A list literal that becomes a slice `[T;]` is a view of a temporary array. These errors report the positions where the view would outlive that array. See [Primitives](https://www.kairolang.org/docs/language/collections/#how-long-a-slice-literals-storage-lives).
 
 ### `a list literal returned from a function is a view of a temporary array and would outlive it; use '[T]' to own the elements, or bind the literal to a 'var' first`
 
@@ -66,13 +66,13 @@ var t = S{ xs: [1, 2] }        // error
 **Fix, for all four:** declare the target `[T]` so it owns its elements, or bind the literal to a `var` in a scope that outlives the slice and use that variable.
 
 > [!NOTE]
-> Passing a slice literal to a function that stores the slice is not diagnosed. Until [Tether](/docs/language/tether/) checks it, it is the programmer's responsibility.
+> Passing a slice literal to a function that stores the slice is not diagnosed. Until [Tether](https://www.kairolang.org/docs/language/tether/) checks it, it is the programmer's responsibility.
 
 ---
 
 ## Arrays
 
-A fixed array `[T; N]` is not a value type. See [Primitives](/docs/language/collections/#arrays-t-n).
+A fixed array `[T; N]` is not a value type. See [Primitives](https://www.kairolang.org/docs/language/collections/#arrays-t-n).
 
 ### `an array is not copyable; initialize it from a list literal, or view the source through a slice or a pointer`
 
@@ -134,7 +134,7 @@ fn f(s: [i32;]) -> usize {
 }
 ```
 
-When the vector's elements differ from the slice's (`s as [i64]` from `[i32;]`) the message is `a slice does not cast to a vector, and '[i32;]' does not hold the elements of '[i64]'` and there is no fix-it, since `from_slice` copies the elements as they are. A nullable target (`s as [i32]?`) is refused the same way. See [Casting](/docs/language/casting/#conversion-through-a-constructor).
+When the vector's elements differ from the slice's (`s as [i64]` from `[i32;]`) the message is `a slice does not cast to a vector, and '[i32;]' does not hold the elements of '[i64]'` and there is no fix-it, since `from_slice` copies the elements as they are. A nullable target (`s as [i32]?`) is refused the same way. See [Casting](https://www.kairolang.org/docs/language/casting/#conversion-through-a-constructor).
 
 ---
 
@@ -144,7 +144,7 @@ When the vector's elements differ from the slice's (`s as [i64]` from `[i32;]`) 
 
 ### `call to '{f}' is ambiguous: more than one candidate matches at the same rank`
 
-Two or more [overloads](/docs/language/functions-overloading/#overload-resolution) are viable and neither is an exact match, so there is nothing to choose between them. Conversions are not ranked against each other.
+Two or more [overloads](https://www.kairolang.org/docs/language/functions-overloading/#overload-resolution) are viable and neither is an exact match, so there is nothing to choose between them. Conversions are not ranked against each other.
 
 ```kairo
 fn f(xs: [i32;]) { }
@@ -154,7 +154,7 @@ f([1, 2, 3])                   // error: call to 'f' is ambiguous
 f([1, 2, 3] as [i32])          // ok
 ```
 
-**Fix:** make the argument's type explicit with `as` or a typed local. See [Primitives](/docs/language/conversion-lattice/#list-literal-arguments).
+**Fix:** make the argument's type explicit with `as` or a typed local. See [Primitives](https://www.kairolang.org/docs/language/conversion-lattice/#list-literal-arguments).
 
 ---
 
@@ -162,7 +162,7 @@ f([1, 2, 3] as [i32])          // ok
 
 ### `no fallback overload for '{f}' when where condition fails`
 
-Every [`where`](/docs/language/where/#fallback-requirement)-constrained overload needs a fallback: an overload of the same signature with no `where` clause, or conditions the compiler can prove cover every value. A note says what to add.
+Every [`where`](https://www.kairolang.org/docs/language/where/#fallback-requirement)-constrained overload needs a fallback: an overload of the same signature with no `where` clause, or conditions the compiler can prove cover every value. A note says what to add.
 
 ```kairo
 fn root(x: f64) -> f64 where x >= 0.0 { return x }   // error: no fallback
@@ -181,7 +181,7 @@ The overloads of one dispatch become one function, so they must agree on return 
 
 ### `'where' guard of '{f}' is unreachable` / `overlaps an earlier one` / `never holds` (warnings)
 
-The compiler compares conditions that test integer parameters against constants. A condition inside an earlier one never fires (a note points at the earlier one); a condition that partly overlaps an earlier one sends the shared values to the earlier overload; a contradictory one (`x > 5 && x < 3`) never holds. See [Declaration Order](/docs/language/where/#declaration-order-determines-priority).
+The compiler compares conditions that test integer parameters against constants. A condition inside an earlier one never fires (a note points at the earlier one); a condition that partly overlaps an earlier one sends the shared values to the earlier overload; a contradictory one (`x > 5 && x < 3`) never holds. See [Declaration Order](https://www.kairolang.org/docs/language/where/#declaration-order-determines-priority).
 
 ---
 
@@ -196,7 +196,7 @@ fn a(x: i32, y: i32 = x) { }          // error SC106E
 fn m(self, y: i32 = self.v) { }       // error SC106E
 ```
 
-**Fix:** add an overload that leaves the parameter out and forwards the value. See [Functions](/docs/language/functions-parameters/#a-default-stands-alone).
+**Fix:** add an overload that leaves the parameter out and forwards the value. See [Functions](https://www.kairolang.org/docs/language/functions-parameters/#a-default-stands-alone).
 
 ### SC107E: a named argument skips a defaulted parameter of an imported C++ function
 
@@ -207,7 +207,7 @@ C++ applies an imported function's defaults and can only leave out trailing argu
 blit(4, scale: 2)            // error SC107E
 ```
 
-**Fix:** pass the earlier arguments explicitly: `blit(4, y: 0, scale: 2)`. See [Functions](/docs/language/functions-parameters/#defaults-on-imported-c-functions).
+**Fix:** pass the earlier arguments explicitly: `blit(4, y: 0, scale: 2)`. See [Functions](https://www.kairolang.org/docs/language/functions-parameters/#defaults-on-imported-c-functions).
 
 ---
 
@@ -234,7 +234,7 @@ class TwoCopies {
 }
 ```
 
-**Fix:** keep one transfer constructor. See [Classes](/docs/language/classes-lifecycle/#the-transfer-constructor).
+**Fix:** keep one transfer constructor. See [Classes](https://www.kairolang.org/docs/language/classes-lifecycle/#the-transfer-constructor).
 
 ### SC110E: a constructor has the shape of a transfer constructor but is not declared as one
 
@@ -252,7 +252,7 @@ class C {
 }
 ```
 
-**Fix:** put `@copy` or `@move` on the constructor and write the parameter bare. See [Classes](/docs/language/classes-lifecycle/#the-transfer-constructor).
+**Fix:** put `@copy` or `@move` on the constructor and write the parameter bare. See [Classes](https://www.kairolang.org/docs/language/classes-lifecycle/#the-transfer-constructor).
 
 ### SC129E: a defaulted transfer constructor cannot be generated
 
@@ -275,11 +275,11 @@ class CopiesUnique {
 }
 ```
 
-**Fix:** write the transfer constructor body yourself, change its kind, or `= delete` it. See [Classes](/docs/language/classes-lifecycle/#defaulted-moves-of-non-movable-members).
+**Fix:** write the transfer constructor body yourself, change its kind, or `= delete` it. See [Classes](https://www.kairolang.org/docs/language/classes-lifecycle/#defaulted-moves-of-non-movable-members).
 
 ### SC356E: `@relocatable` on a record that cannot be relocated
 
-`@relocatable` says a value of the record may be moved by copying its bytes, so the record is passed and returned like a plain struct of the same layout. That holds only when it holds for every part of the record. The error is reported on a record that is polymorphic, whose transfer constructors are deleted, or that holds a base or field that is not relocatable; the note points at that base or field and says why. A field whose type is a generic parameter is checked for each instance. The list of relocatable types is in [Attributes](/docs/language/attributes/).
+`@relocatable` says a value of the record may be moved by copying its bytes, so the record is passed and returned like a plain struct of the same layout. That holds only when it holds for every part of the record. The error is reported on a record that is polymorphic, whose transfer constructors are deleted, or that holds a base or field that is not relocatable; the note points at that base or field and says why. A field whose type is a generic parameter is checked for each instance. The list of relocatable types is in [Attributes](https://www.kairolang.org/docs/language/attributes/).
 
 ```kairo
 class Name {
@@ -308,7 +308,7 @@ union Bits { var i: i32; var f: f32 }
 extend Bits { fn zero(self) { } }   // error SC361E
 ```
 
-**Fix:** write a free function, or wrap the union in a struct and extend that. See [Extends](/docs/language/extends/#what-can-be-extended).
+**Fix:** write a free function, or wrap the union in a struct and extend that. See [Extends](https://www.kairolang.org/docs/language/extends/#what-can-be-extended).
 
 ### SC001W: a `@move` constructor never writes its source
 
@@ -355,7 +355,7 @@ enum Order {
 }
 ```
 
-**Fix:** use only literals, operators, `as` to an integer type, and earlier variants, and keep the value in range or widen the underlying type. See [Enums](/docs/language/enums-plain/#discriminant-values).
+**Fix:** use only literals, operators, `as` to an integer type, and earlier variants, and keep the value in range or widen the underlying type. See [Enums](https://www.kairolang.org/docs/language/enums-plain/#discriminant-values).
 
 ### SC130E: two variants of an enum have the same value
 
@@ -372,11 +372,11 @@ enum Flags {
 
 Imported C++ enums are exempt.
 
-**Fix:** give each variant a distinct value. See [Enums](/docs/language/enums-plain/#discriminant-values).
+**Fix:** give each variant a distinct value. See [Enums](https://www.kairolang.org/docs/language/enums-plain/#discriminant-values).
 
 ### SC001E: a constant cast into a closed enum is no variant's value
 
-`as` into a [closed](/docs/language/enums-plain/#closed-and-open-enums) plain enum with a constant that no variant has. The code is a placeholder until the error gets its own.
+`as` into a [closed](https://www.kairolang.org/docs/language/enums-plain/#closed-and-open-enums) plain enum with a constant that no variant has. The code is a placeholder until the error gets its own.
 
 ```
 {n} is not a value of '{E}': a closed enum holds only its variants' values
@@ -410,11 +410,11 @@ unknown attribute '@fast_call'
 '@no_warn' 'SC001E' is an error; only a warning can be suppressed
 ```
 
-No [attribute](/docs/language/attributes/#unknown-and-misplaced-attributes) is accepted and ignored: a name the compiler does not know, a built-in attribute where it does not apply, and a bad argument are errors. A note suggests a close built-in name; the fix-it removes the attribute.
+No [attribute](https://www.kairolang.org/docs/language/attributes/#unknown-and-misplaced-attributes) is accepted and ignored: a name the compiler does not know, a built-in attribute where it does not apply, and a bad argument are errors. A note suggests a close built-in name; the fix-it removes the attribute.
 
 ### SC001E: a pack-expanded variant is malformed
 
-A [pack-expanded variant](/docs/language/enums-adt/#variadic-enums) `V { e: E }...` must have a payload that names the enum's type pack, must be the enum's last variant, and must be its only one. A pack named in a variant without `...` is the same error. The code is a placeholder until the error gets its own.
+A [pack-expanded variant](https://www.kairolang.org/docs/language/enums-adt/#variadic-enums) `V { e: E }...` must have a payload that names the enum's type pack, must be the enum's last variant, and must be its only one. A pack named in a variant without `...` is the same error. The code is a placeholder until the error gets its own.
 
 ```
 variant '{V}' is followed by ... but has no payload, so there is nothing to expand
@@ -482,7 +482,7 @@ fn <...T> f(...xs: T) {
 
 ### SC123E: a variant name does not fit the expected type
 
-A `.V`, or a pattern head, must name a variant of the enum it is checked against. It covers construction as well as [`match` patterns](/docs/language/pattern-matching/#enum-variant-matching): `.V` with no expected enum type, `.V` against a type that is not an enum, a variant the enum does not have, a variant of another enum, a type that is not the matched type, and a name that is not a variant, a constant or a type.
+A `.V`, or a pattern head, must name a variant of the enum it is checked against. It covers construction as well as [`match` patterns](https://www.kairolang.org/docs/language/pattern-matching/#enum-variant-matching): `.V` with no expected enum type, `.V` against a type that is not an enum, a variant the enum does not have, a variant of another enum, a type that is not the matched type, and a name that is not a variant, a constant or a type.
 
 ```
 '.{V}' names an enum variant, but nothing here gives it an enum type; write the enum's name before it
@@ -510,7 +510,7 @@ fn main() -> i32 {
 }
 ```
 
-**Fix:** give `.V` an expected enum type, or write the enum's name before it (`Dir::North`). See [Enums](/docs/language/enums/#shorthand-syntax).
+**Fix:** give `.V` an expected enum type, or write the enum's name before it (`Dir::North`). See [Enums](https://www.kairolang.org/docs/language/enums/#shorthand-syntax).
 
 ### SC131E: a variant is built with the wrong shape
 
@@ -548,11 +548,11 @@ fn main() -> i32 {
 }
 ```
 
-See [Enums](/docs/language/enums-adt/#construction).
+See [Enums](https://www.kairolang.org/docs/language/enums-adt/#construction).
 
 ### SC001E: a constructor does not initialize a field that has no default
 
-A field with no initializer whose type has no default (`bool`, an enum with payloads, a class with no default constructor, an array of any of these) is initialized by every constructor, like a `const` member: the constructor's first whole write of it is its initialization, and an array field may instead be built element by element, each element written once with a constant index. See [Classes](/docs/language/classes/#fields-without-a-default). The code is a placeholder until the error gets its own.
+A field with no initializer whose type has no default (`bool`, an enum with payloads, a class with no default constructor, an array of any of these) is initialized by every constructor, like a `const` member: the constructor's first whole write of it is its initialization, and an array field may instead be built element by element, each element written once with a constant index. See [Classes](https://www.kairolang.org/docs/language/classes/#fields-without-a-default). The code is a placeholder until the error gets its own.
 
 ```
 constructor of '{C}' does not initialize field '{f}', and {why}
@@ -592,7 +592,7 @@ An array field's one whole write in a constructor is its initialization, so a se
 
 ## Panic
 
-These are the [panic](/docs/language/panic/) effect checks: every error a call or a `panic` may produce is handled with `try`/`catch` or propagated by a `panic` function. Messages name every type involved; a set is listed in a fixed order.
+These are the [panic](https://www.kairolang.org/docs/language/panic/) effect checks: every error a call or a `panic` may produce is handled with `try`/`catch` or propagated by a `panic` function. Messages name every type involved; a set is listed in a fixed order.
 
 ### SC001E: `unhandled panic: '{f}' may panic with '{E}', and '{g}' is not marked 'panic'`
 
@@ -610,7 +610,7 @@ fn bad() -> i32 {
 
 ### SC001E: `'{E}' is not in the declared panic set of '{f}'`
 
-A function (or closure) with a [declared set](/docs/language/panic/#declared-panic-sets) `panic(E1, E2)` panics with, or propagates, a type outside it. The note points at the callee the type comes from; the fix-it adds the type to the list.
+A function (or closure) with a [declared set](https://www.kairolang.org/docs/language/panic/#declared-panic-sets) `panic(E1, E2)` panics with, or propagates, a type outside it. The note points at the callee the type comes from; the fix-it adds the type to the list.
 
 ```kairo
 fn load(path: string) panic(IOError) -> i32 {
@@ -620,7 +620,7 @@ fn load(path: string) panic(IOError) -> i32 {
 
 ### SC001E: `'main' cannot panic` / `a panic cannot reach 'main'`
 
-`main` can never be `panic` (fix-it: remove it), and an error that would reach `main` unhandled is an error at the call that propagates it, with a fix-it handling it there or stopping the program with [`crash!()`](/docs/language/panic/#main-and-crash). A script's top-level code follows the same rule (`a panic cannot reach a script's top level`).
+`main` can never be `panic` (fix-it: remove it), and an error that would reach `main` unhandled is an error at the call that propagates it, with a fix-it handling it there or stopping the program with [`crash!()`](https://www.kairolang.org/docs/language/panic/#main-and-crash). A script's top-level code follows the same rule (`a panic cannot reach a script's top level`).
 
 ### SC001E: `'{f}' cannot be both 'panic' and '-> !'`
 
@@ -632,7 +632,7 @@ An `@implicit` conversion and `op panic` are called by the language where no cal
 
 ### SC001E: `a constructor cannot panic` / `a destructor cannot panic`
 
-No constructor (one with parameters, the default constructor, a transfer constructor) and no destructor (`op finally`) can [panic](/docs/language/classes-lifecycle/#constructors-and-destructors-never-panic): an object is built whole or not at all, and a destructor runs on every exit, where nothing could take an error. Marking one `panic` is `a constructor cannot panic: an object is either built whole or not at all` (or the destructor's reason), with a fix-it removing `panic`. A panic that would escape one's body is `a constructor cannot panic: '{f}' may panic with '{E}', which is not handled`, with fix-its handling it there or stopping the program with `crash!()`. For a constructor, a note says that construction which can fail belongs in a static factory function.
+No constructor (one with parameters, the default constructor, a transfer constructor) and no destructor (`op finally`) can [panic](https://www.kairolang.org/docs/language/classes-lifecycle/#constructors-and-destructors-never-panic): an object is built whole or not at all, and a destructor runs on every exit, where nothing could take an error. Marking one `panic` is `a constructor cannot panic: an object is either built whole or not at all` (or the destructor's reason), with a fix-it removing `panic`. A panic that would escape one's body is `a constructor cannot panic: '{f}' may panic with '{E}', which is not handled`, with fix-its handling it there or stopping the program with `crash!()`. For a constructor, a note says that construction which can fail belongs in a static factory function.
 
 ```kairo
 class Conn {
@@ -660,7 +660,7 @@ A global's (or static field's) initializer runs at file scope: there is no funct
 
 ### SC001E: `the panic set of ... must be declared`
 
-A bare `panic` where the set is a contract or has no body to infer from: a [function type](/docs/language/panic/#where-a-declared-set-is-required) (`the panic set of a 'fn' type must be declared`), an interface requirement, a `virtual` method of a base class, or a closure (`a closure's panic set must be declared`). Where there is a body, the fix-it writes the set it was inferred to be (or removes `panic` when nothing panics); otherwise a note says there is no body to infer from.
+A bare `panic` where the set is a contract or has no body to infer from: a [function type](https://www.kairolang.org/docs/language/panic/#where-a-declared-set-is-required) (`the panic set of a 'fn' type must be declared`), an interface requirement, a `virtual` method of a base class, or a closure (`a closure's panic set must be declared`). Where there is a body, the fix-it writes the set it was inferred to be (or removes `panic` when nothing panics); otherwise a note says there is no body to infer from.
 
 ```kairo
 var retry = fn () panic -> string { return read_file("x") }   // error: write 'panic(IOError)'
@@ -668,11 +668,11 @@ var retry = fn () panic -> string { return read_file("x") }   // error: write 'p
 
 ### SC001E: `'{E}' is not in the panic set of '{Base::m}', which this overrides` / `implements`
 
-An [override](/docs/language/panic/#subsets)'s set must be a subset of the base method's, and a conforming method's a subset of the interface requirement's. The fix-it adds the type to the base's or the requirement's declared set. Overriding a method that does not panic with one that does is `an override cannot panic when '{Base::m}', which it overrides, does not`. A generic base's or interface's set is read at the arguments the class derives it at or conforms to (`class D derives Base<B>` holds `run` to `Base<T>::run`'s `panic(T, A)` as `panic(B, A)`), and then no fix-it is offered: the base's own list names its parameters.
+An [override](https://www.kairolang.org/docs/language/panic/#subsets)'s set must be a subset of the base method's, and a conforming method's a subset of the interface requirement's. The fix-it adds the type to the base's or the requirement's declared set. Overriding a method that does not panic with one that does is `an override cannot panic when '{Base::m}', which it overrides, does not`. A generic base's or interface's set is read at the arguments the class derives it at or conforms to (`class D derives Base<B>` holds `run` to `Base<T>::run`'s `panic(T, A)` as `panic(B, A)`), and then no fix-it is offered: the base's own list names its parameters.
 
 ### SC001E: `'{f}' is used as a value, but its panic set is inferred`
 
-A function value's type carries its panic set (`fn() panic(IOError) -> i32`), and a set inferred from the body is not known when the value's type is given. Declare it; the fix-it writes the inferred set. Converting between function types follows the [subset rule](/docs/language/panic/#subsets): a function whose set is not a subset of the target's is a type mismatch (`cannot convert 'fn () panic(E, F) -> i32' to 'fn () panic(E) -> i32'`).
+A function value's type carries its panic set (`fn() panic(IOError) -> i32`), and a set inferred from the body is not known when the value's type is given. Declare it; the fix-it writes the inferred set. Converting between function types follows the [subset rule](https://www.kairolang.org/docs/language/panic/#subsets): a function whose set is not a subset of the target's is a type mismatch (`cannot convert 'fn () panic(E, F) -> i32' to 'fn () panic(E) -> i32'`).
 
 ### SC001W: `the panic set of public function '{f}' is inferred ({E}); declare it ...`
 
@@ -680,15 +680,15 @@ Only when building a library (`--shared`): a `pub` function's inferred set is AP
 
 ### SC001W: `this arm never runs: '{T}' is not in the panic set of its 'try' (...)`
 
-A `catch e: T` whose `T` the `try` body cannot panic with. A warning, not an error, so that a library removing an error from a function's set does not break callers that still catch it. The fix-it removes the arm. Arms match [exact types](/docs/language/panic/#arms-match-exact-types): `catch e: Base` does not catch a `Derived`. A C++ type outside the set is a [C++ exception](/docs/language/c-cpp-exceptions/#exceptions) arm and is never reported.
+A `catch e: T` whose `T` the `try` body cannot panic with. A warning, not an error, so that a library removing an error from a function's set does not break callers that still catch it. The fix-it removes the arm. Arms match [exact types](https://www.kairolang.org/docs/language/panic/#arms-match-exact-types): `catch e: Base` does not catch a `Derived`. A C++ type outside the set is a [C++ exception](https://www.kairolang.org/docs/language/c-cpp-exceptions/#exceptions) arm and is never reported.
 
 ### SC001W: `'finally' runs when the enclosing block exits, like any 'finally', not when the 'try' before it finishes`
 
-A `finally` written directly after a `try`/`catch`, on the line of its closing brace (`} finally {`) or the next, is the ordinary [scope-exit `finally`](/docs/language/panic/#finally): it runs when the enclosing block is left, after whatever follows it in the block, and a `return`, `break` or uncaught panic leaving the `try` never reaches it, so it does not run on that path. A note points at the closing brace where it runs, another at the `try`. There is no fix-it, since no edit keeps the meaning and silences it. To clean up as soon as the `try` is done and on every way out of it, register the `finally` first, in a block of its own: `{ finally { ... } try { ... } catch { ... } }`.
+A `finally` written directly after a `try`/`catch`, on the line of its closing brace (`} finally {`) or the next, is the ordinary [scope-exit `finally`](https://www.kairolang.org/docs/language/panic/#finally): it runs when the enclosing block is left, after whatever follows it in the block, and a `return`, `break` or uncaught panic leaving the `try` never reaches it, so it does not run on that path. A note points at the closing brace where it runs, another at the `try`. There is no fix-it, since no edit keeps the meaning and silences it. To clean up as soon as the `try` is done and on every way out of it, register the `finally` first, in a block of its own: `{ finally { ... } try { ... } catch { ... } }`.
 
 ### SC001W: `'{p as *D}' crashes the program when the object is not a '{D}'; use '{p as *D}?' and test the result for cleaner handling`
 
-Every [asserting downcast](/docs/language/casting/#downcasting-base-to-derived) warns: on the wrong dynamic type it crashes the program (it is not a panic and cannot be caught). The fix-it appends `?`, turning it into the checked downcast, which yields null on a miss.
+Every [asserting downcast](https://www.kairolang.org/docs/language/casting/#downcasting-base-to-derived) warns: on the wrong dynamic type it crashes the program (it is not a panic and cannot be caught). The fix-it appends `?`, turning it into the checked downcast, which yields null on a miss.
 
 ### SC001E: `a second 'catch' arm for '{T}'` / `no 'catch' arm may follow a bare 'catch'`
 
@@ -696,21 +696,21 @@ Two arms for the same type, or any arm after a bare `catch` (which has already h
 
 ### SC001E: `two 'catch' arms of one 'try' catch '{T}' in '{f<A>}': the first takes every '{T}', and the second never runs`
 
-In a [generic function](/docs/language/panic/#generic-functions), two arms that name different types in the body (`catch e: T` beside `catch e: Missing`) catch the same type at some instantiation (`T = Missing`). Reported where that instantiation is used, with notes at both arms and, when a generic body reached the instantiation, one note per call in the chain. Catch the parameter's type in its own function, or bound the parameter so the two cannot meet.
+In a [generic function](https://www.kairolang.org/docs/language/panic/#generic-functions), two arms that name different types in the body (`catch e: T` beside `catch e: Missing`) catch the same type at some instantiation (`T = Missing`). Reported where that instantiation is used, with notes at both arms and, when a generic body reached the instantiation, one note per call in the chain. Catch the parameter's type in its own function, or bound the parameter so the two cannot meet.
 
 ### SC001E: `the panic set of '{f}' grows without bound: it calls itself (or a function that calls it) at ever-larger type arguments`
 
-A [generic function](/docs/language/panic/#generic-functions) whose inferred set includes what a recursive call at a larger type raises (`f(Box<T> { v: x })` inside `f<T>` lets `Box<T>` through, which lets `Box<Box<T>>` through, and so on). Declare the set, and catch what the recursive call adds outside it.
+A [generic function](https://www.kairolang.org/docs/language/panic/#generic-functions) whose inferred set includes what a recursive call at a larger type raises (`f(Box<T> { v: x })` inside `f<T>` lets `Box<T>` through, which lets `Box<Box<T>>` through, and so on). Declare the set, and catch what the recursive call adds outside it.
 
 ### SC001E: `'catch' of the C++ exception '{T}' in a build without C++ exceptions (-fno-exceptions, or a target with no OS)`
 
-A `catch e: T` arm whose `T` is a C++ type outside the `try` body's panic set [catches a C++ exception](/docs/language/c-cpp-exceptions/#c-to-kairo), which needs C++ exceptions. They are off with `-fno-exceptions`, and by default for a target with no OS (or `--freestanding`). A note points at the C++ type; the fix-it removes the arm. The code is a placeholder until the error gets its own.
+A `catch e: T` arm whose `T` is a C++ type outside the `try` body's panic set [catches a C++ exception](https://www.kairolang.org/docs/language/c-cpp-exceptions/#c-to-kairo), which needs C++ exceptions. They are off with `-fno-exceptions`, and by default for a target with no OS (or `--freestanding`). A note points at the C++ type; the fix-it removes the arm. The code is a placeholder until the error gets its own.
 
 **Fix:** remove the arm, or build with `-fexceptions`.
 
 ### SC001E: `'op panic' takes 'const self'` / `'op panic' must return 'string'`
 
-[`op panic`](/docs/language/operator-overloading/#op-panic) is optional, but when a type defines it, it is `fn op panic (const self) -> string`. Fix-its insert `const` and write `string`. An operand besides `self` is SC055E (`'op panic' takes no operand besides the receiver`).
+[`op panic`](https://www.kairolang.org/docs/language/operator-overloading/#op-panic) is optional, but when a type defines it, it is `fn op panic (const self) -> string`. Fix-its insert `const` and write `string`. An operand besides `self` is SC055E (`'op panic' takes no operand besides the receiver`).
 
 ### S055E: `an explicit panic set names at least one error type`
 
@@ -738,7 +738,7 @@ A remark, not a warning. A panicking function's result is returned in two regist
 
 `'{util}' is not in any library or search directory; it is the file beside this one, which a plain import no longer reaches: write 'self::{util}'`
 
-A plain `import util` looks only in the libraries and search directories ([Resolution Semantics](/docs/language/imports/#resolution-semantics)). None of them holds `util`, but the importing file's directory does, which older compilers searched first. The import still resolves to that file, with this error and a fix-it that inserts `self::`.
+A plain `import util` looks only in the libraries and search directories ([Resolution Semantics](https://www.kairolang.org/docs/language/imports/#resolution-semantics)). None of them holds `util`, but the importing file's directory does, which older compilers searched first. The import still resolves to that file, with this error and a fix-it that inserts `self::`.
 
 ```kairo
 // app/main.k, with app/util.k beside it
@@ -751,7 +751,7 @@ import util          // error R068E; fix-it: import self::util
 
 ### R069E: `cannot import 'module::{x}': this file is in no module`
 
-`import module::x` resolves from the importing file's [module root](/docs/language/imports/#module-imports), the nearest directory at or above it that holds a `module.k`, and there is none. A note (R069N) says what is missing.
+`import module::x` resolves from the importing file's [module root](https://www.kairolang.org/docs/language/imports/#module-imports), the nearest directory at or above it that holds a `module.k`, and there is none. A note (R069N) says what is missing.
 
 **Fix:** add a `module.k` (an empty one is enough) to the directory that should be the module root, or write `import self::x` for a file beside this one.
 
@@ -775,7 +775,7 @@ The one place the import looks holds both a file `x.k` and a library entry `x/mo
 
 ### S090E: `the destructor is spelled 'fn op finally(self)'; 'op delete' is no longer a destructor`
 
-Since 0.2.0 the [destructor](/docs/language/classes-lifecycle/#destructors---op-finally) is `fn op finally(self)`. The old `fn op delete(self)` (and `x.op delete()` in an expression) is an error with a fix-it that renames `delete` to `finally`.
+Since 0.2.0 the [destructor](https://www.kairolang.org/docs/language/classes-lifecycle/#destructors---op-finally) is `fn op finally(self)`. The old `fn op delete(self)` (and `x.op delete()` in an expression) is an error with a fix-it that renames `delete` to `finally`.
 
 **Fix:** apply the fix-it.
 
@@ -783,7 +783,7 @@ Since 0.2.0 the [destructor](/docs/language/classes-lifecycle/#destructors---op-
 
 ### S091E: `Kairo has no 'delete' expression`
 
-Running a destructor and freeing memory are separate steps. Memory from `@create` is freed with `@destroy p` (the fix-it), which runs the destructor and returns the block to the allocator it came from. Memory C++ allocated is freed with `@cxx::delete p`, or `@cxx::delete [] p` for an array (the fix-it for `delete [] p`). `x.finally()` runs a local's destructor early without freeing anything ([Running cleanup early](/docs/language/classes-lifecycle/#running-cleanup-early)). See [Freeing memory](/docs/language/classes-lifecycle/#freeing-memory).
+Running a destructor and freeing memory are separate steps. Memory from `@create` is freed with `@destroy p` (the fix-it), which runs the destructor and returns the block to the allocator it came from. Memory C++ allocated is freed with `@cxx::delete p`, or `@cxx::delete [] p` for an array (the fix-it for `delete [] p`). `x.finally()` runs a local's destructor early without freeing anything ([Running cleanup early](https://www.kairolang.org/docs/language/classes-lifecycle/#running-cleanup-early)). See [Freeing memory](https://www.kairolang.org/docs/language/classes-lifecycle/#freeing-memory).
 
 **Fix:** apply the fix-it, or use `@cxx::delete` for C++ memory.
 
@@ -793,7 +793,7 @@ Running a destructor and freeing memory are separate steps. Memory from `@create
 
 A `static fn op new` / `static fn op delete` pair would give a class its own allocator, which breaks the pairing every `@create` / `@destroy` and every C++ `delete` of a Kairo object relies on. Kairo does not allow it.
 
-**Fix:** remove the operator; allocate from a pool through the [allocator interface](/docs/language/allocators/) (`create_in<T, A>`), a scoped allocator, or `@set_global_allocator`.
+**Fix:** remove the operator; allocate from a pool through the [allocator interface](https://www.kairolang.org/docs/language/allocators/) (`create_in<T, A>`), a scoped allocator, or `@set_global_allocator`.
 
 ---
 
@@ -808,7 +808,7 @@ import baz::Box    // error R016E, reported here
 
 When a Kairo import is involved, the error is reported at the import. When every candidate comes from C or C++ headers, it is reported where the name is used, as C++ does, and a note points at each candidate and says what it is (variable, typedef, struct, ...). Importing such headers is not an error by itself.
 
-A header struct and a variable or function with the same name are not ambiguous: the name means the variable or function, and the struct can be named with `ffi "c" struct T`. See [Tags and ordinary names](/docs/language/c-cpp-calling/#tags-and-ordinary-names).
+A header struct and a variable or function with the same name are not ambiguous: the name means the variable or function, and the struct can be named with `ffi "c" struct T`. See [Tags and ordinary names](https://www.kairolang.org/docs/language/c-cpp-calling/#tags-and-ordinary-names).
 
 **Fix:** import one of the conflicting names under an alias (`import Foo::{Bar as FooBar}`), or import a header under an alias (`ffi "c++" import "a.h" as a`) and qualify the name.
 
@@ -818,7 +818,7 @@ A header struct and a variable or function with the same name are not ambiguous:
 
 `import cycle: {a.k -> b.k -> a.k}; a cycle hinders maintainability: no module on it can be read, built or tested without the others` (for a file that imports itself: `'{s.k}' imports itself; ...`)
 
-Modules import each other in a cycle: `a` imports `b` and `b` imports `a`, a longer chain, or a file that imports itself ([Circular Dependencies](/docs/language/modules/#circular-dependencies)). The cycle compiles; the warning sits on the import that closes it, a note points at each import on the cycle, and a last note suggests a third module. For a self-import, a fix-it removes the import instead: a file sees its own declarations without importing itself. The code is a placeholder until the warning gets its own.
+Modules import each other in a cycle: `a` imports `b` and `b` imports `a`, a longer chain, or a file that imports itself ([Circular Dependencies](https://www.kairolang.org/docs/language/modules/#circular-dependencies)). The cycle compiles; the warning sits on the import that closes it, a note points at each import on the cycle, and a last note suggests a third module. For a self-import, a fix-it removes the import instead: a file sees its own declarations without importing itself. The code is a placeholder until the warning gets its own.
 
 ```kairo
 // a.k
@@ -861,7 +861,7 @@ A `priv` or `prot` member satisfies an interface requirement only when its type'
 
 ### R071E: a visibility keyword on an out-of-line definition
 
-How visible a member is belongs to its in-class declaration: the class is the interface. An [out-of-line definition](/docs/language/classes-out-of-line/#rules) `fn C::m(...)` writes no `pub`, `prot` or `priv`; the member is as visible as the declaration in the class says, and with no keyword there it has the default. The note points at the in-class declaration.
+How visible a member is belongs to its in-class declaration: the class is the interface. An [out-of-line definition](https://www.kairolang.org/docs/language/classes-out-of-line/#rules) `fn C::m(...)` writes no `pub`, `prot` or `priv`; the member is as visible as the declaration in the class says, and with no keyword there it has the default. The note points at the in-class declaration.
 
 ```kairo
 class C {
@@ -882,7 +882,7 @@ An internal error: Kairo admitted a member access and code generation refused it
 
 ### SC001E: `'&null' cannot be stored in '{T}': a safe pointer is never null`
 
-`&null` where a value lands in a safe pointer `*T`: a variable's or field's initializer, an assignment, an argument, a default argument, a `return`, a struct literal's field, an `if` arm or the fallback of `??`. A `*T` always points at something ([Pointers](/docs/language/pointers/)). The code is a placeholder until the error gets its own.
+`&null` where a value lands in a safe pointer `*T`: a variable's or field's initializer, an assignment, an argument, a default argument, a `return`, a struct literal's field, an `if` arm or the fallback of `??`. A `*T` always points at something ([Pointers](https://www.kairolang.org/docs/language/pointers/)). The code is a placeholder until the error gets its own.
 
 ```kairo
 var p: *i32 = &null        // error SC001E
@@ -895,7 +895,7 @@ The note points at the declared type of the variable, field, parameter or return
 
 ### SC001E: `'{f}' is a named function declared in a body, and cannot use '{x}' from the function around it`
 
-A function declared inside another function's body (a local `fn`, or a method of a local class) uses a local, a parameter, `self` or a `static` local of an enclosing function. A named function captures nothing ([Closures vs Inner Functions](/docs/language/closures/#closures-vs-inner-functions)). Each use is reported once, by the innermost function that makes it. The code is a placeholder until the error gets its own.
+A function declared inside another function's body (a local `fn`, or a method of a local class) uses a local, a parameter, `self` or a `static` local of an enclosing function. A named function captures nothing ([Closures vs Inner Functions](https://www.kairolang.org/docs/language/closures/#closures-vs-inner-functions)). Each use is reported once, by the innermost function that makes it. The code is a placeholder until the error gets its own.
 
 ```kairo
 fn outer() -> i32 {
@@ -911,7 +911,7 @@ The note points at the binding.
 
 ### SC001W: `nested type '{N}' of '{T}' is named without a qualifier; write 'Self::{N}' so it reads as a member`
 
-A nested type, type alias (`type alias '{N}'`) or associated type (`associated type '{N}'`) of the enclosing type, named bare inside its body. It is legal, the one exception to [Members always need a qualifier](/docs/language/classes/#members-always-need-a-qualifier), but nothing at the use says the name is a member. Warned in type and expression position, in a class, struct, union or interface body, an `extend` block, an out-of-line `fn Type::method` and a closure in any of those. The code is a placeholder until the warning gets its own.
+A nested type, type alias (`type alias '{N}'`) or associated type (`associated type '{N}'`) of the enclosing type, named bare inside its body. It is legal, the one exception to [Members always need a qualifier](https://www.kairolang.org/docs/language/classes/#members-always-need-a-qualifier), but nothing at the use says the name is a member. Warned in type and expression position, in a class, struct, union or interface body, an `extend` block, an out-of-line `fn Type::method` and a closure in any of those. The code is a placeholder until the warning gets its own.
 
 ```kairo
 class Tree {
@@ -930,7 +930,7 @@ The note points at the declaration, and a fix-it inserts `Self::`. Only the inne
 
 ### SC001E: `'{f}' is a static requirement; it takes no 'self' and is called through the type, not a value`
 
-A static [interface requirement](/docs/language/interfaces-requirements/) (one with no `self`) called through a value: `y.make(2)` on `y: T` with `<T impl I>`. The same error reads `static extension member` for a static method added by an [`extend`](/docs/language/extends/) block. A requirement dispatches on the type, so a value names nothing to call it on. A plain class's `static` method called through a value is not an error. The code is a placeholder until the error gets its own.
+A static [interface requirement](https://www.kairolang.org/docs/language/interfaces-requirements/) (one with no `self`) called through a value: `y.make(2)` on `y: T` with `<T impl I>`. The same error reads `static extension member` for a static method added by an [`extend`](https://www.kairolang.org/docs/language/extends/) block. A requirement dispatches on the type, so a value names nothing to call it on. A plain class's `static` method called through a value is not an error. The code is a placeholder until the error gets its own.
 
 ```kairo
 interface I { fn make(x: i32) -> i32 }
@@ -952,7 +952,7 @@ The note points at the declaration, and a fix-it replaces the receiver with its 
 
 ### SC340E: a conversion is declared in more than one place
 
-`the conversion from 'Feet' to 'i32' is ambiguous: ... both declare it`. An `op as` to one target type may be declared in the type's body or in an [extension](/docs/language/extends/#what-extends-can-add). When the body and an extension the file sees both declare it, or two extensions do, nothing ranks one above the other: a member is never replaced by an extension a file happens to import. The use is an error, with a note at each declaration; each declaration alone is not.
+`the conversion from 'Feet' to 'i32' is ambiguous: ... both declare it`. An `op as` to one target type may be declared in the type's body or in an [extension](https://www.kairolang.org/docs/language/extends/#what-extends-can-add). When the body and an extension the file sees both declare it, or two extensions do, nothing ranks one above the other: a member is never replaced by an extension a file happens to import. The use is an error, with a note at each declaration; each declaration alone is not.
 
 ```kairo
 struct Feet {
@@ -971,7 +971,7 @@ var n = Feet{v: 1} as i32       // error SC340E: the body and an extension both 
 
 ### SC343E: a conditional extension's member is used from unconditional code of its own file
 
-`this uses a member of an extension that exists only where 'cxx::std::string' is declared, from code that exists everywhere; move the use into an extension with the same 'requires' clause`. An extension whose `requires` clause asks `__builtin_is_declared<P>()` [exists only in the files that declare `P`](/docs/language/extends/#extensions-that-exist-only-where-a-name-is-declared). When its own file does not declare `P`, the rest of that file exists in every build, including one where no file declares `P`, so it cannot use the extension's members. The note points at the extension.
+`this uses a member of an extension that exists only where 'cxx::std::string' is declared, from code that exists everywhere; move the use into an extension with the same 'requires' clause`. An extension whose `requires` clause asks `__builtin_is_declared<P>()` [exists only in the files that declare `P`](https://www.kairolang.org/docs/language/extends/#extensions-that-exist-only-where-a-name-is-declared). When its own file does not declare `P`, the rest of that file exists in every build, including one where no file declares `P`, so it cannot use the extension's members. The note points at the extension.
 
 ```kairo
 extend string requires __builtin_is_declared<cxx::std::string>() {
@@ -987,7 +987,7 @@ pub fn len(const s: string) -> usize { return s.to_cxx().size() }      // error 
 
 ### SC353E: a class derives a type that cannot be its base
 
-A class [derives](/docs/language/classes-inheritance/) classes: a Kairo class, or a class or struct of an imported C++ header, that is not `final`. Nothing else can follow `derives` on a class: not a primitive, an enum, a union or a Kairo struct, and not an interface, which a class conforms to with `impl`. The note points at the declaration of the type named as the base.
+A class [derives](https://www.kairolang.org/docs/language/classes-inheritance/) classes: a Kairo class, or a class or struct of an imported C++ header, that is not `final`. Nothing else can follow `derives` on a class: not a primitive, an enum, a union or a Kairo struct, and not an interface, which a class conforms to with `impl`. The note points at the declaration of the type named as the base.
 
 ```kairo
 interface Shape { fn area(self) -> f64 }
@@ -1006,7 +1006,7 @@ class D derives Point { }    // error SC353E: a struct
 
 ### R051E / R025E: `'{op}' on '{T}' needs a bound that declares '{requirement}'`
 
-A generic body uses an operator, a conversion or an interpolation on a value of a type parameter that nothing grants. The body is [checked once against its bounds](/docs/language/generics/#type-parameter-constraints), so the error is at the use, in the generic, whatever the generic is later used with. R051E when the parameter has no bound at all (a note points at it: `'T' is declared with no bound`); R025E, ending `; none of the bounds of 'T' does`, when it has bounds and none declares the requirement. The forms: `'==' on 'T' needs a bound that declares 'op =='` (`!=` names `op !=` or `op ==`, a relational `op <=>`, `+` `op +=`, `+=` `op +`), `'===' on 'T?' compares the values with 'op ==', so it needs a bound on 'T' that declares 'op =='`, `'as string' on 'T' needs a bound that declares 'op as' returning 'string'`, and `formatting a 'T' needs a bound that declares 'fn repr(self) -> string' or 'op as' returning 'string'`.
+A generic body uses an operator, a conversion or an interpolation on a value of a type parameter that nothing grants. The body is [checked once against its bounds](https://www.kairolang.org/docs/language/generics/#type-parameter-constraints), so the error is at the use, in the generic, whatever the generic is later used with. R051E when the parameter has no bound at all (a note points at it: `'T' is declared with no bound`); R025E, ending `; none of the bounds of 'T' does`, when it has bounds and none declares the requirement. The forms: `'==' on 'T' needs a bound that declares 'op =='` (`!=` names `op !=` or `op ==`, a relational `op <=>`, `+` `op +=`, `+=` `op +`), `'===' on 'T?' compares the values with 'op ==', so it needs a bound on 'T' that declares 'op =='`, `'as string' on 'T' needs a bound that declares 'op as' returning 'string'`, and `formatting a 'T' needs a bound that declares 'fn repr(self) -> string' or 'op as' returning 'string'`.
 
 ```kairo
 fn <T> eq(a: T, b: T) -> bool = a == b              // error R051E
@@ -1052,13 +1052,13 @@ A chain longer than five steps shows the innermost three, a note counting the st
 
 ### SC158E: `cannot decide whether a partial specialization of '{X}' applies to these arguments`
 
-A [partial specialization selected by `requires`](/docs/language/requires/#partial-specializations-selected-by-requires) matches an instantiation by its pattern, but its clause needs something the compiler does not compute while choosing (the `sizeof` of a struct, an `eval` function). It is not chosen, and the use is an error; a note points at the partial. Two partials that both apply with neither more specialized are `ambiguous partial specializations of '{X}' for these arguments`. The codes are placeholders until each gets its own.
+A [partial specialization selected by `requires`](https://www.kairolang.org/docs/language/requires/#partial-specializations-selected-by-requires) matches an instantiation by its pattern, but its clause needs something the compiler does not compute while choosing (the `sizeof` of a struct, an `eval` function). It is not chosen, and the use is an error; a note points at the partial. Two partials that both apply with neither more specialized are `ambiguous partial specializations of '{X}' for these arguments`. The codes are placeholders until each gets its own.
 
 **Fix:** select by the pattern instead, or test a builtin type's size.
 
 ### SC001E: `every overload in the 'where' dispatch of '{f}' must have the same {what}; they compile to one function`
 
-Besides the return type and `const self`, a [`where` group of generic functions](/docs/language/where/#fallback-requirement) must agree on its type parameters' names and its bounds (`generic parameter names`, `bounds`). A second overload with no `where` clause is R029E, a redefinition.
+Besides the return type and `const self`, a [`where` group of generic functions](https://www.kairolang.org/docs/language/where/#fallback-requirement) must agree on its type parameters' names and its bounds (`generic parameter names`, `bounds`). A second overload with no `where` clause is R029E, a redefinition.
 
 ### SC160E: `instantiation depth exceeds {n}: ...`
 
@@ -1079,7 +1079,7 @@ A pointer to the class itself at a bigger argument (`var p: *L<Wrap<T>>` in `L<T
 
 ### SC351E: a class derives its own type parameter in a form that is not supported
 
-`'Hooked' cannot derive its type parameter 'A': {why}`. A generic class may [derive one of its own type parameters](/docs/language/classes-inheritance/#deriving-a-type-parameter); its body is checked once, against what the parameter's `derives` bound promises. The form is accepted when the parameter belongs to the class itself and is a type parameter (no pack, no value, no `: type`), has exactly one `derives` bound naming a class, is the class's only parameter base, and the edge is not `virtual`. The base is built by its default constructor, so a base initializer `A::A(self, ...)` cannot be written (`a base initializer for the type-parameter base 'A' is not supported yet: ...`), and the class cannot write its own `@copy` or `@move` constructor (`= default` or none is fine). The note points at the parameter.
+`'Hooked' cannot derive its type parameter 'A': {why}`. A generic class may [derive one of its own type parameters](https://www.kairolang.org/docs/language/classes-inheritance/#deriving-a-type-parameter); its body is checked once, against what the parameter's `derives` bound promises. The form is accepted when the parameter belongs to the class itself and is a type parameter (no pack, no value, no `: type`), has exactly one `derives` bound naming a class, is the class's only parameter base, and the edge is not `virtual`. The base is built by its default constructor, so a base initializer `A::A(self, ...)` cannot be written (`a base initializer for the type-parameter base 'A' is not supported yet: ...`), and the class cannot write its own `@copy` or `@move` constructor (`= default` or none is fine). The note points at the parameter.
 
 **Fix:** give the parameter a class bound (`<A derives Base>`), or derive the class you mean directly. To pass constructor arguments to the base, derive a concrete class.
 
@@ -1099,7 +1099,7 @@ var s = Hooked<Shadow>()        // error SC352E: 'Shadow' declares a field 'n' t
 
 ## Compile-Time Values
 
-The errors of [array lengths and generic value arguments](/docs/language/generics/#computed-lengths-and-arguments) that are computed at compile time. The codes are placeholders until each gets its own.
+The errors of [array lengths and generic value arguments](https://www.kairolang.org/docs/language/generics/#computed-lengths-and-arguments) that are computed at compile time. The codes are placeholders until each gets its own.
 
 ### SC001E: `an array length can call only 'eval' functions; '{f}' is not 'eval'`
 
@@ -1107,11 +1107,11 @@ A length or value argument is computed at compile time, so a function it calls m
 
 ### SC001E: `'{T}' cannot be the type of a generic value parameter: {why}`
 
-An [eval class](/docs/language/generics/#eval-classes-as-value-parameters) used as a value parameter's type must be structural: `{why}` names the first field that is not `pub`, is `mutable` or points to mutable memory (through nested fields: `its field 'inner' is a 'Hidden', and its field 'secret' is not 'pub'`), or the first of its constructors that is not `eval`, or a destructor. A note points at it.
+An [eval class](https://www.kairolang.org/docs/language/generics/#eval-classes-as-value-parameters) used as a value parameter's type must be structural: `{why}` names the first field that is not `pub`, is `mutable` or points to mutable memory (through nested fields: `its field 'inner' is a 'Hidden', and its field 'secret' is not 'pub'`), or the first of its constructors that is not `eval`, or a destructor. A note points at it.
 
 ### SC132E: a declaration-scope `eval if` depends on a type parameter
 
-An [`eval if`](/docs/language/eval/#eval-if) outside a function body chooses which declarations exist. A generic's members are the same for every instance, so they cannot differ from one instance to another. A condition that reads a type parameter (`is_trivially_copyable!(T)`, `sizeof T`) would need exactly that.
+An [`eval if`](https://www.kairolang.org/docs/language/eval/#eval-if) outside a function body chooses which declarations exist. A generic's members are the same for every instance, so they cannot differ from one instance to another. A condition that reads a type parameter (`is_trivially_copyable!(T)`, `sizeof T`) would need exactly that.
 
 ```kairo
 class <T> Holder {
@@ -1129,7 +1129,7 @@ A condition inside a generic that names no parameter (`is_trivially_copyable!(Pl
 
 ### SC341E: `__builtin_is_declared` is not written as a query of one path
 
-`'__builtin_is_declared' is written '__builtin_is_declared<path>()': {why}`. [`__builtin_is_declared<P>()`](/docs/library/core/intrinsics/#__builtin_is_declared) asks whether the path `P` names a declaration in the file the call is written in. `P` is a path of plain names between `<` and `>`, and the call takes no arguments. A template is named without its arguments; a pointer, an array or a function type is not a name. Declaring a function with that name is the same error.
+`'__builtin_is_declared' is written '__builtin_is_declared<path>()': {why}`. [`__builtin_is_declared<P>()`](https://www.kairolang.org/docs/library/core/intrinsics/#__builtin_is_declared) asks whether the path `P` names a declaration in the file the call is written in. `P` is a path of plain names between `<` and `>`, and the call takes no arguments. A template is named without its arguments; a pointer, an array or a function type is not a name. Declaring a function with that name is the same error.
 
 ```kairo
 eval HAS = __builtin_is_declared<cxx::std::vector<i32>>()   // error SC341E
@@ -1182,18 +1182,18 @@ It is reported for:
 - a generic record's field default that reads another field
 - an attribute applied to an expression other than `@create T(args)` and `@destroy p`, which compile (`the expression attribute '@likely' is not yet supported`); the initializer form `@create T{...}` is rejected too
 - `@unreachable`, and a user-defined attribute macro (`the attribute macro '@trace' is not yet supported: attribute macros are not expanded yet`)
-- building or matching a [pack-expanded variant](/docs/language/enums-adt/#variadic-enums) at a type that depends on a generic parameter, and a pack-expanded variant's field whose type is built from the pack (`e: *E`)
+- building or matching a [pack-expanded variant](https://www.kairolang.org/docs/language/enums-adt/#variadic-enums) at a type that depends on a generic parameter, and a pack-expanded variant's field whose type is built from the pack (`e: *E`)
 - naming the panic result type `Panic<T, E...>` in source (`a panic result type cannot be named yet`): a panicking call's result is handled with `try` or propagated, not stored
 - keeping a panic result in a variable (`a stored panic result is not yet supported`), such as `var copy = e` for a bare `catch e`'s binding (re-panicking it with `panic e` is fine), and a function type whose panic set names a generic parameter
 - a `for` loop over a panicking `op in`, a call of a panicking `op []` that returns a pointer (`a call of a panicking place operator ('op []' returning a pointer) is not yet supported`), a cast through a panicking `op as` (`a call of a panicking 'op as' is not yet supported`), and `===` through a panicking `op ==`. Any other panicking operator is called like a function, its derived forms (`!=` from `==`, `<` from `<=>`, `+=` from `+`) included
 - a method that implements two interface requirements, or overrides a method and implements a requirement, whose panic sets differ (`a method meeting both 'Source::read' and 'Stream::read', whose panic sets differ, is not yet supported`), with a note at each. Equal sets, written in any order, are fine
 - a panicking interface requirement whose result names `Self` (`fn add(const self, o: Self) panic(E) -> Self`: `a panicking interface requirement whose result names 'Self' ('add') is not yet supported`); a requirement with a concrete result works, through a bound too
-- a generic `panic` closure, a `panic` generator or `async` function or closure, and a `panic` statement or a call that may panic inside such a body (bounded and unbounded generics are [supported](/docs/language/panic/#generic-functions))
+- a generic `panic` closure, a `panic` generator or `async` function or closure, and a `panic` statement or a call that may panic inside such a body (bounded and unbounded generics are [supported](https://www.kairolang.org/docs/language/panic/#generic-functions))
 - a call whose callee's panic set names a generic parameter the call does not bind (no bound declares the requirement it calls)
 - a `fn`, class, struct, union or enum declared in a function body that uses a generic parameter of the function or class around it (`'echo' is declared in a body and uses 'T', a generic parameter of 'wraps'; that is not yet supported`); a note points at the parameter. One that is generic in its own right, or names no outer parameter, compiles
 - an `extend` in a function body
 - an `ffi` block in a function body (`an 'ffi' block in a function body is not yet supported`), a context binding (`x as var r { }`: `a context binding ('as var') is not yet supported`), a `test "name" { }` block (`a 'test' block is not yet supported`), and a pack expansion over a pattern, `Box<T>...`, in a pack parameter's type or a type argument (`a pack expansion over a pattern is not yet supported`)
-- [`where` dispatch](/docs/language/where/) on a generic function with a pack parameter, a `virtual` or `override` method, an `extend` member, an operator, a constructor, an out-of-line definition, a forward declaration, a generator, an `async` function, a variadic function, or an overload with a default argument (`'where' dispatch on a generic function with a pack parameter is not yet supported`)
+- [`where` dispatch](https://www.kairolang.org/docs/language/where/) on a generic function with a pack parameter, a `virtual` or `override` method, an `extend` member, an operator, a constructor, an out-of-line definition, a forward declaration, a generator, an `async` function, a variadic function, or an overload with a default argument (`'where' dispatch on a generic function with a pack parameter is not yet supported`)
 
 It means "not yet supported", not "invalid": the code is correct Kairo that the current compiler cannot build.
 
@@ -1209,13 +1209,13 @@ fn by_name(p: P) -> i32 {
 > [!NOTE]
 > For struct destructuring, read the fields one by one: `var x = p.x`.
 
-**Fix:** rewrite around the construct for now. See [Status](/docs/status/).
+**Fix:** rewrite around the construct for now. See [Status](https://www.kairolang.org/docs/status/).
 
 ---
 
 ## Scripts
 
-The errors of [script mode](/docs/language/modules/#scripts): a file with top-level statements and no `fn main`.
+The errors of [script mode](https://www.kairolang.org/docs/language/modules/#scripts): a file with top-level statements and no `fn main`.
 
 ### `script variable '{x}' is read before the line that gives it a value has run`
 
@@ -1292,9 +1292,9 @@ fn g() -> i32 {
 
 One warning covers the whole dead run of statements, up to the end of the block or the next `label!` (a `jump!` target makes what follows it reachable again). A note points at the statement that leaves. A `return` inside a closure ends only the closure, so code after the closure is not affected. A `match` arm that can never match is reported separately, as SC121E.
 
-The top level of a [script](/docs/language/modules/#scripts) is a block too: code after a top-level `return` is reported. A declaration between the statements (a function, a type, a binding with a constant initializer) is never dead code and is left out of the warning and its fix-it; the dead code after it gets a warning of its own.
+The top level of a [script](https://www.kairolang.org/docs/language/modules/#scripts) is a block too: code after a top-level `return` is reported. A declaration between the statements (a function, a type, a binding with a constant initializer) is never dead code and is left out of the warning and its fix-it; the dead code after it gets a warning of its own.
 
-**Fix:** delete the dead statements (the fix-it does), or move them above the statement that leaves. See [Control Flow](/docs/language/control-flow/).
+**Fix:** delete the dead statements (the fix-it does), or move them above the statement that leaves. See [Control Flow](https://www.kairolang.org/docs/language/control-flow/).
 
 ---
 
@@ -1342,7 +1342,7 @@ A by-value parameter of a copyable record type that is never mutated is SC224W, 
 parameter 'x' is never mutated; declare it 'const'
 ```
 
-The fix-it adds `const`. For a `priv` function or one local to another function the parameter is then passed as `const T&` either way, because the compiler already infers it. For a function other files can call (`pub`, `prot`, `internal`, `ffi`) the written by-value form is kept, so adding `const` is what makes the parameter a reference. See [How `x: T` is passed](/docs/language/functions-parameter-modes/#how-x-t-is-passed).
+The fix-it adds `const`. For a `priv` function or one local to another function the parameter is then passed as `const T&` either way, because the compiler already infers it. For a function other files can call (`pub`, `prot`, `internal`, `ffi`) the written by-value form is kept, so adding `const` is what makes the parameter a reference. See [How `x: T` is passed](https://www.kairolang.org/docs/language/functions-parameter-modes/#how-x-t-is-passed).
 
 **Fix:** replace `@inout` with `const` (the fix-it does), then drop the `&` at each call: `total(&v)` becomes `total(v)`. The fix-it edits only the declaration, so the calls report an error until they are changed.
 
@@ -1376,7 +1376,7 @@ fn count() -> i32 {
 }
 ```
 
-**Fix:** declare the function `-> yield T`, or remove the `yield`. See [Generators](/docs/language/functions-generators/#generators).
+**Fix:** declare the function `-> yield T`, or remove the `yield`. See [Generators](https://www.kairolang.org/docs/language/functions-generators/#generators).
 
 ### SC112E: this kind of function cannot be a generator
 
@@ -1402,11 +1402,11 @@ fn main() -> yield i32 { }   // error SC112E
 - `by the call to 'native', whose body cannot be read and is taken to move it`: a function with no body. Write its parameter `@move` if it takes the value, or `const` if it only reads it.
 - `by the call to 'steal'`, with a note in a C++ header: the C++ body moves out of a `T&` or `T*` argument.
 
-Assign a new value to the storage before using it again. See [Moves](/docs/language/moves/#moving-a-part).
+Assign a new value to the storage before using it again. See [Moves](https://www.kairolang.org/docs/language/moves/#moving-a-part).
 
 ### SC298E: a loop binder the `op in` does not bind
 
-`'for *p' does not bind what 'op in (self)' yields: 'i32' binds only 'for p'; to bind a pointer to the element, declare 'op in (self) -> yield *i32'`. What a type's `op in` yields decides which loop binders are allowed; the fix-it rewrites the binder to the nearest allowed one. See [Iteration: `op in` and loop binders](/docs/language/operator-overloading/#iteration-op-in-and-loop-binders).
+`'for *p' does not bind what 'op in (self)' yields: 'i32' binds only 'for p'; to bind a pointer to the element, declare 'op in (self) -> yield *i32'`. What a type's `op in` yields decides which loop binders are allowed; the fix-it rewrites the binder to the nearest allowed one. See [Iteration: `op in` and loop binders](https://www.kairolang.org/docs/language/operator-overloading/#iteration-op-in-and-loop-binders).
 
 ### SC299E: the two iteration forms yield different kinds
 
@@ -1474,7 +1474,7 @@ An interface is a set of requirements with no values of its own. A pointer to an
 
 ### SC162E: a declared `impl` does not hold
 
-`'Sq' declares 'impl Shape' but does not conform to it: it has no 'name' with the requirement's signature`. Reported at the `impl` clause of a class, struct or union, or of an `extend X impl I`, with a note at each missing requirement in the interface and a fix-it that inserts a stub for each missing method. It is `SC161E` when only associated types are missing. A generic type is checked only for what no type argument can change. See [Declared `impl` is checked at its clause](/docs/language/interfaces/#declared-impl-is-checked-at-its-clause).
+`'Sq' declares 'impl Shape' but does not conform to it: it has no 'name' with the requirement's signature`. Reported at the `impl` clause of a class, struct or union, or of an `extend X impl I`, with a note at each missing requirement in the interface and a fix-it that inserts a stub for each missing method. It is `SC161E` when only associated types are missing. A generic type is checked only for what no type argument can change. See [Declared `impl` is checked at its clause](https://www.kairolang.org/docs/language/interfaces/#declared-impl-is-checked-at-its-clause).
 
 ### SC162E: an unmarked member does not satisfy an interface
 
@@ -1482,7 +1482,7 @@ An interface is a set of requirements with no values of its own. A pointer to an
 
 ### S001E: generic arguments on an allocation attribute
 
-`'@create' takes no generic arguments` / `'@destroy' takes no generic arguments`. `@create<T>(args)` is written `@create T(args)` (the fix-it); `@destroy<T>(p)` is written `@destroy(p)` or `@destroy p` (the fix-it removes the arguments), since `@destroy` infers the type from the pointer. See [`@create` and `@destroy`](/docs/language/attributes-builtin/#create-and-destroy).
+`'@create' takes no generic arguments` / `'@destroy' takes no generic arguments`. `@create<T>(args)` is written `@create T(args)` (the fix-it); `@destroy<T>(p)` is written `@destroy(p)` or `@destroy p` (the fix-it removes the arguments), since `@destroy` infers the type from the pointer. See [`@create` and `@destroy`](https://www.kairolang.org/docs/language/attributes-builtin/#create-and-destroy).
 
 ### SC364E: an allocation attribute with an operand it cannot take
 
@@ -1490,11 +1490,11 @@ An interface is a set of requirements with no values of its own. A pointer to an
 
 ### SC365E: an allocation attribute given arguments it does not take
 
-The allocation attributes take keyword arguments only, each form a fixed set: `count:`, `size:`, `new_size:`, `align:`, and `in: A` on every form. A missing, unknown or repeated keyword, a positional argument (`@create(Arena) T()`: write `in: Arena`), a combination no form has (`@alloc(size: 64)` needs `align:`) and an `in:` that is not a type are this error. See [the allocation attributes](/docs/language/attributes-builtin/#the-allocation-attributes).
+The allocation attributes take keyword arguments only, each form a fixed set: `count:`, `size:`, `new_size:`, `align:`, and `in: A` on every form. A missing, unknown or repeated keyword, a positional argument (`@create(Arena) T()`: write `in: Arena`), a combination no form has (`@alloc(size: 64)` needs `align:`) and an `in:` that is not a type are this error. See [the allocation attributes](https://www.kairolang.org/docs/language/attributes-builtin/#the-allocation-attributes).
 
 ### SC366E: `@set_scoped_allocator` written where it does not apply
 
-The attribute takes one type argument and goes on a function with a body, a block, a class or a struct. It is this error with no argument, several, a keyword argument or an argument that is not a type; on a function with no body (a declaration, `= default`, an interface requirement, an `ffi` function); on a function or method with an expression body and no written return type; on an `extend` (the fix-it removes it; put it on the type); twice on one class or struct; and on a class or struct in a build with no allocation module (`--no-prelude`). See [`@set_scoped_allocator`](/docs/language/attributes-builtin/#set_scoped_allocator).
+The attribute takes one type argument and goes on a function with a body, a block, a class or a struct. It is this error with no argument, several, a keyword argument or an argument that is not a type; on a function with no body (a declaration, `= default`, an interface requirement, an `ffi` function); on a function or method with an expression body and no written return type; on an `extend` (the fix-it removes it; put it on the type); twice on one class or struct; and on a class or struct in a build with no allocation module (`--no-prelude`). See [`@set_scoped_allocator`](https://www.kairolang.org/docs/language/attributes-builtin/#set_scoped_allocator).
 
 ### SC367E: a scoped allocator open across a `yield`
 
@@ -1504,7 +1504,7 @@ A scope stays in effect for everything the thread runs until it closes, and scop
 
 ### S011E: a character that cannot appear in source
 
-`NUL byte in source; a source file is text and cannot contain U+0000` / `character U+1F600 cannot appear in an identifier, or anywhere outside a string, a character literal or a comment` / `character U+0301 cannot start an identifier` / `character '$' cannot appear outside a string, a character literal or a comment`. A NUL byte is an error anywhere in a file, in a string or comment too. A non-ASCII character outside a string, character literal or comment must be `XID_Start` / `XID_Continue` (part of a name) or `White_Space`. `$`, a backtick, `\` outside a literal and DEL are not part of any token: a run of them is reported once, where it reaches code; inside a macro argument that is stringified or dropped it is not an error. See [Identifiers](/docs/language/variables/#identifiers).
+`NUL byte in source; a source file is text and cannot contain U+0000` / `character U+1F600 cannot appear in an identifier, or anywhere outside a string, a character literal or a comment` / `character U+0301 cannot start an identifier` / `character '$' cannot appear outside a string, a character literal or a comment`. A NUL byte is an error anywhere in a file, in a string or comment too. A non-ASCII character outside a string, character literal or comment must be `XID_Start` / `XID_Continue` (part of a name) or `White_Space`. `$`, a backtick, `\` outside a literal and DEL are not part of any token: a run of them is reported once, where it reaches code; inside a macro argument that is stringified or dropped it is not an error. See [Identifiers](https://www.kairolang.org/docs/language/variables/#identifiers).
 
 ### S022W: `\{` or `\}` outside an f-string
 
@@ -1516,11 +1516,11 @@ The escape is the brace and the literal is kept; the fix-it removes the backslas
 
 ### S097E: malformed byte string
 
-One of: a non-ASCII character in `b"..."`; `br` / `rb` (no raw byte string); `bf` / `fb` (no interpolation); a suffix; a byte string joined with a string. `\u` / `\U` in a byte string is S029E, `\b` is S032E. See [Byte strings](/docs/language/primitives/#byte-strings).
+One of: a non-ASCII character in `b"..."`; `br` / `rb` (no raw byte string); `bf` / `fb` (no interpolation); a suffix; a byte string joined with a string. `\u` / `\U` in a byte string is S029E, `\b` is S032E. See [Byte strings](https://www.kairolang.org/docs/language/primitives/#byte-strings).
 
 ### S064E: a prefixed string as an ffi language or header path
 
-`the language of 'ffi' is a plain string; remove the 'r' prefix` / `an ffi header path is a plain or raw string; remove the 'b' prefix`. The language string takes no prefix; the header path is a plain or a raw string, never `f` or `b`. The fix-it removes the prefix, except when the prefix keeps a letter the path takes (`rf`). See [FFI Header Imports](/docs/language/imports/#ffi-header-imports).
+`the language of 'ffi' is a plain string; remove the 'r' prefix` / `an ffi header path is a plain or raw string; remove the 'b' prefix`. The language string takes no prefix; the header path is a plain or a raw string, never `f` or `b`. The fix-it removes the prefix, except when the prefix keeps a letter the path takes (`rf`). See [FFI Header Imports](https://www.kairolang.org/docs/language/imports/#ffi-header-imports).
 
 ### S060E: a prefixed string as the language of `inline`
 
@@ -1532,19 +1532,19 @@ One of: a non-ASCII character in `b"..."`; `br` / `rb` (no raw byte string); `bf
 
 `f80` exists only where the target ABI's `long double` is x87 extended precision. The error names the target and what its `long double` is.
 
-**Fix:** use `f64` where `long double` is binary64, or `f128` where it is binary128. See [Primitives](/docs/language/primitives/#f80-follows-the-targets-long-double).
+**Fix:** use `f64` where `long double` is binary64, or `f128` where it is binary128. See [Primitives](https://www.kairolang.org/docs/language/primitives/#f80-follows-the-targets-long-double).
 
 ### P007E: bundled sysroot for the target is malformed
 
 A `--target` matched a folder under `<prefix>/sysroot/`, but the folder is not a directory, has no `SYSROOT.toml`, or the manifest does not parse. A note says which.
 
-**Fix:** restore the manifest by re-extracting the sysroot, or remove the folder to fall back to `--sysroot`. See [Cross-compilation](/docs/language/c-cpp-toolchain/#cross-compilation).
+**Fix:** restore the manifest by re-extracting the sysroot, or remove the folder to fall back to `--sysroot`. See [Cross-compilation](https://www.kairolang.org/docs/language/c-cpp-toolchain/#cross-compilation).
 
 ---
 
 ## Value Arms
 
-The value forms of `if`, `match`, and `try`. See [Control Flow](/docs/language/control-flow/#if-as-an-expression-ternary-equivalent).
+The value forms of `if`, `match`, and `try`. See [Control Flow](https://www.kairolang.org/docs/language/control-flow/#if-as-an-expression-ternary-equivalent).
 
 ### S073E: braced value arm in an 'if', 'try' or 'match' expression
 
@@ -1696,7 +1696,7 @@ the last arm of an `if` or `try` expression runs to the end of the surrounding e
 
 - the `then` arm, or an `else if` arm, of an `if` expression
 - the condition of an `if` or `else if`
-- a [`where` guard](/docs/language/pattern-matching/#where-guards)
+- a [`where` guard](https://www.kairolang.org/docs/language/pattern-matching/#where-guards)
 - the operand of a `try` expression, or any catch arm except the last
 - a `match` scrutinee
 
@@ -1757,7 +1757,7 @@ delete the `=>`; the fix-it does this. to keep a nested `if` as the final arm on
 
 ## Calling Conventions
 
-The rules these enforce are in [Calling conventions](/docs/language/functions-declarations/#calling-conventions). A forward declaration or out-of-line definition whose convention differs from the other declaration is R039E (redeclared with a different qualifier), with the convention named in the error and the note.
+The rules these enforce are in [Calling conventions](https://www.kairolang.org/docs/language/functions-declarations/#calling-conventions). A forward declaration or out-of-line definition whose convention differs from the other declaration is R039E (redeclared with a different qualifier), with the convention named in the error and the note.
 
 ### SC133E: two calling conventions on one function
 
@@ -1892,7 +1892,7 @@ class D derives Base {
 
 A value is transferred by value (into a variable, a by-value parameter, a `return`, a container, the result of an expression), the transfer cannot move it, and its type cannot be copied. The message says which: `cannot copy a value of type 'File': it declares a move constructor and no copy constructor`, or `cannot move a value of type 'File' out of 'p->a': it is reached through a pointer or a reference`. A note says why the value cannot be moved. The cases:
 
-- **Through a pointer or a reference.** `var a = p->a` would leave `*p` moved-from for every other reader of it. Borrow it (`var *a = &p->a`; the fix-it), copy it, or hand it off with `cxx::std::move(p->a)`. See [Moving out through a pointer or reference](/docs/language/moves/#moving-out-through-a-pointer-or-reference-sc182e).
+- **Through a pointer or a reference.** `var a = p->a` would leave `*p` moved-from for every other reader of it. Borrow it (`var *a = &p->a`; the fix-it), copy it, or hand it off with `cxx::std::move(p->a)`. See [Moving out through a pointer or reference](https://www.kairolang.org/docs/language/moves/#moving-out-through-a-pointer-or-reference-sc182e).
 - **A `const` value.** A `const` local or parameter is never moved from, so passing one by value copies it.
 - **A borrowing binder.** A `for` or `case` binder over an element that cannot be copied borrows it, so passing it by value copies it. Moving a `case` binder out of a `match` over a value the match does not own (a `const` parameter, a pointer's target) is the same error.
 - **A copying binder.** `case var v` and a plain binder in a binder list (`for (k, v) in m`, `var (a, *b) = t`) copy their part. The fix-it binds it in place: `case const v`, or `const *v` over a pointer part.
@@ -1907,11 +1907,11 @@ Fix it by borrowing the value (`const`, `*x`, `&x`), by copying it explicitly (`
 
 ## See also
 
-- [Panic](/docs/language/panic/)
-- [Collections](/docs/language/collections/)
-- [Function Overloading](/docs/language/functions-overloading/)
-- [Default Parameters](/docs/language/functions-parameters/#default-parameters)
-- [Class Lifecycle](/docs/language/classes-lifecycle/)
-- [Plain Enums](/docs/language/enums-plain/)
-- [Generators](/docs/language/functions-generators/)
-- [Pattern Matching](/docs/language/pattern-matching/)
+- [Panic](https://www.kairolang.org/docs/language/panic/)
+- [Collections](https://www.kairolang.org/docs/language/collections/)
+- [Function Overloading](https://www.kairolang.org/docs/language/functions-overloading/)
+- [Default Parameters](https://www.kairolang.org/docs/language/functions-parameters/#default-parameters)
+- [Class Lifecycle](https://www.kairolang.org/docs/language/classes-lifecycle/)
+- [Plain Enums](https://www.kairolang.org/docs/language/enums-plain/)
+- [Generators](https://www.kairolang.org/docs/language/functions-generators/)
+- [Pattern Matching](https://www.kairolang.org/docs/language/pattern-matching/)

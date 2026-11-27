@@ -20,7 +20,7 @@ add(3, 4)     // 7
 twice(10)    // 20
 ```
 
-Closures have the same type as [function pointers](/docs/language/functions/#function-pointers) `fn(ParamTypes) -> ReturnType`. There is no separate closure type. The one exception is the raw function pointer `unsafe fn(ParamTypes) -> ReturnType` (a plain C function pointer): a closure that captures nothing converts to it, and a closure that captures does not, since it has no function pointer to give. See [Function Types](/docs/language/type-system/#function-types).
+Closures have the same type as [function pointers](https://www.kairolang.org/docs/language/functions/#function-pointers) `fn(ParamTypes) -> ReturnType`. There is no separate closure type. The one exception is the raw function pointer `unsafe fn(ParamTypes) -> ReturnType` (a plain C function pointer): a closure that captures nothing converts to it, and a closure that captures does not, since it has no function pointer to give. See [Function Types](https://www.kairolang.org/docs/language/type-system/#function-types).
 
 ```kairo
 var opr: fn(i32, i32) -> i32 = fn (a: i32, b: i32) -> i32 { return a + b }
@@ -32,7 +32,7 @@ var opr: fn(i32, i32) -> i32 = fn (a: i32, b: i32) -> i32 { return a + b }
 
 ## Capture Modes
 
-By default, closures [capture variables](/docs/language/ownership/#closure-captures) **by copy**. The closure receives its own copy of each captured variable, mutations inside the closure do not affect the original. In a script, a closure written in the top-level code captures the script's top-level variables by copy too; a function of the script reads the variable itself. A closure nested in such a closure sees the outer closure's copy: an inner `|*|` points at the copy, not the script's variable.
+By default, closures [capture variables](https://www.kairolang.org/docs/language/ownership/#closure-captures) **by copy**. The closure receives its own copy of each captured variable, mutations inside the closure do not affect the original. In a script, a closure written in the top-level code captures the script's top-level variables by copy too; a function of the script reads the variable itself. A closure nested in such a closure sees the outer closure's copy: an inner `|*|` points at the copy, not the script's variable.
 
 ```kairo
 var x = 10
@@ -124,7 +124,7 @@ var no_capture = fn ()|| -> i32 {
 
 ## Default Parameters
 
-Closures support [default parameter values](/docs/language/functions-parameters/#default-parameters), matching the behavior of regular functions:
+Closures support [default parameter values](https://www.kairolang.org/docs/language/functions-parameters/#default-parameters), matching the behavior of regular functions:
 
 ```kairo
 var greet = fn (name: string = "world") {
@@ -139,7 +139,7 @@ greet("Alice")   // "Hello, Alice!"
 
 ## Generic Closures
 
-Closures can be [generic](/docs/language/generics/), declaring type parameters before the parameter list:
+Closures can be [generic](https://www.kairolang.org/docs/language/generics/), declaring type parameters before the parameter list:
 
 ```kairo
 var identity = fn <T>(x: T) -> T {
@@ -154,9 +154,9 @@ identity("hello")   // string
 
 ## Modifiers
 
-Closures support the `panic`, `volatile`, and `async` [modifiers](/docs/language/functions-declarations/#function-modifiers). Modifiers appear after the capture list (if present) and before the return type. Order between modifiers does not matter. A closure can also use `-> !` to indicate it [never returns](/docs/language/functions/#no-return-).
+Closures support the `panic`, `volatile`, and `async` [modifiers](https://www.kairolang.org/docs/language/functions-declarations/#function-modifiers). Modifiers appear after the capture list (if present) and before the return type. Order between modifiers does not matter. A closure can also use `-> !` to indicate it [never returns](https://www.kairolang.org/docs/language/functions/#no-return-).
 
-A panicking closure must **declare its panic set**, `panic(E1, E2)`: a bare `panic` on a closure is an error whose fix-it writes the set inferred from the body. The set is then visible where the closure is written, and it matches the [function type](/docs/language/functions/#function-pointers) the closure is stored in, which needs a declared set too.
+A panicking closure must **declare its panic set**, `panic(E1, E2)`: a bare `panic` on a closure is an error whose fix-it writes the set inferred from the body. The set is then visible where the closure is written, and it matches the [function type](https://www.kairolang.org/docs/language/functions/#function-pointers) the closure is stored in, which needs a declared set too.
 
 ```kairo
 struct Failed {
@@ -187,9 +187,9 @@ var divergent = fn () -> ! {
 > Closures cannot be `eval`, `const`, `unsafe`, `virtual`, `override`, `inline`, or `final`.
 
 > [!NOTE]
-> An `async` closure that is also `panic`, like `all_three`, is not supported yet ([SC116E](/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported)). See [Status](/docs/status/#not-compiled-yet).
+> An `async` closure that is also `panic`, like `all_three`, is not supported yet ([SC116E](https://www.kairolang.org/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported)). See [Status](https://www.kairolang.org/docs/status/#not-compiled-yet).
 
-See [Panic](/docs/language/panic/) for the full panic model.
+See [Panic](https://www.kairolang.org/docs/language/panic/) for the full panic model.
 
 ---
 
@@ -217,7 +217,7 @@ var nested_mixed = fn () -> fn(i32) -> i32 {
 
 ## Tether and Lifetime Safety
 
-[Tether](/docs/language/tether/) tracks closure captures the same way it tracks any other borrow. If a closure captures a variable by pointer and the closure outlives the variable, Tether will attempt to [auto-promote](/docs/language/tether-promotion/) the capture to a smart pointer (shared, weak, or unique). If promotion is not possible, the compiler emits a hard error.
+[Tether](https://www.kairolang.org/docs/language/tether/) tracks closure captures the same way it tracks any other borrow. If a closure captures a variable by pointer and the closure outlives the variable, Tether will attempt to [auto-promote](https://www.kairolang.org/docs/language/tether-promotion/) the capture to a smart pointer (shared, weak, or unique). If promotion is not possible, the compiler emits a hard error.
 
 ```kairo
 fn make_closure() -> fn() -> i32 {
@@ -337,11 +337,11 @@ apply(fn (x: i32) -> i32 { return x * 2 }, 5)   // 10
 
 ## See also
 
-- [Functions](/docs/language/functions/#function-pointers)
-- [Ownership](/docs/language/ownership/#closure-captures)
-- [Tether](/docs/language/tether/)
-- [Ownership and Promotion](/docs/language/tether-promotion/)
-- [Threading](/docs/language/tether-threading/)
-- [Generators](/docs/language/functions-generators/)
-- [Function Declarations](/docs/language/functions-declarations/#function-modifiers)
-- [Panic](/docs/language/panic/)
+- [Functions](https://www.kairolang.org/docs/language/functions/#function-pointers)
+- [Ownership](https://www.kairolang.org/docs/language/ownership/#closure-captures)
+- [Tether](https://www.kairolang.org/docs/language/tether/)
+- [Ownership and Promotion](https://www.kairolang.org/docs/language/tether-promotion/)
+- [Threading](https://www.kairolang.org/docs/language/tether-threading/)
+- [Generators](https://www.kairolang.org/docs/language/functions-generators/)
+- [Function Declarations](https://www.kairolang.org/docs/language/functions-declarations/#function-modifiers)
+- [Panic](https://www.kairolang.org/docs/language/panic/)

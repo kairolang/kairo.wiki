@@ -1,7 +1,7 @@
 
 # Built-in Attributes
 
-A built-in attribute is one the compiler handles itself, with no `macro @name` definition behind it. Each is written `@name` or `@name(args)` before the declaration, statement or expression it applies to, and an attribute that is not on this page is an error (see [Unknown and misplaced attributes](/docs/language/attributes/#unknown-and-misplaced-attributes)). For defining your own attributes, see [Attributes](/docs/language/attributes/).
+A built-in attribute is one the compiler handles itself, with no `macro @name` definition behind it. Each is written `@name` or `@name(args)` before the declaration, statement or expression it applies to, and an attribute that is not on this page is an error (see [Unknown and misplaced attributes](https://www.kairolang.org/docs/language/attributes/#unknown-and-misplaced-attributes)). For defining your own attributes, see [Attributes](https://www.kairolang.org/docs/language/attributes/).
 
 ## Summary
 
@@ -64,7 +64,7 @@ A misplaced use is SC143E (`'@packed' applies only to a class, struct or union`;
 
 The layout the compiler computes for `sizeof` and `alignof` in a declaration-scope `eval if` is the same one the compiled code has, so a branch chosen on a record's size matches the size at run time. A heap allocation of an `@align(N)` type through `create` is N-aligned: it asks the allocator for `alignof T`.
 
-See [Classes](/docs/language/classes/#memory-layout-and-allocation) and [Structures](/docs/language/structures/#memory-layout) for layout details.
+See [Classes](https://www.kairolang.org/docs/language/classes/#memory-layout-and-allocation) and [Structures](https://www.kairolang.org/docs/language/structures/#memory-layout) for layout details.
 
 ### `@relocatable`
 
@@ -120,7 +120,7 @@ fn pick(a: bool, b: bool) -> i32 {
 }
 ```
 
-`@unpredictable if c { ... }` is the attribute form of the intrinsic [`__builtin_unpredictable(c)`](/docs/library/core/intrinsics/), which returns its `bool` argument. The intrinsic carries the hint only when its call is an `if`'s whole condition; written anywhere else (negated, inside `&&`, stored in a variable), the hint is lost. A const or `@pure` function may call it.
+`@unpredictable if c { ... }` is the attribute form of the intrinsic [`__builtin_unpredictable(c)`](https://www.kairolang.org/docs/library/core/intrinsics/), which returns its `bool` argument. The intrinsic carries the hint only when its call is an `if`'s whole condition; written anywhere else (negated, inside `&&`, stored in a variable), the hint is lost. A const or `@pure` function may call it.
 
 ```kairo
 fn pick(c: bool) -> i32 {
@@ -131,7 +131,7 @@ fn pick(c: bool) -> i32 {
 
 On any other statement (`@likely while false { }`) or on a declaration, the error is SC143E: `'@likely' applies only to an 'if' statement`.
 
-See [Control Flow](/docs/language/control-flow/#branch-hints) for branch prediction hints.
+See [Control Flow](https://www.kairolang.org/docs/language/control-flow/#branch-hints) for branch prediction hints.
 
 ### `@assume`
 
@@ -144,7 +144,7 @@ fn half(n: i32) -> i32 {
 }
 ```
 
-Outside an [`unsafe`](/docs/language/unsafe/) block, `@assume` and `__builtin_unreachable()` are a warning ([SC362W](/docs/language/diagnostics/#sc362w-an-unchecked-assumption-outside-unsafe)) from `-O1` up, where the assert is stripped and a false condition is undefined behavior. At `-O0` the condition is asserted and there is no warning. Wrapping the statement in `unsafe` acknowledges the risk:
+Outside an [`unsafe`](https://www.kairolang.org/docs/language/unsafe/) block, `@assume` and `__builtin_unreachable()` are a warning ([SC362W](https://www.kairolang.org/docs/language/diagnostics/#sc362w-an-unchecked-assumption-outside-unsafe)) from `-O1` up, where the assert is stripped and a false condition is undefined behavior. At `-O0` the condition is asserted and there is no warning. Wrapping the statement in `unsafe` acknowledges the risk:
 
 ```kairo
 fn f(n: i32) -> i32 {
@@ -156,7 +156,7 @@ fn f(n: i32) -> i32 {
 
 ### `@unreachable`
 
-`@unreachable` is reserved for a branch that never executes. It is not implemented: it is rejected with [SC116E](/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported).
+`@unreachable` is reserved for a branch that never executes. It is not implemented: it is rejected with [SC116E](https://www.kairolang.org/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported).
 
 ```kairo
 fn body(x: i32) -> i32 {
@@ -231,7 +231,7 @@ fn add(a: i32, b: i32) -> i32 { return a + b }
 @no_unwind fn keep(x: i32) -> i32 { return x }
 ```
 
-Writing `@unwind` or `@no_unwind` on any one declaration of a function covers all of them: a [forward declaration](/docs/language/functions-declarations/#forward-declarations), the declaration inside a class, or the [out-of-line definition](/docs/language/classes-out-of-line/).
+Writing `@unwind` or `@no_unwind` on any one declaration of a function covers all of them: a [forward declaration](https://www.kairolang.org/docs/language/functions-declarations/#forward-declarations), the declaration inside a class, or the [out-of-line definition](https://www.kairolang.org/docs/language/classes-out-of-line/).
 
 ```kairo
 class Counter {
@@ -244,7 +244,7 @@ fn Counter::get(const self) -> i32 { return self.n }   // ...so this definition 
 
 A closure cannot carry `@unwind` yet: written before a closure, it is an expression attribute, which is not supported. A closure follows `-funwind`. On anything but a function the error is SC143E.
 
-See [Exceptions](/docs/language/c-cpp-exceptions/#exceptions) for how C++ exceptions move through Kairo code.
+See [Exceptions](https://www.kairolang.org/docs/language/c-cpp-exceptions/#exceptions) for how C++ exceptions move through Kairo code.
 
 ## Function hints
 
@@ -288,7 +288,7 @@ static counter: i32 = 0
 @pure fn nothing() { }                                    // error: 'nothing' is @pure but returns no value
 ```
 
-Reading globals and reading through pointers is allowed; that is the difference between `@pure` and a [const function](/docs/language/functions-declarations/#const-functions), which may read only its own inputs. A `@pure` function whose result changes between calls with the same arguments because something else wrote the memory it reads is fine: the optimizer only merges calls when no write could have happened in between.
+Reading globals and reading through pointers is allowed; that is the difference between `@pure` and a [const function](https://www.kairolang.org/docs/language/functions-declarations/#const-functions), which may read only its own inputs. A `@pure` function whose result changes between calls with the same arguments because something else wrote the memory it reads is fine: the optimizer only merges calls when no write could have happened in between.
 
 By default the compiler also finds the functions that keep the const or `@pure` promise without saying so, by the same rules, and gives them the same attribute, on their declaration in every file that imports them. `-fno-infer-purity` turns this off.
 
@@ -323,7 +323,7 @@ priv fn slow_fp(x: f64) -> f64 { return x + 1.0 }
 priv fn dispatch(n: usize) -> usize { return n + 2 }
 ```
 
-At most one per function (two are SC133E), never on a function C or C++ can see, and only on x86-64 and AArch64 (SC137E elsewhere). On anything but a function the error is SC143E. See [Calling conventions](/docs/language/functions-declarations/#calling-conventions) for the rules and the register table.
+At most one per function (two are SC133E), never on a function C or C++ can see, and only on x86-64 and AArch64 (SC137E elsewhere). On anything but a function the error is SC143E. See [Calling conventions](https://www.kairolang.org/docs/language/functions-declarations/#calling-conventions) for the rules and the register table.
 
 ## Enums
 
@@ -333,7 +333,7 @@ At most one per function (two are SC133E), never on a function C or C++ can see,
 |---|---|---|
 | `@open` | The enum may hold any value of its underlying type: no checked `as`, no niche | Plain enums |
 
-A plain enum is closed by default; see [Closed and open enums](/docs/language/enums-plain/#closed-and-open-enums).
+A plain enum is closed by default; see [Closed and open enums](https://www.kairolang.org/docs/language/enums-plain/#closed-and-open-enums).
 
 ```kairo
 @open enum Signal derives u8 {
@@ -375,7 +375,7 @@ fn main() -> i32 {
 }
 ```
 
-On any other function the error is SC115E: `'@implicit' applies only to a conversion operator`. See [Implicit `op as`](/docs/language/operator-overloading/#implicit-op-as) for the rules.
+On any other function the error is SC115E: `'@implicit' applies only to a conversion operator`. See [Implicit `op as`](https://www.kairolang.org/docs/language/operator-overloading/#implicit-op-as) for the rules.
 
 ## Ownership and lifecycle
 
@@ -413,7 +413,7 @@ fn main() -> i32 {
 }
 ```
 
-On a type the error is SC143E (`'@copy' applies only to a copy or move constructor`). The transfer constructor's rules, and the parameter form of `@move`, are in [Classes: lifecycle](/docs/language/classes-lifecycle/#attribute-syntax) and [Parameter modes](/docs/language/functions-parameter-modes/).
+On a type the error is SC143E (`'@copy' applies only to a copy or move constructor`). The transfer constructor's rules, and the parameter form of `@move`, are in [Classes: lifecycle](https://www.kairolang.org/docs/language/classes-lifecycle/#attribute-syntax) and [Parameter modes](https://www.kairolang.org/docs/language/functions-parameter-modes/).
 
 ### `@inout`
 
@@ -441,11 +441,11 @@ fn main() -> i32 {
 }
 ```
 
-Anywhere else (`var y: @inout i32`, `var @inout z: i32`) is S069E; before a function it is SC143E (`'@inout' is a parameter passing mode`). See [Parameter passing modes](/docs/language/functions-parameter-modes/).
+Anywhere else (`var y: @inout i32`, `var @inout z: i32`) is S069E; before a function it is SC143E (`'@inout' is a parameter passing mode`). See [Parameter passing modes](https://www.kairolang.org/docs/language/functions-parameter-modes/).
 
 ### The allocation attributes
 
-Each allocation attribute is an expression attribute that stands for a call of a function in the builtin allocation library, which needs no import. Every form takes `in: A` to name the allocator; without it the allocator in effect is used (the innermost open [scoped allocator](/docs/language/allocators/#scoped-allocator), else the global one).
+Each allocation attribute is an expression attribute that stands for a call of a function in the builtin allocation library, which needs no import. Every form takes `in: A` to name the allocator; without it the allocator in effect is used (the innermost open [scoped allocator](https://www.kairolang.org/docs/language/allocators/#scoped-allocator), else the global one).
 
 | Attribute | Without `in:` | With `in: A` |
 |---|---|---|
@@ -490,7 +490,7 @@ var *b = try @try_create(in: A) Box(2) catch e: AllocError => a   // A is out of
 @destroy(in: A) a
 ```
 
-`@create` is fatal when memory runs out. `@try_create` follows the [`X` and `try_X` rule](/docs/library/core/string/#fallible-operations-x-and-try_x): it returns the object, or raises `AllocError` with nothing constructed. `AllocError` is a builtin name and carries the request: `size()`, `align()`, and the message `allocation failed: N bytes at alignment A`.
+`@create` is fatal when memory runs out. `@try_create` follows the [`X` and `try_X` rule](https://www.kairolang.org/docs/library/core/string/#fallible-operations-x-and-try_x): it returns the object, or raises `AllocError` with nothing constructed. `AllocError` is a builtin name and carries the request: `size()`, `align()`, and the message `allocation failed: N bytes at alignment A`.
 
 `@resize_in_place` resizes a block without moving it and gives `true` on success. `@try_resize_in_place` raises `AllocError` (the size asked for) where that gives `false`, and leaves the block as it was.
 
@@ -527,7 +527,7 @@ fn main() -> i32 {
 
 **Changed in 0.3.0.** `@resize_in_place` is the `bool` form that was `@try_resize`, and `@try_create` raises `AllocError` where it returned null.
 
-See [Heap Allocation](/docs/language/pointers/#heap-allocation) and [Allocators](/docs/language/allocators/).
+See [Heap Allocation](https://www.kairolang.org/docs/language/pointers/#heap-allocation) and [Allocators](https://www.kairolang.org/docs/language/allocators/).
 
 ### `@set_scoped_allocator`
 
@@ -552,7 +552,7 @@ fn work() {
 
 An expression-bodied function needs a written return type (`fn size() -> usize = 4`), because the scope opens in a block body and a block body does not infer the return type.
 
-On a **class** or **struct**, each object owns an arena of `A`, and every method of the type allocates from it: the constructors, the destructor's body, operators, `const`, generic and out-of-line methods, and the methods of an `extend` of the type. A static method does not. The arena is freed when the object is destroyed. `A` must implement `ArenaAllocator` (see [Allocators](/docs/language/allocators/#arena-allocators)).
+On a **class** or **struct**, each object owns an arena of `A`, and every method of the type allocates from it: the constructors, the destructor's body, operators, `const`, generic and out-of-line methods, and the methods of an `extend` of the type. A static method does not. The arena is freed when the object is destroyed. `A` must implement `ArenaAllocator` (see [Allocators](https://www.kairolang.org/docs/language/allocators/#arena-allocators)).
 
 ```kairo
 @set_scoped_allocator(Arenas)
@@ -597,7 +597,7 @@ fn main() -> i32 {
 }
 ```
 
-`@cxx::new T(args)` and `@cxx::new [T; n]` give an `unsafe *T`; `@cxx::delete p` and `@cxx::delete [] p` free it. See [C++ memory](/docs/language/c-cpp-memory/#memory-that-belongs-to-c-cxxnew-and-cxxdelete) for the pairing rules.
+`@cxx::new T(args)` and `@cxx::new [T; n]` give an `unsafe *T`; `@cxx::delete p` and `@cxx::delete [] p` free it. See [C++ memory](https://www.kairolang.org/docs/language/c-cpp-memory/#memory-that-belongs-to-c-cxxnew-and-cxxdelete) for the pairing rules.
 
 ## Other
 
@@ -627,11 +627,11 @@ fn main() -> i32 {
 }
 ```
 
-See [Global allocator](/docs/language/allocators/#global-allocator) for the allocator interface and the one-per-program rule.
+See [Global allocator](https://www.kairolang.org/docs/language/allocators/#global-allocator) for the allocator interface and the one-per-program rule.
 
 ## See also
 
-- [Attributes](/docs/language/attributes/)
-- [Built-in Macros](/docs/language/macros-builtin/)
-- [Intrinsics](/docs/library/core/intrinsics/)
-- [Diagnostics](/docs/language/diagnostics/)
+- [Attributes](https://www.kairolang.org/docs/language/attributes/)
+- [Built-in Macros](https://www.kairolang.org/docs/language/macros-builtin/)
+- [Intrinsics](https://www.kairolang.org/docs/library/core/intrinsics/)
+- [Diagnostics](https://www.kairolang.org/docs/language/diagnostics/)

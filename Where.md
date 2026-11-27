@@ -3,7 +3,7 @@
 
 `where` attaches runtime-conditional constraints to function declarations. A `where` clause specifies a condition that is checked when the function is called; if it fails, execution falls through to the next matching overload. The compiler folds multiple `where`-constrained overloads into a single function with branch dispatch.
 
-For compile-time constraints, see [Requires Clauses](/docs/language/requires/).
+For compile-time constraints, see [Requires Clauses](https://www.kairolang.org/docs/language/requires/).
 
 | Property | Guarantee |
 |---|---|
@@ -75,7 +75,7 @@ fn sign(x: i32) -> i32 where x < 0  { return -1 }   // ok: every i32 is covered
 
 Overloads with the same parameter types are dispatched together, and must agree on the return type and on receiver `const`-ness. An overload with a different parameter list is an ordinary overload and is not a fallback.
 
-[Generic](/docs/language/generics/) overloads dispatch together when their signatures are the same up to the names of their generic parameters, type and value parameters alike, and they must also name those parameters alike and have the same bounds. A condition may read a type parameter (`where sizeof T > 8`) or a generic value parameter (`where n > N` under `<eval N: i32>`); it is tested at run time like any other, and it is the same answer every time for one instantiation:
+[Generic](https://www.kairolang.org/docs/language/generics/) overloads dispatch together when their signatures are the same up to the names of their generic parameters, type and value parameters alike, and they must also name those parameters alike and have the same bounds. A condition may read a type parameter (`where sizeof T > 8`) or a generic value parameter (`where n > N` under `<eval N: i32>`); it is tested at run time like any other, and it is the same answer every time for one instantiation:
 
 ```kairo
 fn <T> pick(x: T, n: i32) -> i32 where n > 0 { return 1 }
@@ -133,7 +133,7 @@ Declaration order still determines the result: `x == 75` hits the first overload
 
 ## Where in Match
 
-The `where` keyword also appears in [`match`](/docs/language/pattern-matching/) arms as a guard condition. Match guards are always evaluated at runtime and are independent of the overload dispatch system they are simple boolean filters on a matched pattern, not function overloads:
+The `where` keyword also appears in [`match`](https://www.kairolang.org/docs/language/pattern-matching/) arms as a guard condition. Match guards are always evaluated at runtime and are independent of the overload dispatch system they are simple boolean filters on a matched pattern, not function overloads:
 
 ```kairo
 match result {
@@ -147,7 +147,7 @@ match result {
 }
 ```
 
-A match guard that fails causes the arm to be skipped and evaluation continues to the next arm. See [Control Flow](/docs/language/pattern-matching/#where-guards) for the full `match` syntax.
+A match guard that fails causes the arm to be skipped and evaluation continues to the next arm. See [Control Flow](https://www.kairolang.org/docs/language/pattern-matching/#where-guards) for the full `match` syntax.
 
 ---
 
@@ -162,7 +162,7 @@ A match guard that fails causes the arm to be skipped and evaluation continues t
 
 ## Where and panic
 
-`where` clauses and [`panic`](/docs/language/panic/) are orthogonal. `where` selects which overload runs based on a runtime condition. `panic` signals an error from within a function body. They can coexist:
+`where` clauses and [`panic`](https://www.kairolang.org/docs/language/panic/) are orthogonal. `where` selects which overload runs based on a runtime condition. `panic` signals an error from within a function body. They can coexist:
 
 ```kairo
 struct ConnectError {
@@ -197,7 +197,7 @@ An `unsafe` function takes no part in `where` dispatch: a `where` clause on one 
 fn access(i: i32) unsafe -> i32 where i >= 0 { return i }   // error [SC228E]
 ```
 
-An unsafe function beside safe ones with the same parameter types is not supported yet: it is one function declared twice (R039E). See [Unsafe functions](/docs/language/unsafe/#unsafe-functions).
+An unsafe function beside safe ones with the same parameter types is not supported yet: it is one function declared twice (R039E). See [Unsafe functions](https://www.kairolang.org/docs/language/unsafe/#unsafe-functions).
 
 ---
 
@@ -219,7 +219,7 @@ interface Validator {
 }
 ```
 
-Type instantiation is always compile-time. [Interface conformance](/docs/language/interfaces/#conformance) is a zero-cost structural contract. Neither admits runtime dispatch. Use `requires` for both.
+Type instantiation is always compile-time. [Interface conformance](https://www.kairolang.org/docs/language/interfaces/#conformance) is a zero-cost structural contract. Neither admits runtime dispatch. Use `requires` for both.
 
 ---
 
@@ -261,8 +261,8 @@ var result = divide(10, 0)          // 0 (fallback)
 
 ## See also
 
-- [Requires Clauses](/docs/language/requires/)
-- [Pattern Matching](/docs/language/pattern-matching/#where-guards)
-- [Function Overloading](/docs/language/functions-overloading/)
-- [Unsafe](/docs/language/unsafe/)
-- [Panic](/docs/language/panic/)
+- [Requires Clauses](https://www.kairolang.org/docs/language/requires/)
+- [Pattern Matching](https://www.kairolang.org/docs/language/pattern-matching/#where-guards)
+- [Function Overloading](https://www.kairolang.org/docs/language/functions-overloading/)
+- [Unsafe](https://www.kairolang.org/docs/language/unsafe/)
+- [Panic](https://www.kairolang.org/docs/language/panic/)

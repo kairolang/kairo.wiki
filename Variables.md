@@ -9,7 +9,7 @@
 | `thread` | Yes | Thread-local (one instance per thread) | Optional | Optional (inferred) |
 | `eval` | No | Compile-time | Required | Optional (inferred) |
 
-> Variables in Kairo are mutable by default. `const` bindings at local scope require an initializer, but class-level `const` members can be left uninitialized at declaration and assigned exactly once in the constructor body. See [Classes](/docs/language/classes/#const-members-in-constructors) for details.
+> Variables in Kairo are mutable by default. `const` bindings at local scope require an initializer, but class-level `const` members can be left uninitialized at declaration and assigned exactly once in the constructor body. See [Classes](https://www.kairolang.org/docs/language/classes/#const-members-in-constructors) for details.
 
 ```kairo
 var x = 42
@@ -66,7 +66,7 @@ var c: u8 = 42      // explicitly u8
 var d = "hello"     // inferred as string
 ```
 
-See [Primitives](/docs/language/primitives/) for default type rules integer literals default to `i32`, float literals default to `f64`.
+See [Primitives](https://www.kairolang.org/docs/language/primitives/) for default type rules integer literals default to `i32`, float literals default to `f64`.
 
 ---
 
@@ -82,7 +82,7 @@ var unsafe *raw = unsafe std::alloc<i32>(sizeof i32 * 1)
 // equivalent to: var raw: unsafe *i32 = unsafe std::alloc<i32>(sizeof i32 * 1)
 ```
 
-The [nullable shorthand `?`](/docs/language/nullables/#shorthand-declaration) works the same way:
+The [nullable shorthand `?`](https://www.kairolang.org/docs/language/nullables/#shorthand-declaration) works the same way:
 
 ```kairo
 var name? = get_name()
@@ -138,7 +138,7 @@ var b: string     // ""
 var d: [i32]      // []
 ```
 
-`bool` has no default value: declaring a `bool` without an initializer is an error. The same applies to a struct or class with no default constructor, including one whose default constructor is explicitly deleted, to an [enum with payloads](/docs/language/enums-adt/) (no variant is its default), and to an array of any of these. A class field of such a type is initialized by the constructor instead; see [Classes](/docs/language/classes/#fields-without-a-default).
+`bool` has no default value: declaring a `bool` without an initializer is an error. The same applies to a struct or class with no default constructor, including one whose default constructor is explicitly deleted, to an [enum with payloads](https://www.kairolang.org/docs/language/enums-adt/) (no variant is its default), and to an array of any of these. A class field of such a type is initialized by the constructor instead; see [Classes](https://www.kairolang.org/docs/language/classes/#fields-without-a-default).
 
 A struct or class that declares no constructor at all has an implicit default constructor, which builds each base and field from nothing: a field with an initializer takes it, any other field takes its type's default. It exists only when every one of them can be built that way, so a field with no initializer whose type has no default (a `bool`, a record without a default constructor, ...), a `const` field with no initializer, or a base with no default constructor leaves the type with none, and the error names that field or base. Declaring any constructor, a `@copy` or `@move` one included, means there is no implicit one.
 
@@ -189,7 +189,7 @@ eval PI = 3.14159
 eval MAX_SIZE = 1024 * 1024
 ```
 
-`eval` bindings are implicitly `const`. See [Eval](/docs/language/eval/) for full details on compile-time evaluation, including `eval` functions and restrictions.
+`eval` bindings are implicitly `const`. See [Eval](https://www.kairolang.org/docs/language/eval/) for full details on compile-time evaluation, including `eval` functions and restrictions.
 
 ---
 
@@ -211,7 +211,7 @@ const static NAME: string = "k"  // same thing, other order
 static const *ROOT = &limit      // *i32 that cannot be re-pointed
 ```
 
-At file scope a `static const` with a constant initializer is a `constant` global in LLVM IR. `eval` is already `const`, so `eval const` and `const eval` are accepted and mean exactly `eval`. See [Modules](/docs/language/modules/) for `static` at module scope.
+At file scope a `static const` with a constant initializer is a `constant` global in LLVM IR. `eval` is already `const`, so `eval const` and `const eval` are accepted and mean exactly `eval`. See [Modules](https://www.kairolang.org/docs/language/modules/) for `static` at module scope.
 
 ---
 
@@ -264,7 +264,7 @@ var x = 100   // compile error: var cannot shadow
 
 ## Destructuring
 
-[Tuples](/docs/language/collections/#tuples-t1-t2-) and [structs](/docs/language/structures/) can be destructured into individual bindings. Use parentheses for tuples and curly braces for structs.
+[Tuples](https://www.kairolang.org/docs/language/collections/#tuples-t1-t2-) and [structs](https://www.kairolang.org/docs/language/structures/) can be destructured into individual bindings. Use parentheses for tuples and curly braces for structs.
 
 ### Tuples
 
@@ -274,7 +274,7 @@ var (x, y, z) = point
 // x = 10, y = 20, z = 30
 ```
 
-Destructuring a value of a [MOVE type](/docs/language/ownership/#move-types) moves it, as `var w = t` does: each part is moved into its binder, and reading `t` afterward is SC052E. With a `*x` binder in the list the value is read where it is, so a plain binder there is a copy of its part, and a part that cannot be copied is SC182E.
+Destructuring a value of a [MOVE type](https://www.kairolang.org/docs/language/ownership/#move-types) moves it, as `var w = t` does: each part is moved into its binder, and reading `t` afterward is SC052E. With a `*x` binder in the list the value is read where it is, so a plain binder there is a copy of its part, and a part that cannot be copied is SC182E.
 
 ### Structs
 
@@ -289,7 +289,7 @@ var color = Color { r: 255, g: 128, b: 0 }
 var {r, g, b} = color   // error [SC116E]: not yet supported
 ```
 
-Destructuring a struct by field name is not yet supported ([SC116E](/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported)). Bind the fields one at a time instead: `var r = color.r`.
+Destructuring a struct by field name is not yet supported ([SC116E](https://www.kairolang.org/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported)). Bind the fields one at a time instead: `var r = color.r`.
 
 Tuple destructuring works as shown above.
 
@@ -309,7 +309,7 @@ The compiler will error if you attempt to use `_` as a value.
 
 ---
 
-Nullable types are covered in [Nullables](/docs/language/nullables/).
+Nullable types are covered in [Nullables](https://www.kairolang.org/docs/language/nullables/).
 
 ---
 
@@ -381,7 +381,7 @@ ptr = &ptr3    // compile error: ptr is const
 **ptr = 10     // ok: the i32 at the end is not const
 ```
 
-`*const T` answers "can I write through *this* pointer?". It does not answer "can anyone change this value?". Another pointer to the same value may still be writable. See [Ownership](/docs/language/ownership/#pointer-aliasing).
+`*const T` answers "can I write through *this* pointer?". It does not answer "can anyone change this value?". Another pointer to the same value may still be writable. See [Ownership](https://www.kairolang.org/docs/language/ownership/#pointer-aliasing).
 
 ### A practical example
 
@@ -432,7 +432,7 @@ A `const` object is const all the way in: its fields, tuple elements and array e
 
 ## Scope and Lifetime
 
-Variables are block-scoped and [destroyed at the end of their enclosing block](/docs/language/ownership/#destruction-order).
+Variables are block-scoped and [destroyed at the end of their enclosing block](https://www.kairolang.org/docs/language/ownership/#destruction-order).
 
 ```kairo
 {
@@ -442,7 +442,7 @@ Variables are block-scoped and [destroyed at the end of their enclosing block](/
 // x is no longer accessible
 ```
 
-[Tether](/docs/language/tether/) performs full-program analysis to track lifetimes automatically no lifetime annotations are required. If Tether determines that a pointer outlives its referent and cannot automatically [promote the pointer](/docs/language/tether-promotion/) (to a shared, weak, or unique smart pointer), it emits a compile error.
+[Tether](https://www.kairolang.org/docs/language/tether/) performs full-program analysis to track lifetimes automatically no lifetime annotations are required. If Tether determines that a pointer outlives its referent and cannot automatically [promote the pointer](https://www.kairolang.org/docs/language/tether-promotion/) (to a shared, weak, or unique smart pointer), it emits a compile error.
 
 ```kairo
 var x = 10
@@ -453,7 +453,7 @@ var *y = &x
 std::io::println(*y)      // Tether error: y's safety cannot be guaranteed at this point
 ```
 
-See [Tether](/docs/language/tether/) and [Ownership](/docs/language/ownership/) for the full lifetime and borrowing model.
+See [Tether](https://www.kairolang.org/docs/language/tether/) and [Ownership](https://www.kairolang.org/docs/language/ownership/) for the full lifetime and borrowing model.
 
 ---
 
@@ -461,11 +461,11 @@ All five declaration keywords `var`, `const`, `static`, `eval`, `thread` work in
 
 ## See also
 
-- [Nullables](/docs/language/nullables/)
-- [Primitives](/docs/language/primitives/)
-- [Eval](/docs/language/eval/)
-- [Pointers](/docs/language/pointers/)
-- [Ownership](/docs/language/ownership/)
-- [Tether](/docs/language/tether/)
-- [Collections](/docs/language/collections/)
-- [Structures](/docs/language/structures/)
+- [Nullables](https://www.kairolang.org/docs/language/nullables/)
+- [Primitives](https://www.kairolang.org/docs/language/primitives/)
+- [Eval](https://www.kairolang.org/docs/language/eval/)
+- [Pointers](https://www.kairolang.org/docs/language/pointers/)
+- [Ownership](https://www.kairolang.org/docs/language/ownership/)
+- [Tether](https://www.kairolang.org/docs/language/tether/)
+- [Collections](https://www.kairolang.org/docs/language/collections/)
+- [Structures](https://www.kairolang.org/docs/language/structures/)

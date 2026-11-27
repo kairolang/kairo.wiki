@@ -3,7 +3,7 @@
 
 Unions overlay multiple fields at the same memory address, sized to the largest member. They are a low-level memory layout tool for hardware registers, binary protocol parsing, and type punning. The user is responsible for tracking which field is active there is no compiler-managed tag.
 
-For type-safe tagged unions with compiler-enforced variant tracking, use [ADT enums](/docs/language/enums-adt/#adt-enums).
+For type-safe tagged unions with compiler-enforced variant tracking, use [ADT enums](https://www.kairolang.org/docs/language/enums-adt/#adt-enums).
 
 ---
 
@@ -23,7 +23,7 @@ All fields share the same starting address. The union's size is the size of its 
 
 ## Usage
 
-Read and write fields with plain assignment. No special syntax or [`unsafe` block](/docs/language/unsafe/#unsafe-blocks) is required:
+Read and write fields with plain assignment. No special syntax or [`unsafe` block](https://www.kairolang.org/docs/language/unsafe/#unsafe-blocks) is required:
 
 ```kairo
 var r: Register
@@ -50,11 +50,11 @@ Union fields must be trivially copyable. The following types are permitted:
 - Booleans (`bool`)
 - Characters (`char`)
 - Bytes (`byte`)
-- [Pointers](/docs/language/pointers/) (`*T`, `unsafe *T`)
+- [Pointers](https://www.kairolang.org/docs/language/pointers/) (`*T`, `unsafe *T`)
 - Fixed-size arrays of trivial types (`[T; N]`)
-- [Structs](/docs/language/structures/) where all fields are trivially copyable
+- [Structs](https://www.kairolang.org/docs/language/structures/) where all fields are trivially copyable
 - Other unions
-- [Enums](/docs/language/enums-plain/) (plain, without ADT payloads)
+- [Enums](https://www.kairolang.org/docs/language/enums-plain/) (plain, without ADT payloads)
 
 Non-trivially copyable types are a compile error:
 
@@ -65,7 +65,7 @@ union Bad {
 }
 ```
 
-If you need a union of non-trivial types, use an [ADT enum](/docs/language/enums-adt/#adt-enums) the compiler manages construction, destruction, and active-variant tracking for you.
+If you need a union of non-trivial types, use an [ADT enum](https://www.kairolang.org/docs/language/enums-adt/#adt-enums) the compiler manages construction, destruction, and active-variant tracking for you.
 
 ---
 
@@ -84,7 +84,7 @@ union Pixel {           // ok: named union
 
 ## Nesting in Structs and Classes
 
-Unions are commonly embedded in [structs](/docs/language/structures/) or [classes](/docs/language/classes/) for structured access to overlapping data:
+Unions are commonly embedded in [structs](https://www.kairolang.org/docs/language/structures/) or [classes](https://www.kairolang.org/docs/language/classes/) for structured access to overlapping data:
 
 ```kairo
 struct Packet {
@@ -103,13 +103,13 @@ pkt.opcode = 0x01
 pkt.payload.as_int = 42
 ```
 
-For a type-safe version of this pattern (where the opcode determines which payload field is valid), use an [ADT enum](/docs/language/enums-adt/#adt-enums) instead.
+For a type-safe version of this pattern (where the opcode determines which payload field is valid), use an [ADT enum](https://www.kairolang.org/docs/language/enums-adt/#adt-enums) instead.
 
 ---
 
 ## Generic Unions
 
-Unions can be [generic](/docs/language/generics/):
+Unions can be [generic](https://www.kairolang.org/docs/language/generics/):
 
 ```kairo
 union <T, U> Either {
@@ -133,7 +133,7 @@ Union layout follows the platform's C++ ABI:
 - All fields start at offset 0
 - Alignment is the strictest alignment of any member
 
-[Layout attributes](/docs/language/attributes-builtin/#layout) work the same as on [structs](/docs/language/structures/#memory-layout) and classes:
+[Layout attributes](https://www.kairolang.org/docs/language/attributes-builtin/#layout) work the same as on [structs](https://www.kairolang.org/docs/language/structures/#memory-layout) and classes:
 
 ```kairo
 @packed
@@ -153,7 +153,7 @@ union Aligned {
 
 ## Forward Declarations
 
-Unions can be forward-declared for use in [pointer types](/docs/language/pointers/):
+Unions can be forward-declared for use in [pointer types](https://www.kairolang.org/docs/language/pointers/):
 
 ```kairo
 union Payload    // forward declaration
@@ -185,7 +185,7 @@ class Queue {
 
 ## Interfaces and Constraints
 
-A union may declare the interfaces it conforms to with `impl`, and a generic union may constrain its parameters with `requires`, exactly as a [struct](/docs/language/structures/) does:
+A union may declare the interfaces it conforms to with `impl`, and a generic union may constrain its parameters with `requires`, exactly as a [struct](https://www.kairolang.org/docs/language/structures/) does:
 
 ```kairo
 interface Same {
@@ -210,7 +210,7 @@ A union body holds fields, nested types, constructors and operators, but no name
 
 ## No Extends
 
-Unions do not support [`extend` blocks](/docs/language/extends/). They are raw memory overlays with no behavior adding methods would blur the line between unions and [classes](/docs/language/classes/). If you need methods on overlapping data, wrap the union in a struct or class and add behavior there.
+Unions do not support [`extend` blocks](https://www.kairolang.org/docs/language/extends/). They are raw memory overlays with no behavior adding methods would blur the line between unions and [classes](https://www.kairolang.org/docs/language/classes/). If you need methods on overlapping data, wrap the union in a struct or class and add behavior there.
 
 ---
 
@@ -270,10 +270,10 @@ reg.value.fields.high   // 0xDEAD (little-endian)
 
 ## See also
 
-- [ADT Enums](/docs/language/enums-adt/)
-- [Structures](/docs/language/structures/#memory-layout)
-- [Attributes](/docs/language/attributes-builtin/#layout)
-- [Unsafe](/docs/language/unsafe/)
-- [Calling C and C++ from Kairo](/docs/language/c-cpp-calling/)
-- [Classes](/docs/language/classes/)
-- [Generics](/docs/language/generics/)
+- [ADT Enums](https://www.kairolang.org/docs/language/enums-adt/)
+- [Structures](https://www.kairolang.org/docs/language/structures/#memory-layout)
+- [Attributes](https://www.kairolang.org/docs/language/attributes-builtin/#layout)
+- [Unsafe](https://www.kairolang.org/docs/language/unsafe/)
+- [Calling C and C++ from Kairo](https://www.kairolang.org/docs/language/c-cpp-calling/)
+- [Classes](https://www.kairolang.org/docs/language/classes/)
+- [Generics](https://www.kairolang.org/docs/language/generics/)

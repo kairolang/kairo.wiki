@@ -1,7 +1,7 @@
 
 # Attributes
 
-Attributes are compile-time AST transformations. They modify the structure of declarations renaming fields, injecting code, adding members with full access to the parsed syntax tree and type information. Unlike [macros](/docs/language/macros/), which operate on raw tokens before parsing, attributes run after parsing and can inspect and modify typed AST nodes.
+Attributes are compile-time AST transformations. They modify the structure of declarations renaming fields, injecting code, adding members with full access to the parsed syntax tree and type information. Unlike [macros](https://www.kairolang.org/docs/language/macros/), which operate on raw tokens before parsing, attributes run after parsing and can inspect and modify typed AST nodes.
 
 | Property | Guarantee |
 |---|---|
@@ -16,7 +16,7 @@ Attributes are compile-time AST transformations. They modify the structure of de
 
 ## Defining Attributes
 
-> Attribute macros parse, but the compiler does not expand them yet: using one is rejected with [SC116E](/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported) rather than doing nothing. See [Status](/docs/status/).
+> Attribute macros parse, but the compiler does not expand them yet: using one is rejected with [SC116E](https://www.kairolang.org/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported) rather than doing nothing. See [Status](https://www.kairolang.org/docs/status/).
 
 Attributes are defined with the `macro` keyword followed by `@name` and a parameter list. The first parameter is always a pointer to the AST node being transformed:
 
@@ -93,7 +93,7 @@ After expansion:
 
 Arguments are passed in parentheses after the attribute name at the use site. The node parameter is implicit it is always the declaration or block the attribute is attached to. The type of that parameter (`*AST::FunctionDecl`, `*AST::ClassDecl`, `*AST::Block`) is what decides where the attribute applies; there are no separate target keywords, and a name such as `@any` or `@stmt` is an unknown attribute.
 
-An attribute's argument may be a type, written where the argument goes: `@name(Type)`. The built-in [`@set_global_allocator(A)`](/docs/language/attributes-builtin/#set_global_allocator) already takes one, an allocator type.
+An attribute's argument may be a type, written where the argument goes: `@name(Type)`. The built-in [`@set_global_allocator(A)`](https://www.kairolang.org/docs/language/attributes-builtin/#set_global_allocator) already takes one, an allocator type.
 
 ---
 
@@ -166,17 +166,17 @@ var old_config: Config
 
 An attribute can also be applied to an expression: `@name operand`, or `@name(args) operand`. The operand is one unary expression, including its calls, member accesses and initializers, so `@create Config(8080)` applies to the whole constructor call. Binary operators bind looser (`@a x + 1` is `(@a x) + 1`), and a member access on the result needs parentheses: `(@create Config(8080))->port`. At the start of a statement, an `@name` is an expression attribute when an expression follows it on the same line (`@destroy p`, `@create Config(8080)`); it attaches to the statement or declaration instead when what follows is a declaration (`@deprecated var`, `@copy fn`), a keyword statement (`@likely if`), a block (`@repeat(3) { ... }`), a loop label, or a line break.
 
-> The [allocation attributes](/docs/language/attributes-builtin/#the-allocation-attributes) (`@create`, `@try_create`, `@destroy`, `@alloc`, `@alloc_zeroed`, `@free`, `@resize`, `@resize_in_place`, `@try_resize_in_place`) have a meaning, in both construction forms (`@create T(args)`, `@create T { ... }`). Every other expression attribute parses but is rejected with [SC116E](/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported). See [Status](/docs/status/).
+> The [allocation attributes](https://www.kairolang.org/docs/language/attributes-builtin/#the-allocation-attributes) (`@create`, `@try_create`, `@destroy`, `@alloc`, `@alloc_zeroed`, `@free`, `@resize`, `@resize_in_place`, `@try_resize_in_place`) have a meaning, in both construction forms (`@create T(args)`, `@create T { ... }`). Every other expression attribute parses but is rejected with [SC116E](https://www.kairolang.org/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported). See [Status](https://www.kairolang.org/docs/status/).
 
 ---
 
 ## Built-in Attributes
 
-The compiler handles a fixed set of attributes itself, with no `macro` definition behind them: layout, branch hints, diagnostics, unwinding, function hints, calling conventions, enums, conversions, ownership, C++ interop and the global allocator. They are listed, with their arguments, where each applies and an example of each, on [Built-in Attributes](/docs/language/attributes-builtin/).
+The compiler handles a fixed set of attributes itself, with no `macro` definition behind them: layout, branch hints, diagnostics, unwinding, function hints, calling conventions, enums, conversions, ownership, C++ interop and the global allocator. They are listed, with their arguments, where each applies and an example of each, on [Built-in Attributes](https://www.kairolang.org/docs/language/attributes-builtin/).
 
 ### Unknown and misplaced attributes
 
-An attribute is never accepted and ignored. An attribute name the compiler does not know is an error, `unknown attribute '@name'`, with a fix-it that removes it and a suggestion when the name is close to a built-in one (`@pakced`: did you mean `@packed`?). A built-in attribute written where it does not apply is an error that says where it does (`'@packed' applies only to a class, struct or union`), also with a fix-it that removes it. A [user-defined attribute](#defining-attributes) is rejected with [SC116E](/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported) for now: attribute macros parse, but they are not expanded yet.
+An attribute is never accepted and ignored. An attribute name the compiler does not know is an error, `unknown attribute '@name'`, with a fix-it that removes it and a suggestion when the name is close to a built-in one (`@pakced`: did you mean `@packed`?). A built-in attribute written where it does not apply is an error that says where it does (`'@packed' applies only to a class, struct or union`), also with a fix-it that removes it. A [user-defined attribute](#defining-attributes) is rejected with [SC116E](https://www.kairolang.org/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported) for now: attribute macros parse, but they are not expanded yet.
 
 ---
 
@@ -212,9 +212,9 @@ Key operations available on AST nodes:
 | Syntax | `name!(args)` | `@name` on declarations |
 | Must preserve node type | N/A | Yes |
 
-Use macros for simple substitutions and [conditional compilation](/docs/language/macros-builtin/#conditional). Use attributes for structural transformations that need to inspect or modify declarations.
+Use macros for simple substitutions and [conditional compilation](https://www.kairolang.org/docs/language/macros-builtin/#conditional). Use attributes for structural transformations that need to inspect or modify declarations.
 
-See [Macros](/docs/language/macros/) for the token-level macro system.
+See [Macros](https://www.kairolang.org/docs/language/macros/) for the token-level macro system.
 
 ---
 
@@ -269,11 +269,11 @@ struct CacheLine {
 
 ## See also
 
-- [Macros](/docs/language/macros/)
-- [Built-in Attributes](/docs/language/attributes-builtin/)
-- [Built-in Macros](/docs/language/macros-builtin/)
-- [Compile-Time Eval](/docs/language/eval/)
-- [Structures](/docs/language/structures/#memory-layout)
-- [Unions](/docs/language/unions/#memory-layout)
-- [Exceptions & Panics](/docs/language/c-cpp-exceptions/)
-- [Operator Overloading](/docs/language/operator-overloading/#implicit-op-as)
+- [Macros](https://www.kairolang.org/docs/language/macros/)
+- [Built-in Attributes](https://www.kairolang.org/docs/language/attributes-builtin/)
+- [Built-in Macros](https://www.kairolang.org/docs/language/macros-builtin/)
+- [Compile-Time Eval](https://www.kairolang.org/docs/language/eval/)
+- [Structures](https://www.kairolang.org/docs/language/structures/#memory-layout)
+- [Unions](https://www.kairolang.org/docs/language/unions/#memory-layout)
+- [Exceptions & Panics](https://www.kairolang.org/docs/language/c-cpp-exceptions/)
+- [Operator Overloading](https://www.kairolang.org/docs/language/operator-overloading/#implicit-op-as)

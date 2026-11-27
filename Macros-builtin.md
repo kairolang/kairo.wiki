@@ -105,11 +105,11 @@ fn process() -> Config {
 }
 ```
 
-`todo!()` and `unreachable!()` are SAFE: both crash at runtime if reached, like [`crash!()`](/docs/language/panic/#main-and-crash) (neither is a [panic](/docs/language/panic/): they join no panic set, so `fn process() -> Config { todo!(...) }` needs no `panic` specifier), with `unreachable!()` signaling a logic error rather than missing code. `unreachable_unchecked!()` is the unsafe variant: it is a hard assertion to the optimizer that the path is dead, and reaching it at runtime is undefined behavior. Reach for `unreachable_unchecked!` only when the crash branch of `unreachable!` shows up in a profile.
+`todo!()` and `unreachable!()` are SAFE: both crash at runtime if reached, like [`crash!()`](https://www.kairolang.org/docs/language/panic/#main-and-crash) (neither is a [panic](https://www.kairolang.org/docs/language/panic/): they join no panic set, so `fn process() -> Config { todo!(...) }` needs no `panic` specifier), with `unreachable!()` signaling a logic error rather than missing code. `unreachable_unchecked!()` is the unsafe variant: it is a hard assertion to the optimizer that the path is dead, and reaching it at runtime is undefined behavior. Reach for `unreachable_unchecked!` only when the crash branch of `unreachable!` shows up in a profile.
 
-`crash!` is not a compiler intrinsic: it is an ordinary `pub macro` declared in the builtin library, and every file sees it without an import, the way it sees the builtin types. It expands to a call to a function that returns [`!`](/docs/language/panic/#panic-and-no-return-), so the compiler knows nothing after it runs: a function returning `T` may end in `crash!()` with no `return` after it. Like `todo!()`, it is not a [panic](/docs/language/panic/): it joins no panic set and no `try` catches it, and `main` may call it. Because it is a library macro rather than a reserved name, a macro named `crash!` that a file declares or imports itself takes precedence.
+`crash!` is not a compiler intrinsic: it is an ordinary `pub macro` declared in the builtin library, and every file sees it without an import, the way it sees the builtin types. It expands to a call to a function that returns [`!`](https://www.kairolang.org/docs/language/panic/#panic-and-no-return-), so the compiler knows nothing after it runs: a function returning `T` may end in `crash!()` with no `return` after it. Like `todo!()`, it is not a [panic](https://www.kairolang.org/docs/language/panic/): it joins no panic set and no `try` catches it, and `main` may call it. Because it is a library macro rather than a reserved name, a macro named `crash!` that a file declares or imports itself takes precedence.
 
-What a crash may do is deliberately small, because it runs on a program that has just proved itself wrong (its stack or heap may be damaged). It behaves like a signal handler: it writes the message and a newline to stderr in a single `write`, then aborts, and does nothing else. It never allocates, takes no lock, and runs no Kairo code, so `msg` is not formatted at crash time. A literal costs nothing; a runtime `string` is fine too, but only its bytes are written, as they are, and at most 4096 of them. A crash during a crash ends the process at once. Any `SIGABRT` handler the program installed is reset before the abort, so the process always dies of `SIGABRT` (exit status 134 from a shell). `unwrap!` on null, a failed checked `as` into a closed enum, and a failed [asserting downcast](/docs/language/casting/#downcasting-base-to-derived) end the program the same way, with a message the compiler writes (the expression, and its `file:line:col`). Integer division or remainder by zero does too, with the message `kairo: division by zero`.
+What a crash may do is deliberately small, because it runs on a program that has just proved itself wrong (its stack or heap may be damaged). It behaves like a signal handler: it writes the message and a newline to stderr in a single `write`, then aborts, and does nothing else. It never allocates, takes no lock, and runs no Kairo code, so `msg` is not formatted at crash time. A literal costs nothing; a runtime `string` is fine too, but only its bytes are written, as they are, and at most 4096 of them. A crash during a crash ends the process at once. Any `SIGABRT` handler the program installed is reset before the abort, so the process always dies of `SIGABRT` (exit status 134 from a shell). `unwrap!` on null, a failed checked `as` into a closed enum, and a failed [asserting downcast](https://www.kairolang.org/docs/language/casting/#downcasting-base-to-derived) end the program the same way, with a message the compiler writes (the expression, and its `file:line:col`). Integer division or remainder by zero does too, with the message `kairo: division by zero`.
 
 Untagged, `unique_id!` produces a fresh identifier on every invocation. The tagged form `unique_id!(tag)` is stable within one dynamic macro expansion: every `unique_id!(guard)` inside the same expansion instance yields the SAME identifier, letting a macro body refer to one generated name in several places, while separate invocations of the macro still get distinct names.
 
@@ -127,7 +127,7 @@ eval if defined!(DEBUG_MODE) {
 }
 ```
 
-`defined!` sees Kairo macros (a `macro NAME!` defined earlier, or `-D NAME` on the command line) and C/C++ macros: the target's predefined macros (`__linux__`, `_WIN32`, `__x86_64__`, `__aarch64__`, ...) and every macro the file's [`ffi`](/docs/language/c-cpp/) headers define. That makes it the way to select platform code, and to ask for the target's byte order (`__LITTLE_ENDIAN__` or `__BIG_ENDIAN__`; exactly one is defined for every target):
+`defined!` sees Kairo macros (a `macro NAME!` defined earlier, or `-D NAME` on the command line) and C/C++ macros: the target's predefined macros (`__linux__`, `_WIN32`, `__x86_64__`, `__aarch64__`, ...) and every macro the file's [`ffi`](https://www.kairolang.org/docs/language/c-cpp/) headers define. That makes it the way to select platform code, and to ask for the target's byte order (`__LITTLE_ENDIAN__` or `__BIG_ENDIAN__`; exactly one is defined for every target):
 
 ```kairo
 ffi "c" import "config.h"     // #define HAVE_FAST_PATH 1
@@ -151,13 +151,13 @@ Some macros are compiler intrinsics that perform operations beyond token substit
 
 | Macro | Description | Details |
 |---|---|---|
-| `label!(name)` | Declare a jump target | [Control Flow](/docs/language/control-flow/#jumps) |
-| `jump!(name)` | Unconditional jump to a label | [Control Flow](/docs/language/control-flow/#jumps) |
-| `forget!(ptr)` | Drop a pointer from Tether tracking | [Unsafe](/docs/language/unsafe/#forget) |
-| `is_trivially_copyable!(T)` | `true` when a `T` is copied as its bytes (C++ `__is_trivially_copyable`) | [Eval](/docs/language/eval/) |
-| `is_trivially_destructible!(T)` | `true` when destroying a `T` runs no code | [Eval](/docs/language/eval/) |
-| `unwrap!(expr)` | Force-unwrap a nullable; aborts the program on null | [Nullables](/docs/language/nullables/#force-unwrap) |
-| `mref!(T)` | Produce an rvalue reference type (`&&T`) | [Core library](/docs/library/core/) |
+| `label!(name)` | Declare a jump target | [Control Flow](https://www.kairolang.org/docs/language/control-flow/#jumps) |
+| `jump!(name)` | Unconditional jump to a label | [Control Flow](https://www.kairolang.org/docs/language/control-flow/#jumps) |
+| `forget!(ptr)` | Drop a pointer from Tether tracking | [Unsafe](https://www.kairolang.org/docs/language/unsafe/#forget) |
+| `is_trivially_copyable!(T)` | `true` when a `T` is copied as its bytes (C++ `__is_trivially_copyable`) | [Eval](https://www.kairolang.org/docs/language/eval/) |
+| `is_trivially_destructible!(T)` | `true` when destroying a `T` runs no code | [Eval](https://www.kairolang.org/docs/language/eval/) |
+| `unwrap!(expr)` | Force-unwrap a nullable; aborts the program on null | [Nullables](https://www.kairolang.org/docs/language/nullables/#force-unwrap) |
+| `mref!(T)` | Produce an rvalue reference type (`&&T`) | [Core library](https://www.kairolang.org/docs/library/core/) |
 
 These use macro syntax (`name!`) to make their usage explicit and searchable in a codebase, but they are not user-definable they are built into the compiler.
 
@@ -165,9 +165,9 @@ These use macro syntax (`name!`) to make their usage explicit and searchable in 
 
 ## See also
 
-- [Macros](/docs/language/macros/)
-- [Attributes](/docs/language/attributes/)
-- [Built-in Attributes](/docs/language/attributes-builtin/)
-- [Eval](/docs/language/eval/#eval-if)
-- [Diagnostics](/docs/language/diagnostics/)
-- [Panic](/docs/language/panic/)
+- [Macros](https://www.kairolang.org/docs/language/macros/)
+- [Attributes](https://www.kairolang.org/docs/language/attributes/)
+- [Built-in Attributes](https://www.kairolang.org/docs/language/attributes-builtin/)
+- [Eval](https://www.kairolang.org/docs/language/eval/#eval-if)
+- [Diagnostics](https://www.kairolang.org/docs/language/diagnostics/)
+- [Panic](https://www.kairolang.org/docs/language/panic/)

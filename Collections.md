@@ -21,7 +21,7 @@ rgb[0] = 10
 // rgb.push(42)  // compile error: fixed size
 ```
 
-An array is **not a value type**. It cannot be copied, assigned, passed by value, or returned. It can be a local, a field, or an element of another array; it can be viewed by a slice, pointed to, and passed as a `const` or [`@inout` parameter](/docs/language/functions-parameter-modes/). Each of the following is a compile error, and each diagnostic names the fix: The same error (SC045E) is reported at a call that passes an array to a generic parameter taken by value (`fn <T> f(a: T)`). A constant index outside `0..N-1` is a compile error (SC291E). A generic function that copies its `T` cannot be called with a fixed array (SC083E at the call). A vector, set or map literal of copyable elements copies them; a vector literal of move-only elements moves them in.
+An array is **not a value type**. It cannot be copied, assigned, passed by value, or returned. It can be a local, a field, or an element of another array; it can be viewed by a slice, pointed to, and passed as a `const` or [`@inout` parameter](https://www.kairolang.org/docs/language/functions-parameter-modes/). Each of the following is a compile error, and each diagnostic names the fix: The same error (SC045E) is reported at a call that passes an array to a generic parameter taken by value (`fn <T> f(a: T)`). A constant index outside `0..N-1` is a compile error (SC291E). A generic function that copies its `T` cannot be called with a fixed array (SC083E at the call). A vector, set or map literal of copyable elements copies them; a vector literal of move-only elements moves them in.
 
 ```kairo
 var a = [1, 2, 3]              // [i32; 3]
@@ -71,7 +71,7 @@ var s: [i32;] = [1, 2, 3]      // the storage lives as long as s
 s[0]                           // 1
 ```
 
-An array converts to a slice implicitly. The slice is a view of the array, so nothing is copied. A `const` array converts only to `[const T;]`. A vector also converts to a slice implicitly. A [byte string](/docs/language/primitives/#byte-strings), `b"..."`, is a `[const u8;]` over the literal's static bytes.
+An array converts to a slice implicitly. The slice is a view of the array, so nothing is copied. A `const` array converts only to `[const T;]`. A vector also converts to a slice implicitly. A [byte string](https://www.kairolang.org/docs/language/primitives/#byte-strings), `b"..."`, is a `[const u8;]` over the literal's static bytes.
 
 ```kairo
 fn total(xs: [i32;]) -> i32 { ... }
@@ -167,7 +167,7 @@ var t = S{ xs: [1, 2] }        // compile error: stored in a field
 The fix is the same in every case: use `[T]` so the elements are owned, or bind the literal to a `var` first and use that.
 
 > [!WARNING]
-> One case is not caught: passing a slice literal to a function that **stores** the slice. The literal's storage ends with the statement, and the stored slice then points at nothing. Until [Tether](/docs/language/tether/) checks this, it is the programmer's responsibility.
+> One case is not caught: passing a slice literal to a function that **stores** the slice. The literal's storage ends with the statement, and the stored slice then points at nothing. Until [Tether](https://www.kairolang.org/docs/language/tether/) checks this, it is the programmer's responsibility.
 
 ### Slices in fields
 
@@ -219,7 +219,7 @@ var record: (i32, string, bool) = (42, "Answer", true)
 
 ## Function Pointers `fn (T1, T2, ...) -> R`
 
-[A pointer to a function](/docs/language/functions/#function-pointers) with the given signature. Platform-dependent size.
+[A pointer to a function](https://www.kairolang.org/docs/language/functions/#function-pointers) with the given signature. Platform-dependent size.
 
 ```kairo
 fn add(a: i32, b: i32) -> i32 { return a + b }
@@ -234,11 +234,11 @@ f(3, 4)  // 7
 
 ## See also
 
-- [Primitives](/docs/language/primitives/)
-- [Conversion Lattice](/docs/language/conversion-lattice/#list-literal-arguments)
-- [Casting](/docs/language/casting/)
-- [Pointers](/docs/language/pointers/)
-- [Tether](/docs/language/tether/)
-- [Type System](/docs/language/type-system/)
-- [Destructuring](/docs/language/variables/#destructuring)
-- [Parameter Modes](/docs/language/functions-parameter-modes/)
+- [Primitives](https://www.kairolang.org/docs/language/primitives/)
+- [Conversion Lattice](https://www.kairolang.org/docs/language/conversion-lattice/#list-literal-arguments)
+- [Casting](https://www.kairolang.org/docs/language/casting/)
+- [Pointers](https://www.kairolang.org/docs/language/pointers/)
+- [Tether](https://www.kairolang.org/docs/language/tether/)
+- [Type System](https://www.kairolang.org/docs/language/type-system/)
+- [Destructuring](https://www.kairolang.org/docs/language/variables/#destructuring)
+- [Parameter Modes](https://www.kairolang.org/docs/language/functions-parameter-modes/)

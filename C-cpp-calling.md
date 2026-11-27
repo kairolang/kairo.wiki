@@ -3,7 +3,7 @@
 
 ## Calling C/C++ from Kairo
 
-Import a C or C++ header with the [`ffi` directive](/docs/language/imports/#ffi-header-imports). The compiler parses the header, extracts declarations, and makes them available as native Kairo symbols. No wrapper code is required.
+Import a C or C++ header with the [`ffi` directive](https://www.kairolang.org/docs/language/imports/#ffi-header-imports). The compiler parses the header, extracts declarations, and makes them available as native Kairo symbols. No wrapper code is required.
 
 ```kairo
 // main.k
@@ -53,7 +53,7 @@ Hello from C++! x = 42
 
 Kairo, not clang, decides which declaration a call means. Overload ranking, argument-dependent lookup, template specialization selection and `requires` / SFINAE constraints on imported declarations are all resolved by Kairo's own semantic analysis, with C++'s rules (so a Kairo and a C++ caller of the same overload set get the same answer). Clang is asked for exactly two things: to complete the instance of an imported class template (`cxx::std::vector<i32>` gets its members from clang's instantiation), and to deduce the template arguments of an imported function-template candidate. Everything it is asked is an answer about one declaration, never a choice between several.
 
-An imported function's default arguments are applied by C++, which can only leave out trailing arguments. Naming a later parameter while an earlier defaulted one is omitted is an error (SC107E); pass the earlier ones explicitly. See [Functions](/docs/language/functions-parameters/#defaults-on-imported-c-functions).
+An imported function's default arguments are applied by C++, which can only leave out trailing arguments. Naming a later parameter while an earlier defaulted one is omitted is an error (SC107E); pass the earlier ones explicitly. See [Functions](https://www.kairolang.org/docs/language/functions-parameters/#defaults-on-imported-c-functions).
 
 ### Operators on C++ types
 
@@ -63,13 +63,13 @@ Using an operator on C++ types follows C++ lookup:
 - **Free operators:** found by argument-dependent lookup in the operands' namespaces, across every header that reopens that namespace.
 - **Hidden friends** (`friend bool operator==(...)` defined inside a class): found through either operand's class.
 - **Operator templates:** chosen by C++'s partial ordering.
-- **C++20 rewrites:** when an operand is a C++ type and no `!=` takes the operands, `a != b` is `!(a == b)`; `<` and the other relational operators fall back to `<=>` the same way. Kairo types keep Kairo's own rule: `!=` is derived from `op ==` only when the type declares no `op !=`. See [Derived comparisons](/docs/language/operator-overloading/#derived-comparisons).
+- **C++20 rewrites:** when an operand is a C++ type and no `!=` takes the operands, `a != b` is `!(a == b)`; `<` and the other relational operators fall back to `<=>` the same way. Kairo types keep Kairo's own rule: `!=` is derived from `op ==` only when the type declares no `op !=`. See [Derived comparisons](https://www.kairolang.org/docs/language/operator-overloading/#derived-comparisons).
 
 Unary `*` on an imported C++ class calls its `operator*`, which is how C++ iterators and smart pointers are read.
 
 ### Argument conversions
 
-C and C++ signatures are judged by Kairo's conversion rules, with one addition: a fixed-width integer argument widens into a `size_t`, `ptrdiff_t`, `uintptr_t` or `intptr_t` parameter, and a `usize`/`isize` argument widens into a fixed-width one, whenever that is lossless on every 32- and 64-bit target. `n: u32` passes to a `size_t` directly on 32- and 64-bit targets; `n: u64` needs `as usize`. See the [Conversion Lattice section 4.1](/docs/language/conversion-lattice/#41-the-cc-boundary).
+C and C++ signatures are judged by Kairo's conversion rules, with one addition: a fixed-width integer argument widens into a `size_t`, `ptrdiff_t`, `uintptr_t` or `intptr_t` parameter, and a `usize`/`isize` argument widens into a fixed-width one, whenever that is lossless on every 32- and 64-bit target. `n: u32` passes to a `size_t` directly on 32- and 64-bit targets; `n: u64` needs `as usize`. See the [Conversion Lattice section 4.1](https://www.kairolang.org/docs/language/conversion-lattice/#41-the-cc-boundary).
 
 C++'s own implicit conversions do not apply by default: an argument C++ would convert through a converting constructor or conversion operator (a string literal to a `std::string` or a class with a `const char*` constructor, an `A` to a `B(const A&)`) is an error whose fix-it writes ` as T`. `-fcxx-implicit-conv` lets C++ apply that one conversion at calls, initialisations and returns that cross into C++. `-fimplicit-conv` governs only Kairo's own conversions and does not turn this on.
 
@@ -127,7 +127,7 @@ ffi "c" fn add(x: i32, y: i32) -> i32 {
 
 The language string is matched without case: `ffi "C"` is `ffi "c"`, and `ffi "c++"` may also be written `"cpp"` or `"cxx"`.
 
-Name mangling is covered in [ABI Contract & Verification](/docs/language/c-cpp-abi/#name-mangling).
+Name mangling is covered in [ABI Contract & Verification](https://www.kairolang.org/docs/language/c-cpp-abi/#name-mangling).
 
 ---
 
@@ -152,7 +152,7 @@ fn example() {
 }
 ```
 
-Kairo's standard library lands inside `namespace kairo`, which is why a C++ translation unit sees Kairo's library under `kairo::` and its own under the unqualified `std::` it already uses. Nothing is renamed on the C++ side. Your own code lands in its module's namespace, the files you compile included, or, for a file outside every search directory, in a namespace named after the file's stem. See [Modules](/docs/language/modules/#module-paths-are-c-namespaces).
+Kairo's standard library lands inside `namespace kairo`, which is why a C++ translation unit sees Kairo's library under `kairo::` and its own under the unqualified `std::` it already uses. Nothing is renamed on the C++ side. Your own code lands in its module's namespace, the files you compile included, or, for a file outside every search directory, in a namespace named after the file's stem. See [Modules](https://www.kairolang.org/docs/language/modules/#module-paths-are-c-namespaces).
 
 
 ### Moves out of a `T&` or `T*`
@@ -217,16 +217,16 @@ fn syscall_example(fd: i32, buf: *u8, len: usize) -> isize {
 ### Constraints and Safety
 
 - **Volatile**: the `volatile` modifier (`inline "asm" volatile { ... }`), meant for assembly with side effects the optimizer might otherwise remove, is not accepted yet: the parser rejects it (S056E).
-- **Clobbers**: Always list registers modified by the assembly (like `memory` or specific registers) to prevent the [Tether analysis](/docs/language/tether-internals/#cc-interop) and LLVM from making incorrect assumptions about the state of the machine.
-- **Unsafe**: Assembly code is inherently unsafe and must be inside an `unsafe` block or an unsafe function (SC296E otherwise); it is wrapped in an [`unsafe` block](/docs/language/unsafe/#unsafe-blocks) to indicate that the programmer is responsible for ensuring the correctness of the assembly.
+- **Clobbers**: Always list registers modified by the assembly (like `memory` or specific registers) to prevent the [Tether analysis](https://www.kairolang.org/docs/language/tether-internals/#cc-interop) and LLVM from making incorrect assumptions about the state of the machine.
+- **Unsafe**: Assembly code is inherently unsafe and must be inside an `unsafe` block or an unsafe function (SC296E otherwise); it is wrapped in an [`unsafe` block](https://www.kairolang.org/docs/language/unsafe/#unsafe-blocks) to indicate that the programmer is responsible for ensuring the correctness of the assembly.
 
 ---
 
 ## Pointers and References
 
-Kairo's [pointer model](/docs/language/pointers/) distinguishes safe pointers (`*T`, non-nullable, tracked) from raw pointers (`unsafe *T`, no tracking). A C/C++ pointer parameter (`T*`) imports as `unsafe *T`, and a safe `*T` does not convert to it. The argument is made with `unsafe &x`, which is allowed anywhere, or with a cast such as `p as unsafe *T`, which needs an [unsafe context](/docs/language/unsafe/#when-unsafe-blocks-are-required). The compiler does not check what the C/C++ side does with the pointer.
+Kairo's [pointer model](https://www.kairolang.org/docs/language/pointers/) distinguishes safe pointers (`*T`, non-nullable, tracked) from raw pointers (`unsafe *T`, no tracking). A C/C++ pointer parameter (`T*`) imports as `unsafe *T`, and a safe `*T` does not convert to it. The argument is made with `unsafe &x`, which is allowed anywhere, or with a cast such as `p as unsafe *T`, which needs an [unsafe context](https://www.kairolang.org/docs/language/unsafe/#when-unsafe-blocks-are-required). The compiler does not check what the C/C++ side does with the pointer.
 
-C++ reference *parameters* (`T&`, `const T&`, `T&&`) are not pointers. They map to Kairo's parameter modes (`@inout x: T`, `x: T`, `@move x: T`). See [Parameter passing modes](/docs/language/functions-parameter-modes/).
+C++ reference *parameters* (`T&`, `const T&`, `T&&`) are not pointers. They map to Kairo's parameter modes (`@inout x: T`, `x: T`, `@move x: T`). See [Parameter passing modes](https://www.kairolang.org/docs/language/functions-parameter-modes/).
 
 So an argument to a non-const `T&` parameter is marked `&x`, as for any `@inout` parameter, and is passed by reference: nothing is copied or moved, and an object of a class derived from `T` binds too. A bare `x` is an error (SC097E) with a fix-it that adds the `&`. A safe `&x` is the marker, so `pick(&x)` calls `pick(int&)` over `pick(int*)`; `pick(unsafe &x)` passes the raw pointer and calls `pick(int*)`.
 
@@ -280,9 +280,9 @@ An override of a C++ virtual must return what the virtual returns; a mismatch is
 
 A C++ `operator[]` that returns by value gives a temporary: `c[0] = x` on it is an error. One that returns a reference is a place. `std::pair` of a move-only Kairo class is move-only: it moves, and copying it is SC182E. `std::optional`, `std::tuple`, `std::variant` and `std::expected` of a move-only Kairo class are move-only too: they move, and copying one is SC182E. A `std::span` of one is a view and copies. A field of a temporary (`f().x`, `v[0].x` through a by-value `operator[]`) is not assignable, and its address cannot be taken.
 
-Such a call is an lvalue of the referenced type (an xvalue for `T&&`): `&v.at(0)` is a `*i32`, and `var x = v.at(0)` copies. Editor hovers show these functions with the return spelling a Kairo definition uses, `-> ffi::ref<i32>`. To define or override a C++ function that returns a reference, see [Reference returns from C++](/docs/language/functions-parameter-modes/#reference-returns-from-c).
+Such a call is an lvalue of the referenced type (an xvalue for `T&&`): `&v.at(0)` is a `*i32`, and `var x = v.at(0)` copies. Editor hovers show these functions with the return spelling a Kairo definition uses, `-> ffi::ref<i32>`. To define or override a C++ function that returns a reference, see [Reference returns from C++](https://www.kairolang.org/docs/language/functions-parameter-modes/#reference-returns-from-c).
 
-See [Reference returns from C++](/docs/language/functions-parameter-modes/#reference-returns-from-c) for how these calls are typed.
+See [Reference returns from C++](https://www.kairolang.org/docs/language/functions-parameter-modes/#reference-returns-from-c) for how these calls are typed.
 
 ### Safe variable, unsafe pass
 
@@ -300,7 +300,7 @@ fn main() {
 }
 ```
 
-`unsafe &` creates a [raw pointer](/docs/language/pointers/#creating-raw-pointers) from a safe binding. The compiler relinquishes tracking for that pointer, and the caller is responsible for lifetime and aliasing correctness. It needs no unsafe context, so the call above needs no `unsafe` block. Writing one is allowed and changes nothing: `unsafe { add_one(unsafe &x) }` and the expression form `unsafe add_one(unsafe &x)` are the same call. The `unsafe` prefix makes its operand an unsafe context and does not select an overload; see [`unsafe` as an expression](/docs/language/unsafe/#unsafe-as-an-expression).
+`unsafe &` creates a [raw pointer](https://www.kairolang.org/docs/language/pointers/#creating-raw-pointers) from a safe binding. The compiler relinquishes tracking for that pointer, and the caller is responsible for lifetime and aliasing correctness. It needs no unsafe context, so the call above needs no `unsafe` block. Writing one is allowed and changes nothing: `unsafe { add_one(unsafe &x) }` and the expression form `unsafe add_one(unsafe &x)` are the same call. The `unsafe` prefix makes its operand an unsafe context and does not select an overload; see [`unsafe` as an expression](https://www.kairolang.org/docs/language/unsafe/#unsafe-as-an-expression).
 
 ### Heap value, raw pass
 
@@ -324,11 +324,11 @@ Passing the safe `*i32` straight to an `int*` parameter is a no-matching-overloa
 
 ### Strings and `const char*`
 
-C's `char` is [`std::c_char`](/docs/language/primitives/#cs-char-stdc_char), so a C++ `const char*` is `*const c_char` in Kairo, and back: a function returning one can be stored, compared with `&null`, indexed and passed on to any C or C++ parameter of that type. `char`, `signed char` and `unsigned char` are three types, as in C++, so a header that overloads on them gives three Kairo overloads (`c_char`, `i8`, `u8`). Likewise `wchar_t`, `char16_t` and `char8_t` are `c_wchar`, `c_char16` and `c_char8`, so `f(wchar_t)` beside `f(int)` is two overloads, and a `const wchar_t*` is `*const c_wchar`.
+C's `char` is [`std::c_char`](https://www.kairolang.org/docs/language/primitives/#cs-char-stdc_char), so a C++ `const char*` is `*const c_char` in Kairo, and back: a function returning one can be stored, compared with `&null`, indexed and passed on to any C or C++ parameter of that type. `char`, `signed char` and `unsigned char` are three types, as in C++, so a header that overloads on them gives three Kairo overloads (`c_char`, `i8`, `u8`). Likewise `wchar_t`, `char16_t` and `char8_t` are `c_wchar`, `c_char16` and `c_char8`, so `f(wchar_t)` beside `f(int)` is two overloads, and a `const wchar_t*` is `*const c_wchar`.
 
 A string **literal** passed to an imported C or C++ function's `const char*` parameter (`*const c_char`, safe or `unsafe`) is the C string itself: the compiler passes the literal's static, NUL-terminated bytes, and no `string` is made. The same holds for a `const unsigned char*` (`*const u8`) parameter and for the `...` of a variadic C function such as `printf`. The parameter must be `const`: a literal's bytes are read-only, so a `char*` parameter does not take one.
 
-Any other [`string`](/docs/language/primitives/#strings) passes its bytes with `s.c_str()`, which returns `unsafe *const c_char`. It costs nothing: a Kairo string keeps a NUL after its last byte, a literal's and an owned string's alike. The pointer is valid until the string is next changed or destroyed. Passing the `string` itself is an error whose fix-it inserts `.c_str()`:
+Any other [`string`](https://www.kairolang.org/docs/language/primitives/#strings) passes its bytes with `s.c_str()`, which returns `unsafe *const c_char`. It costs nothing: a Kairo string keeps a NUL after its last byte, a literal's and an owned string's alike. The pointer is valid until the string is next changed or destroyed. Passing the `string` itself is an error whose fix-it inserts `.c_str()`:
 
 ```kairo
 ffi "c" import "string.h"
@@ -348,7 +348,7 @@ fn main() {
 }
 ```
 
-The `string`'s bytes are also `data` (`*const u8`). Bytes and C chars are unrelated types, so passing `data` to a `const char*` parameter needs an `as unsafe *const c_char` cast inside an `unsafe` block ([pointer cast rules](/docs/language/casting/#pointer-cast-rules)); passing the `*u8` itself is an error whose fix-it inserts the cast.
+The `string`'s bytes are also `data` (`*const u8`). Bytes and C chars are unrelated types, so passing `data` to a `const char*` parameter needs an `as unsafe *const c_char` cast inside an `unsafe` block ([pointer cast rules](https://www.kairolang.org/docs/language/casting/#pointer-cast-rules)); passing the `*u8` itself is an error whose fix-it inserts the cast.
 
 A `*const c_char` in an f-string prints as a pointer (`const c_char @ 0x...`), like any pointer: there is no C-string formatter yet.
 
@@ -374,7 +374,7 @@ fn main() -> i32 {
 
 ## Templates and Concepts
 
-Kairo [generics](/docs/language/generics/) and C++ templates meet in both directions. Calling a constrained C++ template from Kairo works; bounding a Kairo generic by a C++ concept does not compile yet.
+Kairo [generics](https://www.kairolang.org/docs/language/generics/) and C++ templates meet in both directions. Calling a constrained C++ template from Kairo works; bounding a Kairo generic by a C++ concept does not compile yet.
 
 A C++20 concept imports as a constraint-only interface, and a function template constrained by it imports as a generic:
 
@@ -400,7 +400,7 @@ fn main() -> i32 {
 ```
 
 > [!NOTE]
-> Not yet: a Kairo generic bounded by an imported concept (`fn <T impl Add> add(a: T, b: T) -> T { return a + b }`) is rejected with R025E, because the concept's `requires` expression grants no operations on `T`. A bound whose body does not use `T`'s operations works: the imported concept is named by its own C++ name. A bound on a Kairo interface works: `fn <T impl Shape> twice(a: T)` becomes a `requires` clause over the concept the compiler emits for `Shape`, and a C++ call with a type that does not satisfy it fails with `'Bad' does not satisfy 'Shape_c'`. A bound on a generic class or struct is not translated (see [Generics](/docs/language/c-cpp-exposing/#generics)).
+> Not yet: a Kairo generic bounded by an imported concept (`fn <T impl Add> add(a: T, b: T) -> T { return a + b }`) is rejected with R025E, because the concept's `requires` expression grants no operations on `T`. A bound whose body does not use `T`'s operations works: the imported concept is named by its own C++ name. A bound on a Kairo interface works: `fn <T impl Shape> twice(a: T)` becomes a `requires` clause over the concept the compiler emits for `Shape`, and a C++ call with a type that does not satisfy it fails with `'Bad' does not satisfy 'Shape_c'`. A bound on a generic class or struct is not translated (see [Generics](https://www.kairolang.org/docs/language/c-cpp-exposing/#generics)).
 
 ### Template arguments, pointers and forwarding
 
@@ -420,11 +420,11 @@ A template body is compiled for the arguments a Kairo call gives it only when th
 
 ## See also
 
-- [C & C++ Interoperability](/docs/language/c-cpp/)
-- [kairo, kcc & Cross-compilation](/docs/language/c-cpp-toolchain/)
-- [Using Kairo in C++](/docs/language/c-cpp-exposing/)
-- [ABI Contract & Verification](/docs/language/c-cpp-abi/)
-- [Pointers](/docs/language/pointers/)
-- [Unsafe](/docs/language/unsafe/)
-- [Parameter Passing Modes](/docs/language/functions-parameter-modes/)
-- [Generics](/docs/language/generics/)
+- [C & C++ Interoperability](https://www.kairolang.org/docs/language/c-cpp/)
+- [kairo, kcc & Cross-compilation](https://www.kairolang.org/docs/language/c-cpp-toolchain/)
+- [Using Kairo in C++](https://www.kairolang.org/docs/language/c-cpp-exposing/)
+- [ABI Contract & Verification](https://www.kairolang.org/docs/language/c-cpp-abi/)
+- [Pointers](https://www.kairolang.org/docs/language/pointers/)
+- [Unsafe](https://www.kairolang.org/docs/language/unsafe/)
+- [Parameter Passing Modes](https://www.kairolang.org/docs/language/functions-parameter-modes/)
+- [Generics](https://www.kairolang.org/docs/language/generics/)

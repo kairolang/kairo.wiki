@@ -1,7 +1,7 @@
 
 # Forward Declarations and Out-of-Line Definitions
 
-A class (and likewise a [struct](/docs/language/structures/#forward-declarations) or [union](/docs/language/unions/#forward-declarations)) can be forward-declared without a body sufficient for `*Class` uses, not for `sizeof`, member access or holding it by value. The forward declaration must use the same keyword as the definition:
+A class (and likewise a [struct](https://www.kairolang.org/docs/language/structures/#forward-declarations) or [union](https://www.kairolang.org/docs/language/unions/#forward-declarations)) can be forward-declared without a body sufficient for `*Class` uses, not for `sizeof`, member access or holding it by value. The forward declaration must use the same keyword as the definition:
 
 ```kairo
 class Parser
@@ -66,7 +66,7 @@ A member of a C++ class, or a function in a C++ namespace, that an imported head
 
 ## Generic classes
 
-For [generic classes](/docs/language/classes/#generic-classes), the type parameters are re-declared on the out-of-line definition and the class name carries its generic arguments:
+For [generic classes](https://www.kairolang.org/docs/language/classes/#generic-classes), the type parameters are re-declared on the out-of-line definition and the class name carries its generic arguments:
 
 ```kairo
 class <T> Vec {
@@ -89,7 +89,7 @@ fn <T> Vec<T>::get(const self, i: usize) -> T = self.data[i]
 
 ## Operators, constructors, destructors
 
-[Operator overloads](/docs/language/operator-overloading/), constructors, and destructors follow the same pattern:
+[Operator overloads](https://www.kairolang.org/docs/language/operator-overloading/), constructors, and destructors follow the same pattern:
 
 ```kairo
 class Vec2 {
@@ -123,9 +123,9 @@ fn Outer::Inner::method(self) { /* ... */ }
 
 ## See also
 
-- [Classes](/docs/language/classes/)
-- [Class Lifecycle](/docs/language/classes-lifecycle/)
-- [Inheritance and Virtual Dispatch](/docs/language/classes-inheritance/)
-- [Generics](/docs/language/generics/)
-- [Functions](/docs/language/functions/)
-- [Operator Overloading](/docs/language/operator-overloading/)
+- [Classes](https://www.kairolang.org/docs/language/classes/)
+- [Class Lifecycle](https://www.kairolang.org/docs/language/classes-lifecycle/)
+- [Inheritance and Virtual Dispatch](https://www.kairolang.org/docs/language/classes-inheritance/)
+- [Generics](https://www.kairolang.org/docs/language/generics/)
+- [Functions](https://www.kairolang.org/docs/language/functions/)
+- [Operator Overloading](https://www.kairolang.org/docs/language/operator-overloading/)

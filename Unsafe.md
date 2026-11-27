@@ -17,7 +17,7 @@ An unsafe context is an `unsafe` block, the expression prefix `unsafe e`, or the
 
 ## Unsafe Blocks
 
-An `unsafe { ... }` block suspends [Tether](/docs/language/tether/) for all operations within its scope. Inside an unsafe block:
+An `unsafe { ... }` block suspends [Tether](https://www.kairolang.org/docs/language/tether/) for all operations within its scope. Inside an unsafe block:
 
 - Tether does not track pointer lifetimes or provenance
 - Tether does not insert automatic destructors or smart pointer promotions
@@ -55,7 +55,7 @@ fn main() {
 }
 ```
 
-`unsafe { e }` in expression position reads as a one-element set literal and is an error ([S073E](/docs/language/diagnostics/#s073e-unsafe--e--in-an-expression)) with a fix-it to `unsafe (e)`. The statement block `unsafe { ... }` is unchanged:
+`unsafe { e }` in expression position reads as a one-element set literal and is an error ([S073E](https://www.kairolang.org/docs/language/diagnostics/#s073e-unsafe--e--in-an-expression)) with a fix-it to `unsafe (e)`. The statement block `unsafe { ... }` is unchanged:
 
 ```kairo
 var a = unsafe (1 + 2)   // expression form
@@ -64,7 +64,7 @@ unsafe { a = 5 }         // statement block
 
 ### When unsafe blocks are required
 
-An unsafe context is required for operations the compiler cannot check, such as a cast to or from a raw pointer (`p as unsafe *T`; SC023E otherwise). Passing a raw pointer to a [C/C++ function](/docs/language/c-cpp-calling/#pointers-and-references) does not need one by itself; making the pointer with a cast does:
+An unsafe context is required for operations the compiler cannot check, such as a cast to or from a raw pointer (`p as unsafe *T`; SC023E otherwise). Passing a raw pointer to a [C/C++ function](https://www.kairolang.org/docs/language/c-cpp-calling/#pointers-and-references) does not need one by itself; making the pointer with a cast does:
 
 ```kairo
 ffi "c++" import "native.hh";
@@ -79,7 +79,7 @@ fn main() {
 }
 ```
 
-An [`inline "asm"`](/docs/language/c-cpp/) block is also only allowed inside an `unsafe` block or an unsafe function; anywhere else it is an error (SC296E) with a fix-it that wraps it. Code generation does not emit `inline "asm"` yet: a program containing one stops with an internal compiler error (see [Calling C/C++](/docs/language/c-cpp-calling/)).
+An [`inline "asm"`](https://www.kairolang.org/docs/language/c-cpp/) block is also only allowed inside an `unsafe` block or an unsafe function; anywhere else it is an error (SC296E) with a fix-it that wraps it. Code generation does not emit `inline "asm"` yet: a program containing one stops with an internal compiler error (see [Calling C/C++](https://www.kairolang.org/docs/language/c-cpp-calling/)).
 
 ### When unsafe blocks are NOT required
 
@@ -95,15 +95,15 @@ Calling a C/C++ function does not by itself require an `unsafe` block, whatever 
 | `std::weak_ptr<T>` | No |
 | Raw pointers (`T*`, `void*`) | No: `unsafe &x` makes the argument anywhere; a cast such as `p as unsafe *T` needs an unsafe context |
 
-C++ smart pointers are imported class templates (`cxx::std::unique_ptr<i32>` is the C++ type itself), and `.get()` returns an `unsafe *T`. They are not mapped to Kairo pointer types: that mapping is part of [Tether](/docs/language/tether-internals/#cc-interop), which is not in this release (see the [coverage matrix](/docs/language/c-cpp/#coverage-matrix)).
+C++ smart pointers are imported class templates (`cxx::std::unique_ptr<i32>` is the C++ type itself), and `.get()` returns an `unsafe *T`. They are not mapped to Kairo pointer types: that mapping is part of [Tether](https://www.kairolang.org/docs/language/tether-internals/#cc-interop), which is not in this release (see the [coverage matrix](https://www.kairolang.org/docs/language/c-cpp/#coverage-matrix)).
 
-See [C/C++ Interop](/docs/language/c-cpp/) for the full FFI model.
+See [C/C++ Interop](https://www.kairolang.org/docs/language/c-cpp/) for the full FFI model.
 
 ---
 
 ## Forget
 
-`forget!()` is a [compiler intrinsic](/docs/language/macros-builtin/#compiler-intrinsic-macros) that permanently removes a pointer from Tether tracking. It is only valid inside an `unsafe` block:
+`forget!()` is a [compiler intrinsic](https://www.kairolang.org/docs/language/macros-builtin/#compiler-intrinsic-macros) that permanently removes a pointer from Tether tracking. It is only valid inside an `unsafe` block:
 
 ```kairo
 var *ptr = @create Config(8080)
@@ -116,7 +116,7 @@ unsafe {
 // Tether will not auto-free ptr if nothing else frees it, this is a memory leak
 ```
 
-The primary use case is [transferring ownership to C++ code](/docs/language/c-cpp-memory/) that will manage the pointer's lifetime:
+The primary use case is [transferring ownership to C++ code](https://www.kairolang.org/docs/language/c-cpp-memory/) that will manage the pointer's lifetime:
 
 ```kairo
 ffi "c++" import "engine.hh";
@@ -133,7 +133,7 @@ fn init_engine() {
 ```
 
 > [!CAUTION]
-> `forget!()` does not free memory it tells Tether to stop tracking the pointer. If the pointer is not freed by other means (C++ code, manual `std::free()`, etc.), the memory leaks. On Linux, do not pass a Kairo block of 128 KiB or more to C's `free` or `realloc` ([Sharing the heap with C and C++](/docs/language/allocators/#sharing-the-heap-with-c-and-c)); hand it back to Kairo to free. Use `forget!()` only when transferring ownership across the FFI boundary.
+> `forget!()` does not free memory it tells Tether to stop tracking the pointer. If the pointer is not freed by other means (C++ code, manual `std::free()`, etc.), the memory leaks. On Linux, do not pass a Kairo block of 128 KiB or more to C's `free` or `realloc` ([Sharing the heap with C and C++](https://www.kairolang.org/docs/language/allocators/#sharing-the-heap-with-c-and-c)); hand it back to Kairo to free. Use `forget!()` only when transferring ownership across the FFI boundary.
 
 ---
 
@@ -155,7 +155,7 @@ buf[100] = 0x00    // no bounds check UB if out of allocation
 unsafe std::free(buf)
 ```
 
-See [Pointers](/docs/language/pointers/#raw-pointers-unsafe-t) for the full pointer model.
+See [Pointers](https://www.kairolang.org/docs/language/pointers/#raw-pointers-unsafe-t) for the full pointer model.
 
 ---
 
@@ -205,7 +205,7 @@ An unsafe function whose parameter types differ from every other overload's is a
 | `unsafe` + `inline` | Yes |
 | `unsafe` + `volatile` | Yes |
 
-See [Functions](/docs/language/functions-declarations/#modifier-compatibility) for the full modifier compatibility table.
+See [Functions](https://www.kairolang.org/docs/language/functions-declarations/#modifier-compatibility) for the full modifier compatibility table.
 
 ---
 
@@ -213,7 +213,7 @@ See [Functions](/docs/language/functions-declarations/#modifier-compatibility) f
 
 Kairo's safety model has a clear boundary:
 
-**Inside normal code:** Tether tracks all pointer lifetimes and proves every safe dereference sound. `*T` is non-null by construction, so its dereference needs no check; a [`*T?`](/docs/language/nullables/#pointers-and-nullability) must be unwrapped or proven non-null. Where a proof is missing, the response depends on the clause (see the [Residual Table](/docs/language/tether-proof-model/#the-residual-table)): bounds and epoch residuals get a runtime check in both modes, while nullability and ownership residuals are transformed in debug (null guard, [smart pointer promotion](/docs/language/tether-promotion/)) and are hard errors in release. Everything else is a compile error. Memory safety is the compiler's responsibility.
+**Inside normal code:** Tether tracks all pointer lifetimes and proves every safe dereference sound. `*T` is non-null by construction, so its dereference needs no check; a [`*T?`](https://www.kairolang.org/docs/language/nullables/#pointers-and-nullability) must be unwrapped or proven non-null. Where a proof is missing, the response depends on the clause (see the [Residual Table](https://www.kairolang.org/docs/language/tether-proof-model/#the-residual-table)): bounds and epoch residuals get a runtime check in both modes, while nullability and ownership residuals are transformed in debug (null guard, [smart pointer promotion](https://www.kairolang.org/docs/language/tether-promotion/)) and are hard errors in release. Everything else is a compile error. Memory safety is the compiler's responsibility.
 
 **Inside `unsafe { }` blocks:** Tether is suspended. The programmer is responsible for pointer lifetimes, null safety, and deallocation. The compiler trusts the programmer.
 
@@ -301,11 +301,11 @@ unsafe {
 
 ## See also
 
-- [C & C++ Interoperability](/docs/language/c-cpp/)
-- [Inline ASM](/docs/language/c-cpp-calling/#inline-asm)
-- [Pointers and References across the FFI boundary](/docs/language/c-cpp-calling/#pointers-and-references)
-- [Pointers](/docs/language/pointers/)
-- [Tether](/docs/language/tether/)
-- [Ownership](/docs/language/ownership/)
-- [Function Overloading](/docs/language/functions-overloading/#unsafe-overloads)
-- [Allocators & Ownership](/docs/language/c-cpp-memory/)
+- [C & C++ Interoperability](https://www.kairolang.org/docs/language/c-cpp/)
+- [Inline ASM](https://www.kairolang.org/docs/language/c-cpp-calling/#inline-asm)
+- [Pointers and References across the FFI boundary](https://www.kairolang.org/docs/language/c-cpp-calling/#pointers-and-references)
+- [Pointers](https://www.kairolang.org/docs/language/pointers/)
+- [Tether](https://www.kairolang.org/docs/language/tether/)
+- [Ownership](https://www.kairolang.org/docs/language/ownership/)
+- [Function Overloading](https://www.kairolang.org/docs/language/functions-overloading/#unsafe-overloads)
+- [Allocators & Ownership](https://www.kairolang.org/docs/language/c-cpp-memory/)

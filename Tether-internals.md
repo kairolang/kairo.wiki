@@ -7,7 +7,7 @@ The FFI boundary is where Tether's facts run out, and the cost model has an hone
 
 ### Inbound pointers are tainted
 
-A pointer that enters Kairo from C++ has **no provenance** Tether does not know its allocation, size, or epoch. Such a pointer is *tainted* (clause C6). Dereferencing a tainted pointer in safe code cannot be `PROVEN_STATIC`. If Tether can recover enough provenance to form a check, the dereference is Tier R; if the provenance is fully opaque, it is Tier N a hard error demanding an [`unsafe` block](/docs/language/unsafe/#unsafe-blocks) or an explicit `assume`/launder that transfers responsibility to the programmer.
+A pointer that enters Kairo from C++ has **no provenance** Tether does not know its allocation, size, or epoch. Such a pointer is *tainted* (clause C6). Dereferencing a tainted pointer in safe code cannot be `PROVEN_STATIC`. If Tether can recover enough provenance to form a check, the dereference is Tier R; if the provenance is fully opaque, it is Tier N a hard error demanding an [`unsafe` block](https://www.kairolang.org/docs/language/unsafe/#unsafe-blocks) or an explicit `assume`/launder that transfers responsibility to the programmer.
 
 A pointer that acquires its provenance *inside* an `unsafe` block carries the same taint when it flows back into safe code: unsafe is allowed to *narrow* where checks vanish, but it does not let an untracked pointer leak into a safe dereference as if it were proven.
 
@@ -17,7 +17,7 @@ A Kairo pointer handed to C++ has its allocation's epoch frozen pessimistically:
 
 ### Smart-pointer and reference parameters
 
-C++ functions using [smart-pointer or reference types](/docs/language/c-cpp-calling/#pointers-and-references) map automatically and require no `unsafe`:
+C++ functions using [smart-pointer or reference types](https://www.kairolang.org/docs/language/c-cpp-calling/#pointers-and-references) map automatically and require no `unsafe`:
 
 | C++ type             | Kairo Tether type            | Requires `unsafe` |
 |----------------------|---------------------------|-------------------|
@@ -39,7 +39,7 @@ Reading a C++ body is outside what Tether can prove, so a call classified safe t
 
 ## Generic Code
 
-Tether analyzes each monomorphization with full concrete type information [generics](/docs/language/generics/) are not an opaque boundary:
+Tether analyzes each monomorphization with full concrete type information [generics](https://www.kairolang.org/docs/language/generics/) are not an opaque boundary:
 
 ```kairo
 fn <T> take_ownership(x: *T) {
@@ -53,7 +53,7 @@ fn caller() {
 }
 ```
 
-If `T` has a `@move` [transfer constructor](/docs/language/classes-lifecycle/#the-transfer-constructor), Tether tracks the transfer through the move; if `T` is `@copy`, Tether knows both source and destination are live after the copy. Each instantiation is analyzed as if it were a hand-written concrete function.
+If `T` has a `@move` [transfer constructor](https://www.kairolang.org/docs/language/classes-lifecycle/#the-transfer-constructor), Tether tracks the transfer through the move; if `T` is `@copy`, Tether knows both source and destination are live after the copy. Each instantiation is analyzed as if it were a hand-written concrete function.
 
 ---
 
@@ -100,7 +100,7 @@ This is what licenses emitting a bare `mov`. The full proof belongs in the Tethe
 Some facts Tether uses cannot be proven from Kairo source. Each one is recorded in a list the build emits next to its output, so the soundness claim for a program is exactly "safe, given these assumptions" and the assumptions are visible:
 
 - a raw-pointer C++ call classified safe by the [one-level body heuristic](#raw-pointer-parameters-and-shallow-analysis)
-- a function [declared single-threaded](/docs/language/tether-threading/#entry-from-c-and-c) although C++ can reach it
+- a function [declared single-threaded](https://www.kairolang.org/docs/language/tether-threading/#entry-from-c-and-c) although C++ can reach it
 - an `assume`/launder that transfers responsibility for a tainted pointer to the programmer
 
 An empty list means the proof covers the whole program.
@@ -121,11 +121,11 @@ This is a hard invariant, and it is the kind that belongs in CI: a `FileCheck` a
 
 ## See also
 
-- [Tether](/docs/language/tether/)
-- [Proof Model](/docs/language/tether-proof-model/)
-- [Bounds and Provenance](/docs/language/tether-bounds/)
-- [Ownership and Promotion](/docs/language/tether-promotion/)
-- [Threading](/docs/language/tether-threading/)
-- [C/C++ Interop](/docs/language/c-cpp/)
-- [Generics](/docs/language/generics/)
-- [Unsafe](/docs/language/unsafe/)
+- [Tether](https://www.kairolang.org/docs/language/tether/)
+- [Proof Model](https://www.kairolang.org/docs/language/tether-proof-model/)
+- [Bounds and Provenance](https://www.kairolang.org/docs/language/tether-bounds/)
+- [Ownership and Promotion](https://www.kairolang.org/docs/language/tether-promotion/)
+- [Threading](https://www.kairolang.org/docs/language/tether-threading/)
+- [C/C++ Interop](https://www.kairolang.org/docs/language/c-cpp/)
+- [Generics](https://www.kairolang.org/docs/language/generics/)
+- [Unsafe](https://www.kairolang.org/docs/language/unsafe/)

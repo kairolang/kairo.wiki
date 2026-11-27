@@ -13,7 +13,7 @@ var m: Matrix<f64> = [[1.0, 2.0], [3.0, 4.0]]
 var v: TokenVec<i32> = [1, 2, 3]
 ```
 
-Aliases can be [generic](/docs/language/generics/). Type parameters are declared in angle brackets before the alias name.
+Aliases can be [generic](https://www.kairolang.org/docs/language/generics/). Type parameters are declared in angle brackets before the alias name.
 
 Type aliases are transparent (unless `-fno-type-aliasing` is set) the alias and the original type are the same type for identity purposes.
 
@@ -36,7 +36,7 @@ b = a                         // compile error: type mismatch
 
 ## Aliases cannot widen visibility
 
-An alias introduces a second *name* for a type, not a second type. It may not be [more visible](/docs/language/modules/#visibility-on-top-level-declarations) than the type it names an alias that published a `priv` type under a `pub` name would hand callers a type its author never exported:
+An alias introduces a second *name* for a type, not a second type. It may not be [more visible](https://www.kairolang.org/docs/language/modules/#visibility-on-top-level-declarations) than the type it names an alias that published a `priv` type under a `pub` name would hand callers a type its author never exported:
 
 ```kairo
 priv struct Base1 {
@@ -76,15 +76,15 @@ type Pair = (i32, i32)                // ok: aliases a tuple type
 // type Anon = struct { var x: i32 }  // compile error: cannot alias anonymous type definitions
 ```
 
-If you need a named struct, [declare a struct](/docs/language/structures/). Type aliases are for giving new names to existing types, not for defining new ones.
+If you need a named struct, [declare a struct](https://www.kairolang.org/docs/language/structures/). Type aliases are for giving new names to existing types, not for defining new ones.
 
 A chain of aliases may be at most 64 links deep before the compiler stops following it. Raise the limit with `--cmax-type-alias-depth=<n>` if a generated or re-exported chain legitimately needs more.
 
 ## See also
 
-- [Type System](/docs/language/type-system/)
-- [Generics](/docs/language/generics/)
-- [Modules](/docs/language/modules/)
-- [Primitives](/docs/language/primitives/)
-- [Collections](/docs/language/collections/)
-- [Structures](/docs/language/structures/)
+- [Type System](https://www.kairolang.org/docs/language/type-system/)
+- [Generics](https://www.kairolang.org/docs/language/generics/)
+- [Modules](https://www.kairolang.org/docs/language/modules/)
+- [Primitives](https://www.kairolang.org/docs/language/primitives/)
+- [Collections](https://www.kairolang.org/docs/language/collections/)
+- [Structures](https://www.kairolang.org/docs/language/structures/)

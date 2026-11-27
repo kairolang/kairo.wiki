@@ -1,11 +1,11 @@
 
 # Operators
 
-Kairo's operators follow C-style precedence and semantics with a few additions: exponentiation (`^^`), null-aware equality (`===`), null-safe access (`?.`, `?->`), and ranges (`..`, `..=`). Most operators can be overloaded for user-defined types; the [overload table](/docs/language/operator-overloading/#all-overload-able-operators-for-user-defined-types) lists which.
+Kairo's operators follow C-style precedence and semantics with a few additions: exponentiation (`^^`), null-aware equality (`===`), null-safe access (`?.`, `?->`), and ranges (`..`, `..=`). Most operators can be overloaded for user-defined types; the [overload table](https://www.kairolang.org/docs/language/operator-overloading/#all-overload-able-operators-for-user-defined-types) lists which.
 
 ## In this section
 
-- [Operator Overloading](/docs/language/operator-overloading/)
+- [Operator Overloading](https://www.kairolang.org/docs/language/operator-overloading/)
 
 ---
 
@@ -39,11 +39,11 @@ var d = 2 ^^ 0.5      // error: the exponent must be an integer
 
 Integer arithmetic wraps around, signed and unsigned, in every build: `+`, `-`, `*`, unary `-`, `~`, `++`, `--`, the shifts and their compound assignments compute modulo 2<sup>N</sup> of the operand's type. Overflow is never undefined behavior and never a crash. Division and remainder by zero crash the program.
 
-See [Primitives](/docs/language/primitives/#overflow-behavior) for full details on numeric type behavior.
+See [Primitives](https://www.kairolang.org/docs/language/primitives/#overflow-behavior) for full details on numeric type behavior.
 
 ### Floating-point overflow
 
-Overflow produces `inf`, underflow produces `0.0`. Operations that produce `NaN` (e.g., `0.0 / 0.0`, `sqrt(-1.0)`) propagate `NaN` per IEEE 754 no crash, no trap. Test for `NaN` with `x != x`; `x == f64::NAN` is always `false`. See [Primitives](/docs/language/primitives/#limits).
+Overflow produces `inf`, underflow produces `0.0`. Operations that produce `NaN` (e.g., `0.0 / 0.0`, `sqrt(-1.0)`) propagate `NaN` per IEEE 754 no crash, no trap. Test for `NaN` with `x != x`; `x == f64::NAN` is always `false`. See [Primitives](https://www.kairolang.org/docs/language/primitives/#limits).
 
 ---
 
@@ -67,7 +67,7 @@ Overflow produces `inf`, underflow produces `0.0`. Operations that produce `NaN`
 
 ### `==` vs `===`
 
-`===` is valid when at least one operand is [nullable](/docs/language/nullables/) (`T?`). `a === b` is true when both are non-null and equal: it reads as `(a? && b?) && a == b`, with `==` applied to the unwrapped values. A non-nullable operand needs no test, so `a === 5` is `a? && a == 5`. On nullable pointers (`*T?`) it compares the values they point to, where `==` compares **addresses**. This goes one level only: on `(**T)?` it compares the `*T` values, which are addresses. Using `===` where neither operand is nullable is an error, including two `*T`. To compare the pointees of two non-null pointers, dereference them and use `==`. When a nullable pointer is involved, both sides must be pointers (`p === 42` is an error), and a nullable raw pointer (`unsafe *T?`) needs an `unsafe` block, since `===` dereferences it. `x === null` is never true, so it is an error, with a fix-it that writes the null test `!x?`.
+`===` is valid when at least one operand is [nullable](https://www.kairolang.org/docs/language/nullables/) (`T?`). `a === b` is true when both are non-null and equal: it reads as `(a? && b?) && a == b`, with `==` applied to the unwrapped values. A non-nullable operand needs no test, so `a === 5` is `a? && a == 5`. On nullable pointers (`*T?`) it compares the values they point to, where `==` compares **addresses**. This goes one level only: on `(**T)?` it compares the `*T` values, which are addresses. Using `===` where neither operand is nullable is an error, including two `*T`. To compare the pointees of two non-null pointers, dereference them and use `==`. When a nullable pointer is involved, both sides must be pointers (`p === 42` is an error), and a nullable raw pointer (`unsafe *T?`) needs an `unsafe` block, since `===` dereferences it. `x === null` is never true, so it is an error, with a fix-it that writes the null test `!x?`.
 
 ```kairo
 var a = 42
@@ -153,7 +153,7 @@ Every type, value and count has exactly one result, on every target, at every op
 | `&=`, `\|=`, `^=` | Bitwise compound assignment |
 | `<<=`, `>>=` | Shift compound assignment |
 
-On primitives, `x op= y` behaves like `x = x op y` with `x` evaluated once. For user-defined types, a compound assignment and its binary operator form one pair (`+=` with `+`, `<<=` with `<<`, and so on): a type declares `op +` **or** `op +=`, never both, and the other is derived from it. See [Compound assignment](/docs/language/operator-overloading/#compound-assignment).
+On primitives, `x op= y` behaves like `x = x op y` with `x` evaluated once. For user-defined types, a compound assignment and its binary operator form one pair (`+=` with `+`, `<<=` with `<<`, and so on): a type declares `op +` **or** `op +=`, never both, and the other is derived from it. See [Compound assignment](https://www.kairolang.org/docs/language/operator-overloading/#compound-assignment).
 
 ---
 
@@ -187,7 +187,7 @@ interface <T> Step {
 ```
 
 > [!NOTE]
-> Types do not need to explicitly `impl Step`. If a type satisfies the required method signatures, it is automatically compatible with range operators. See [Interfaces](/docs/language/interfaces/) for details on structural conformance.
+> Types do not need to explicitly `impl Step`. If a type satisfies the required method signatures, it is automatically compatible with range operators. See [Interfaces](https://www.kairolang.org/docs/language/interfaces/) for details on structural conformance.
 
 A range whose bounds are integer literals takes its element type from where it is used: `v.drain(0..2)` is a `Range<usize>` because `drain` takes one, as `take(3)` passes a `usize`. `a..` and `..b` are accepted where a `RangeFrom` or `RangeTo` is expected. A bound with a type of its own decides the range's type.
 
@@ -202,7 +202,7 @@ Ranges also work with slicing on strings and collections:
 
 ## Null-Safe Access
 
-Kairo provides null-safe operators for working with [nullable types](/docs/language/nullables/) (`T?`).
+Kairo provides null-safe operators for working with [nullable types](https://www.kairolang.org/docs/language/nullables/) (`T?`).
 
 | Operator | Description | Example |
 |---|---|---|
@@ -251,13 +251,13 @@ info.get_pretty_name()     // "i32"
 info.get_size()            // 4
 ```
 
-See [Type System](/docs/language/type-system/) for full `TypeInfo` details.
+See [Type System](https://www.kairolang.org/docs/language/type-system/) for full `TypeInfo` details.
 
 ---
 
 ## Type Casting `as`
 
-`as` performs explicit type conversion. No implicit narrowing conversions exist in Kairo all narrowing casts must use `as`. [Implicit widening](/docs/language/casting-implicit/#widening) (e.g., `i32` to `i64`) is permitted without `as`.
+`as` performs explicit type conversion. No implicit narrowing conversions exist in Kairo all narrowing casts must use `as`. [Implicit widening](https://www.kairolang.org/docs/language/casting-implicit/#widening) (e.g., `i32` to `i64`) is permitted without `as`.
 
 ```kairo
 var x: i64 = 1000
@@ -283,13 +283,13 @@ var v = Vector2D { x: 1.0, y: 2.0 }
 var s = v as string   // "Vector2D(1.0, 2.0)"
 ```
 
-See [Casting](/docs/language/casting/) for the full conversion rules.
+See [Casting](https://www.kairolang.org/docs/language/casting/) for the full conversion rules.
 
 ---
 
 ## Operator Overloading
 
-Operator overloading is covered in [Operator Overloading](/docs/language/operator-overloading/).
+Operator overloading is covered in [Operator Overloading](https://www.kairolang.org/docs/language/operator-overloading/).
 
 ---
 
@@ -351,11 +351,11 @@ Operators are listed from highest precedence (tightest binding) to lowest. Opera
 | 20 | `=` `+=` `-=` `*=` `/=` `%=` `&=` `\|=` `^=` `<<=` `>>=` | Right | Assignment |
 | 21 | `if` / `try` expressions | | Value-form `if` and `try` |
 
-`if` and `try` expressions bind looser than every operator. Their last arm extends as far right as it can, so `x + if c => 1 else => 2 + 5` is `x + (if c => 1 else => (2 + 5))`. An `if` or `try` used as an operand produces a warning ([S078W](/docs/language/diagnostics/#s078w-if-or-try-expression-as-an-operators-operand)); parenthesize it: `x + (if c => 1 else => 2) + 5`.
+`if` and `try` expressions bind looser than every operator. Their last arm extends as far right as it can, so `x + if c => 1 else => 2 + 5` is `x + (if c => 1 else => (2 + 5))`. An `if` or `try` used as an operand produces a warning ([S078W](https://www.kairolang.org/docs/language/diagnostics/#s078w-if-or-try-expression-as-an-operators-operand)); parenthesize it: `x + (if c => 1 else => 2) + 5`.
 
-A [`match` expression](/docs/language/pattern-matching/#match-as-an-expression) closes with `}` and binds as a primary expression: `match k { ... } + 1` needs no parentheses.
+A [`match` expression](https://www.kairolang.org/docs/language/pattern-matching/#match-as-an-expression) closes with `}` and binds as a primary expression: `match k { ... } + 1` needs no parentheses.
 
-`=>` is punctuation, not an operator: it has no precedence and cannot be overloaded. It introduces the value of an arm in the value forms of `if`, `match`, and `try`. See [Control Flow](/docs/language/control-flow/#if-as-an-expression-ternary-equivalent).
+`=>` is punctuation, not an operator: it has no precedence and cannot be overloaded. It introduces the value of an arm in the value forms of `if`, `match`, and `try`. See [Control Flow](https://www.kairolang.org/docs/language/control-flow/#if-as-an-expression-ternary-equivalent).
 
 `as` binds looser than every prefix operator and tighter than every binary one: `-1 as u8` casts `-1`, `&x as *const T` casts the address, and `x as i64 + 1` is `(x as i64) + 1`.
 
@@ -377,9 +377,9 @@ var n = 0
 f(g(&n), g(&n))     // always f(10, 20)
 ```
 
-Named arguments follow the same rule: they run in the order written, not parameter order. Defaults for omitted arguments run after all explicit arguments, in parameter order. See [Functions](/docs/language/functions-parameters/#evaluation-order).
+Named arguments follow the same rule: they run in the order written, not parameter order. Defaults for omitted arguments run after all explicit arguments, in parameter order. See [Functions](https://www.kairolang.org/docs/language/functions-parameters/#evaluation-order).
 
-`&&` and `||` are also left to right, with short-circuiting. See [Control Flow](/docs/language/control-flow/#short-circuit-evaluation).
+`&&` and `||` are also left to right, with short-circuiting. See [Control Flow](https://www.kairolang.org/docs/language/control-flow/#short-circuit-evaluation).
 
 The same holds for every operator and every place: a binary operator's left operand runs before its right (`a() + b()` calls `a` first), a subscript's base before its index, and an initializer's fields in the order written. An assignment evaluates its target first, then the value, then stores: in `arr[i()] = v()`, `i()` runs before `v()`. A compound assignment evaluates its target once.
 
@@ -395,19 +395,19 @@ For C++ developers the following C++ operators have no equivalent in Kairo:
 |---|---|
 | `? :` (ternary) | `if`/`else` expressions |
 | `,` (comma operator) | Not supported use separate statements |
-| `new` / `delete` | `@create T()` / `@destroy p` (through the allocator in effect), or `fn op finally` for a custom destructor; `@cxx::new` / `@cxx::delete` for memory shared with C++. C++'s `operator new` / `operator delete` cannot be overloaded: Kairo defines them for every class ([Allocators & Ownership](/docs/language/c-cpp-memory/#class-specific-operator-new-and-operator-delete)) |
+| `new` / `delete` | `@create T()` / `@destroy p` (through the allocator in effect), or `fn op finally` for a custom destructor; `@cxx::new` / `@cxx::delete` for memory shared with C++. C++'s `operator new` / `operator delete` cannot be overloaded: Kairo defines them for every class ([Allocators & Ownership](https://www.kairolang.org/docs/language/c-cpp-memory/#class-specific-operator-new-and-operator-delete)) |
 | `typeid` | `typeof expr` returns `TypeInfo` |
-| `const_cast` / `reinterpret_cast` / `static_cast` / `dynamic_cast` | `as` for safe casts; see [Casting](/docs/language/casting/) |
+| `const_cast` / `reinterpret_cast` / `static_cast` / `dynamic_cast` | `as` for safe casts; see [Casting](https://www.kairolang.org/docs/language/casting/) |
 
 ---
 
 ## See also
 
-- [Operator Overloading](/docs/language/operator-overloading/)
-- [Control Flow](/docs/language/control-flow/)
-- [Casting](/docs/language/casting/)
-- [Nullables](/docs/language/nullables/)
-- [Type System](/docs/language/type-system/)
-- [Primitives](/docs/language/primitives/)
-- [Pattern Matching](/docs/language/pattern-matching/)
-- [Interfaces](/docs/language/interfaces/)
+- [Operator Overloading](https://www.kairolang.org/docs/language/operator-overloading/)
+- [Control Flow](https://www.kairolang.org/docs/language/control-flow/)
+- [Casting](https://www.kairolang.org/docs/language/casting/)
+- [Nullables](https://www.kairolang.org/docs/language/nullables/)
+- [Type System](https://www.kairolang.org/docs/language/type-system/)
+- [Primitives](https://www.kairolang.org/docs/language/primitives/)
+- [Pattern Matching](https://www.kairolang.org/docs/language/pattern-matching/)
+- [Interfaces](https://www.kairolang.org/docs/language/interfaces/)

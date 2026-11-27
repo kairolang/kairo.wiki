@@ -9,7 +9,7 @@ The system is not a pointer tracker that decides where to insert checks. It is a
 
 The answer to that question and only the answer determines what code is generated. Tether never asks "should I insert a check here." It asks "which proof obligations remain after static analysis," and emits code for the residual.
 
-Tether operates on [safe pointers](/docs/language/pointers/#safe-pointers-t) (`*T`) only. [Raw pointers](/docs/language/pointers/#raw-pointers-unsafe-t) (`unsafe *T`) carry no obligations and are never analyzed. The programmer owns their correctness.
+Tether operates on [safe pointers](https://www.kairolang.org/docs/language/pointers/#safe-pointers-t) (`*T`) only. [Raw pointers](https://www.kairolang.org/docs/language/pointers/#raw-pointers-unsafe-t) (`unsafe *T`) carry no obligations and are never analyzed. The programmer owns their correctness.
 
 > [!WARNING]
 > Tether is not yet implemented. The current compiler is **Stage 1**; Tether development begins at **Stage 2**. The roadmap:
@@ -22,12 +22,12 @@ Tether operates on [safe pointers](/docs/language/pointers/#safe-pointers-t) (`*
 
 ## In this section
 
-- [Proof Model](/docs/language/tether-proof-model/): the dereference obligation, the proof lattice and the residual table.
-- [Bounds and Provenance](/docs/language/tether-bounds/): pointer arithmetic, hoisting, provenance and epochs, interior pointers.
-- [Ownership and Promotion](/docs/language/tether-promotion/): smart-pointer promotion and stack-pointer escapes.
-- [Threading](/docs/language/tether-threading/): strict mode and the race-freedom rule set.
-- [Tether Internals](/docs/language/tether-internals/): C/C++ interop, generic code, `.amt` summaries, soundness and testing.
-- [Allocators](/docs/language/allocators/): global, scoped and freestanding allocators and the allocator interface.
+- [Proof Model](https://www.kairolang.org/docs/language/tether-proof-model/): the dereference obligation, the proof lattice and the residual table.
+- [Bounds and Provenance](https://www.kairolang.org/docs/language/tether-bounds/): pointer arithmetic, hoisting, provenance and epochs, interior pointers.
+- [Ownership and Promotion](https://www.kairolang.org/docs/language/tether-promotion/): smart-pointer promotion and stack-pointer escapes.
+- [Threading](https://www.kairolang.org/docs/language/tether-threading/): strict mode and the race-freedom rule set.
+- [Tether Internals](https://www.kairolang.org/docs/language/tether-internals/): C/C++ interop, generic code, `.amt` summaries, soundness and testing.
+- [Allocators](https://www.kairolang.org/docs/language/allocators/): global, scoped and freestanding allocators and the allocator interface.
 
 ---
 
@@ -57,17 +57,17 @@ fn example() {
 // cfg's destructor runs here, at the brace not after use(cfg)
 ```
 
-This is the "predictable from source" guarantee: any observable destructor side effect fires at the scope brace exactly as written. [`finally`](/docs/language/panic/#finally) blocks, lock guards, and [`NON_TRANSFER`](/docs/language/ownership/#non_transfer-types) scope guards depend on it.
+This is the "predictable from source" guarantee: any observable destructor side effect fires at the scope brace exactly as written. [`finally`](https://www.kairolang.org/docs/language/panic/#finally) blocks, lock guards, and [`NON_TRANSFER`](https://www.kairolang.org/docs/language/ownership/#non_transfer-types) scope guards depend on it.
 
 **Shared objects** separate two events. The **refcount decrement** happens at each `Shared` binding's own scope boundary, in reverse declaration order. The **object destructor and deallocation** happen once, when the last live `Shared` reference's scope ends and the count reaches zero which is not necessarily the last-declared binding in any single scope. Reason about shared destruction as "when the final owner goes away," not "reverse declaration order of the binding in front of me." `Weak` scope exit does not touch the count; a `Weak` simply becomes invalid once the target is freed.
 
-Arena memory is freed wholesale at scope end; see [Scoped allocator](/docs/language/allocators/#scoped-allocator).
+Arena memory is freed wholesale at scope end; see [Scoped allocator](https://www.kairolang.org/docs/language/allocators/#scoped-allocator).
 
 ---
 
 ## Copy Elision
 
-For [COPY types](/docs/language/ownership/#copy-types), Tether may emit a move instead of a copy when it proves the source is unused after the transfer **and** the elision is unobservable. Elision means the source's destructor runs at the transfer point instead of at its own scope exit; Tether performs it only when the source's destructor is [timing-insensitive](#destruction-timing). A `Shared` source is never elided this way: its decrement can be the one that reaches zero and runs the pointee's destructor, so it counts as observable.
+For [COPY types](https://www.kairolang.org/docs/language/ownership/#copy-types), Tether may emit a move instead of a copy when it proves the source is unused after the transfer **and** the elision is unobservable. Elision means the source's destructor runs at the transfer point instead of at its own scope exit; Tether performs it only when the source's destructor is [timing-insensitive](#destruction-timing). A `Shared` source is never elided this way: its decrement can be the one that reaches zero and runs the pointee's destructor, so it counts as observable.
 
 If the destructor has timing-sensitive side effects a flush, a lock release, a log line Tether does not elide. The copy is preserved and the source is destroyed at its lexical scope exit as written. Elision is silent precisely because it is only applied where it cannot be observed. The programmer neither opts in nor controls it, and it is never applied if the move constructor is deleted.
 
@@ -79,7 +79,7 @@ If the destructor has timing-sensitive side effects a flush, a lock release, a l
 - **Runtime borrow checking.** Aliasing is resolved at compile time. Tether does not insert runtime aliasing checks; it inserts bounds, epoch, and (for tainted residuals) access checks those are clause discharges, not borrow checks.
 - **Lifetime annotations.** No `'a`-style parameters, no lifetime polymorphism. Whole-program analysis infers concrete lifetimes from usage.
 - **Reference counting everywhere.** Single-owner pointers promote to `Unique` (no refcount); contained lifetimes are not promoted at all. Refcounting appears only under proven multiple ownership.
-- **Cross-language analysis.** C++ is opaque beyond the one-level heuristic on a visible body. Across the [FFI boundary](/docs/language/tether-internals/#cc-interop), Tether fails closed (taint inbound, epoch-freeze outbound) rather than guessing.
+- **Cross-language analysis.** C++ is opaque beyond the one-level heuristic on a visible body. Across the [FFI boundary](https://www.kairolang.org/docs/language/tether-internals/#cc-interop), Tether fails closed (taint inbound, epoch-freeze outbound) rather than guessing.
 
 ---
 
@@ -114,7 +114,7 @@ The whole system, in one table maps each clause's residual to its response:
 | Plain *T (stack) | Yes      | Heap-lift in debug only   | Promotable: debug-lift / release-err; else hard error |
 | Plain *T (heap)  | Yes      | Debug: yes / Release: no  | Release: hard error (annotate)                        |
 | unsafe *T        | No       | Never                     | Programmer's problem                                  |
-| [Scoped-alloc ptr](/docs/language/allocators/#scoped-allocator) | Yes      | Never                     | Always hard error                                     |
+| [Scoped-alloc ptr](https://www.kairolang.org/docs/language/allocators/#scoped-allocator) | Yes      | Never                     | Always hard error                                     |
 | Shared (thread)  | Yes      | n/a                       | One writer, or many `const` readers                   |
 | FFI smart ptr    | Yes      | Mapped 1:1                | Type mismatch = error                                 |
 | FFI raw ptr      | No       | Never                     | Tainted; requires unsafe/launder                      |
@@ -123,8 +123,8 @@ Tether proves every dereference safe statically when it can, and emits nothing. 
 
 ## See also
 
-- [Ownership](/docs/language/ownership/)
-- [Pointers](/docs/language/pointers/)
-- [Unsafe](/docs/language/unsafe/)
-- [Concurrency](/docs/language/concurrency/)
-- [Class Lifecycle](/docs/language/classes-lifecycle/)
+- [Ownership](https://www.kairolang.org/docs/language/ownership/)
+- [Pointers](https://www.kairolang.org/docs/language/pointers/)
+- [Unsafe](https://www.kairolang.org/docs/language/unsafe/)
+- [Concurrency](https://www.kairolang.org/docs/language/concurrency/)
+- [Class Lifecycle](https://www.kairolang.org/docs/language/classes-lifecycle/)

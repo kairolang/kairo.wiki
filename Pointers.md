@@ -7,7 +7,7 @@ Kairo has two pointer types: safe pointers (`*T`) with compiler-tracked lifetime
 
 ## Safe Pointers (`*T`)
 
-`*T` is the default pointer type. The compiler tracks its provenance via [Tether](/docs/language/tether/). It is never null, so a dereference needs no check:
+`*T` is the default pointer type. The compiler tracks its provenance via [Tether](https://www.kairolang.org/docs/language/tether/). It is never null, so a dereference needs no check:
 
 ```kairo
 var x = 42
@@ -66,7 +66,7 @@ ptr->port   // 8080
 
 ## Raw Pointers (`unsafe *T`)
 
-[`unsafe *T`](/docs/language/unsafe/#raw-pointers-unsafe-t) is an untracked pointer with no null checks, no bounds checks, and no [Tether provenance tracking](/docs/language/tether-bounds/). It is equivalent to a raw C/C++ pointer:
+[`unsafe *T`](https://www.kairolang.org/docs/language/unsafe/#raw-pointers-unsafe-t) is an untracked pointer with no null checks, no bounds checks, and no [Tether provenance tracking](https://www.kairolang.org/docs/language/tether-bounds/). It is equivalent to a raw C/C++ pointer:
 
 ```kairo
 var x = 42
@@ -76,7 +76,7 @@ var p: unsafe *i32 = unsafe &x   // create raw pointer from safe binding
 
 Dereferencing a null `unsafe *T` is undefined behavior. The compiler will not insert a check.
 
-Raw pointers are required for [C/C++ interop](/docs/language/c-cpp/), custom allocators, hardware register access, and any scenario where Tether tracking is not possible or not desired.
+Raw pointers are required for [C/C++ interop](https://www.kairolang.org/docs/language/c-cpp/), custom allocators, hardware register access, and any scenario where Tether tracking is not possible or not desired.
 
 ### Creating raw pointers
 
@@ -133,7 +133,7 @@ d = &y       // compile error
 
 Each question has exactly one place it can be answered. `var ptr: const *const i32` would mean the same thing as `const ptr: *const i32`, but it is rejected, because the pointer question belongs to the declaration keyword.
 
-See [Variables](/docs/language/variables/#the-const-binding-rule) for the full `const` model.
+See [Variables](https://www.kairolang.org/docs/language/variables/#the-const-binding-rule) for the full `const` model.
 
 ---
 
@@ -178,12 +178,12 @@ for var *it = first; it != last; ++it { sum += *it }   // 6
 
 A pointer to `void` has no element size and cannot be stepped. A nullable pointer (`*T?`) must be checked first.
 
-A safe pointer must always stay within its allocation or exactly one past its end. Forming one outside that range (`&arr[0] - 1`, `&arr[0] + 5`) is a compile error when Tether can see it statically, and a runtime check at the arithmetic when the offset is runtime data. Both checks are planned with Tether; today the arithmetic compiles unchecked, and a predicate that does it is never run on elements ahead of a scan. See [Forming versus dereferencing](/docs/language/tether-bounds/#forming-versus-dereferencing-and-one-past-the-end).
+A safe pointer must always stay within its allocation or exactly one past its end. Forming one outside that range (`&arr[0] - 1`, `&arr[0] + 5`) is a compile error when Tether can see it statically, and a runtime check at the arithmetic when the offset is runtime data. Both checks are planned with Tether; today the arithmetic compiles unchecked, and a predicate that does it is never run on elements ahead of a scan. See [Forming versus dereferencing](https://www.kairolang.org/docs/language/tether-bounds/#forming-versus-dereferencing-and-one-past-the-end).
 
 Pointer-to-pointer arithmetic (`p1 - p2`) is not permitted on safe pointers use `unsafe *T` for that.
 
 > [!CAUTION]
-> Safe pointer arithmetic needs provenance [Tether](/docs/language/tether-bounds/#pointer-arithmetic) can track. A safe pointer whose allocation Tether cannot determine (for example, one that came from C++ untracked) cannot be offset or dereferenced in safe code; use an `unsafe` block. Prefer array/vector indexing over pointer arithmetic when possible.
+> Safe pointer arithmetic needs provenance [Tether](https://www.kairolang.org/docs/language/tether-bounds/#pointer-arithmetic) can track. A safe pointer whose allocation Tether cannot determine (for example, one that came from C++ untracked) cannot be offset or dereferenced in safe code; use an `unsafe` block. Prefer array/vector indexing over pointer arithmetic when possible.
 
 A constant offset from the address of a fixed-array element that lands before the first element or past one past the last is an error (SC363E):
 
@@ -234,7 +234,7 @@ var unsafe *typed = handle as unsafe *i32
 var value = *typed     // ok: typed pointer
 ```
 
-Void pointers are used for type-erased APIs, opaque handles, and [C interop](/docs/language/c-cpp-calling/#pointers-and-references) where the concrete type is not known at the Kairo call site.
+Void pointers are used for type-erased APIs, opaque handles, and [C interop](https://www.kairolang.org/docs/language/c-cpp-calling/#pointers-and-references) where the concrete type is not known at the Kairo call site.
 
 ---
 
@@ -263,7 +263,7 @@ const pp: *const *i32 = &p
 
 ## Smart Pointer Promotion
 
-[Tether](/docs/language/tether-promotion/) analyzes pointer usage and determines when a safe pointer needs smart pointer ownership semantics. In **debug** builds it performs the promotion and warns; in **release** builds the same situation is a hard error naming the type to annotate. The smart pointer types are compiler intrinsics exposed through the standard library:
+[Tether](https://www.kairolang.org/docs/language/tether-promotion/) analyzes pointer usage and determines when a safe pointer needs smart pointer ownership semantics. In **debug** builds it performs the promotion and warns; in **release** builds the same situation is a hard error naming the type to annotate. The smart pointer types are compiler intrinsics exposed through the standard library:
 
 | Type | Description |
 |---|---|
@@ -291,7 +291,7 @@ var ptr: std::Unique<Config> = @create Config(8080)
 var shared: std::Shared<Config> = @create Config(8080)
 ```
 
-See [Tether](/docs/language/tether/) for the full lifetime and promotion model, and [Ownership](/docs/language/ownership/) for borrowing semantics.
+See [Tether](https://www.kairolang.org/docs/language/tether/) for the full lifetime and promotion model, and [Ownership](https://www.kairolang.org/docs/language/ownership/) for borrowing semantics.
 
 ---
 
@@ -312,7 +312,7 @@ var unsafe *raw = unsafe std::alloc<i32>(sizeof i32 * 10)   // raw allocation, 1
 unsafe std::free(raw)
 ```
 
-A heap object is freed with `@destroy p`, which runs the object's destructor ([`fn op finally`](/docs/language/classes-lifecycle/#destructors---op-finally)) and returns the memory to the same allocator `@create` used. Kairo has no `delete` expression.
+A heap object is freed with `@destroy p`, which runs the object's destructor ([`fn op finally`](https://www.kairolang.org/docs/language/classes-lifecycle/#destructors---op-finally)) and returns the memory to the same allocator `@create` used. Kairo has no `delete` expression.
 
 ```kairo
 var *obj = @create Config(8080)
@@ -320,9 +320,9 @@ var *obj = @create Config(8080)
 @destroy obj
 ```
 
-For memory that comes from or goes to C++ code, `@cxx::new T(args)` is a plain C++ `new` (an `unsafe *T`) and `@cxx::delete p` a plain C++ `delete`; see [C++ memory](/docs/language/c-cpp-memory/#memory-that-belongs-to-c-cxxnew-and-cxxdelete).
+For memory that comes from or goes to C++ code, `@cxx::new T(args)` is a plain C++ `new` (an `unsafe *T`) and `@cxx::delete p` a plain C++ `delete`; see [C++ memory](https://www.kairolang.org/docs/language/c-cpp-memory/#memory-that-belongs-to-c-cxxnew-and-cxxdelete).
 
-See [Tether](/docs/language/tether/) for how allocation interacts with lifetime tracking.
+See [Tether](https://www.kairolang.org/docs/language/tether/) for how allocation interacts with lifetime tracking.
 
 ---
 
@@ -350,7 +350,7 @@ p == r    // true: same address
 
 `===` needs at least one nullable operand; on two `*T` it is an error. To compare what two `*T` point to, dereference them: `*x == *y`. For raw pointers (`unsafe *T`), use `==` for address comparison and dereference manually after a null check.
 
-See [Operators](/docs/language/operators/#comparison) for the full comparison model.
+See [Operators](https://www.kairolang.org/docs/language/operators/#comparison) for the full comparison model.
 
 ---
 
@@ -365,13 +365,13 @@ var f: fn(i32, i32) -> i32 = add
 // var p = f as unsafe *void   // compile error: function pointers are not data pointers
 ```
 
-See [Functions](/docs/language/functions/#function-pointers) for function pointer syntax and [Closures](/docs/language/closures/) for closures as function pointers.
+See [Functions](https://www.kairolang.org/docs/language/functions/#function-pointers) for function pointer syntax and [Closures](https://www.kairolang.org/docs/language/closures/) for closures as function pointers.
 
 ---
 
 ## Pointers and Nullable Types
 
-`*T` is non-null by construction. To represent a pointer that might not exist, use `*T?` which wraps the pointer in the standard [`Null<T>` system](/docs/language/nullables/#pointers-and-nullability).
+`*T` is non-null by construction. To represent a pointer that might not exist, use `*T?` which wraps the pointer in the standard [`Null<T>` system](https://www.kairolang.org/docs/language/nullables/#pointers-and-nullability).
 
 `*T?` reads as `(*T)?`: the `?` applies to the whole pointer type, so the pointer itself may be null. A pointer to a nullable value is a different type, written with parentheses as `*(T?)`: the pointer is never null, and the value it points to may be.
 
@@ -404,7 +404,7 @@ var *val = q ?? &fallback    // *i32: use fallback pointer if q is null
 var *forced = unwrap!(q)     // *i32: aborts if null
 ```
 
-See [Nullables](/docs/language/nullables/#nullable-types) for the full nullable type system.
+See [Nullables](https://www.kairolang.org/docs/language/nullables/#nullable-types) for the full nullable type system.
 
 ---
 
@@ -456,10 +456,10 @@ maybe === other   // pointee equality on nullable pointers (one level)
 
 ## See also
 
-- [Ownership](/docs/language/ownership/)
-- [Unsafe](/docs/language/unsafe/)
-- [Tether](/docs/language/tether/)
-- [Bounds and Provenance](/docs/language/tether-bounds/)
-- [Ownership and Promotion](/docs/language/tether-promotion/)
-- [Nullables](/docs/language/nullables/)
-- [Calling C and C++ from Kairo](/docs/language/c-cpp-calling/#pointers-and-references)
+- [Ownership](https://www.kairolang.org/docs/language/ownership/)
+- [Unsafe](https://www.kairolang.org/docs/language/unsafe/)
+- [Tether](https://www.kairolang.org/docs/language/tether/)
+- [Bounds and Provenance](https://www.kairolang.org/docs/language/tether-bounds/)
+- [Ownership and Promotion](https://www.kairolang.org/docs/language/tether-promotion/)
+- [Nullables](https://www.kairolang.org/docs/language/nullables/)
+- [Calling C and C++ from Kairo](https://www.kairolang.org/docs/language/c-cpp-calling/#pointers-and-references)

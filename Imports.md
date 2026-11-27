@@ -3,7 +3,7 @@
 
 The `import` statement brings names from other modules and external libraries into the current scope. Imports are how you access code defined in other files and C/C++ headers.
 
-See [Modules](/docs/language/modules/) for how files organize into module namespaces and how the module system resolves import paths.
+See [Modules](https://www.kairolang.org/docs/language/modules/) for how files organize into module namespaces and how the module system resolves import paths.
 
 ## Import Forms
 
@@ -27,13 +27,13 @@ Each import form looks in **exactly one place**:
 
 | Form | Looks in |
 |------|----------|
-| `import Foo` | the libraries and search directories: every [named library](/docs/language/modules/#naming-a-library), the working directory, every `-I` directory, `std` and `builtin` |
+| `import Foo` | the libraries and search directories: every [named library](https://www.kairolang.org/docs/language/modules/#naming-a-library), the working directory, every `-I` directory, `std` and `builtin` |
 | `import self::Foo` | the importing file's own directory |
 | `import module::Foo` | the importing file's [module root](#module-imports): the nearest directory, at or above it, that holds a `module.k` |
 
-In that one place, `Foo` is the file `Foo.k` or the [library entry](/docs/language/modules/#library-entry-files) `Foo/module.k`. If both exist there, the import is an error (R005E) naming the two; rename or remove one.
+In that one place, `Foo` is the file `Foo.k` or the [library entry](https://www.kairolang.org/docs/language/modules/#library-entry-files) `Foo/module.k`. If both exist there, the import is an error (R005E) naming the two; rename or remove one.
 
-A plain import never looks beside the importing file. Because the working directory is a search directory, a project compiled from its top directory (`kairo main.k`) reaches its top-level files with plain imports (`import router`), but a file in a subdirectory reaches the file next to it only as `import self::helpers`. A path that starts with a [library's name](/docs/language/modules/#naming-a-library) (`import geo::shapes`) resolves inside that library, and a file inside a library also reaches the library's files by their path in it (`import shapes`, from anywhere in the library).
+A plain import never looks beside the importing file. Because the working directory is a search directory, a project compiled from its top directory (`kairo main.k`) reaches its top-level files with plain imports (`import router`), but a file in a subdirectory reaches the file next to it only as `import self::helpers`. A path that starts with a [library's name](https://www.kairolang.org/docs/language/modules/#naming-a-library) (`import geo::shapes`) resolves inside that library, and a file inside a library also reaches the library's files by their path in it (`import shapes`, from anywhere in the library).
 
 Since an anchored import never consults the search directories, adding a file to a library or an `-I` directory can never change what `import self::x` or `import module::x` means, and a file beside the importer can never change what a plain `import x` means. Two different files answering one plain import from two search directories are an error at the import (R017E); the compiler never picks one.
 
@@ -75,7 +75,7 @@ import module::config             // project/config.k
 import module::net::socket        // project/net/socket.k
 ```
 
-`module::` starts at the importing file's **module root**: the nearest directory, at or above the file, that holds a `module.k`. It is the same directory that decides who shares `prot` declarations ([Visibility Scopes](/docs/language/modules/#visibility-scopes)), so a file reaches any file of its own module the same way from any depth. The `module.k` may be empty. A file with no `module.k` above it belongs to no module, and `import module::x` there is an error (R069E) that says so; add a `module.k`, or use `self::` for a file beside it.
+`module::` starts at the importing file's **module root**: the nearest directory, at or above the file, that holds a `module.k`. It is the same directory that decides who shares `prot` declarations ([Visibility Scopes](https://www.kairolang.org/docs/language/modules/#visibility-scopes)), so a file reaches any file of its own module the same way from any depth. The `module.k` may be empty. A file with no `module.k` above it belongs to no module, and `import module::x` there is an error (R069E) that says so; add a `module.k`, or use `self::` for a file beside it.
 
 ### Migrating from sibling-first imports
 
@@ -101,7 +101,7 @@ pub import std::collections     // re-exported to consumers
 prot import std::platform       // visible to sibling files in same library
 ```
 
-An import makes a name reachable, not visible: a name the imported file declares `priv` (or leaves unmarked outside a module), or `prot` in another [module](/docs/language/modules/#visibility-scopes), is an error where it is used (R047E for a bare name from `import m::*`, SC242E for `m::name`), with a fix-it that makes the declaration `pub`.
+An import makes a name reachable, not visible: a name the imported file declares `priv` (or leaves unmarked outside a module), or `prot` in another [module](https://www.kairolang.org/docs/language/modules/#visibility-scopes), is an error where it is used (R047E for a bare name from `import m::*`, SC242E for `m::name`), with a fix-it that makes the declaration `pub`.
 
 ### Re-export Pattern
 
@@ -197,7 +197,7 @@ The alias replaces the module name in the current scope. The original name (`mat
 
 Each `ffi` import names one header; write one line per header. The language string and the import, declaration or block it applies to must be on the same line. A list (`import {"a.h", "b.h"}`) is an error. The language string is a plain string literal (`"c"`, `"c++"`) with no prefix. The header path is a plain or a raw string (`r"C:\sdk\gl.h"`); a format or byte string is an error (S064E).
 
-C and C++ headers are imported via the [`ffi` keyword](/docs/language/c-cpp-calling/#the-ffi-keyword):
+C and C++ headers are imported via the [`ffi` keyword](https://www.kairolang.org/docs/language/c-cpp-calling/#the-ffi-keyword):
 
 ```kairo
 ffi "c++" import "graphics.hh"
@@ -234,7 +234,7 @@ ffi "c++" import "iostream"  // imported into cxx::std, not std
 
 A name a header brings into a namespace with a using-declaration is a member of that namespace, as in C++. `<cmath>` puts the C library's `sqrt` in `std` with `using ::sqrt;`, so `cxx::std::sqrt(x)` finds it.
 
-See [C/C++ Interop](/docs/language/c-cpp/) for the full FFI model.
+See [C/C++ Interop](https://www.kairolang.org/docs/language/c-cpp/) for the full FFI model.
 
 ## FFI Linkage Declarations
 
@@ -254,7 +254,7 @@ ffi "c++" {
 }
 ```
 
-Declarations inside an `ffi` block are parsed normally but stamped with C/C++ linkage. See [C/C++ Interop](/docs/language/c-cpp-calling/#constraints-and-safety) for details on FFI constraints and capabilities.
+Declarations inside an `ffi` block are parsed normally but stamped with C/C++ linkage. See [C/C++ Interop](https://www.kairolang.org/docs/language/c-cpp-calling/#constraints-and-safety) for details on FFI constraints and capabilities.
 
 ## Import Cycles
 
@@ -273,7 +273,7 @@ pub struct Tree { pub var root: unsafe *Node; pub var n: i32 }
 import tree::*          // Node arrives too, through tree's pub import
 ```
 
-A cycle compiles with a warning, [R001W](/docs/language/diagnostics/#r001w-import-cycle), on the import that closes it. The warning names the cycle and suggests moving the shared declarations into a third module. A file that imports itself gets the same warning, with a fix-it removing the import, since a file always sees its own declarations. `-fno-import-cycles` turns every cycle into the error R001E. See [Circular Dependencies](/docs/language/modules/#circular-dependencies).
+A cycle compiles with a warning, [R001W](https://www.kairolang.org/docs/language/diagnostics/#r001w-import-cycle), on the import that closes it. The warning names the cycle and suggests moving the shared declarations into a third module. A file that imports itself gets the same warning, with a fix-it removing the import, since a file always sees its own declarations. `-fno-import-cycles` turns every cycle into the error R001E. See [Circular Dependencies](https://www.kairolang.org/docs/language/modules/#circular-dependencies).
 
 ## Import Reference
 
@@ -295,10 +295,10 @@ Imports may form cycles; see [Import Cycles](#import-cycles).
 
 ## See also
 
-- [Modules](/docs/language/modules/)
-- [Circular Dependencies](/docs/language/modules/#circular-dependencies)
-- [Library Entry Files](/docs/language/modules/#library-entry-files)
-- [Module Visibility](/docs/language/modules/#module-visibility)
-- [C & C++ Interoperability](/docs/language/c-cpp/)
-- [The `ffi` keyword](/docs/language/c-cpp-calling/#the-ffi-keyword)
-- [Namespace mapping](/docs/language/c-cpp-calling/#namespace-mapping)
+- [Modules](https://www.kairolang.org/docs/language/modules/)
+- [Circular Dependencies](https://www.kairolang.org/docs/language/modules/#circular-dependencies)
+- [Library Entry Files](https://www.kairolang.org/docs/language/modules/#library-entry-files)
+- [Module Visibility](https://www.kairolang.org/docs/language/modules/#module-visibility)
+- [C & C++ Interoperability](https://www.kairolang.org/docs/language/c-cpp/)
+- [The `ffi` keyword](https://www.kairolang.org/docs/language/c-cpp-calling/#the-ffi-keyword)
+- [Namespace mapping](https://www.kairolang.org/docs/language/c-cpp-calling/#namespace-mapping)

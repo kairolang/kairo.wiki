@@ -12,7 +12,7 @@ var count: i32? = null           // explicitly null
 
 `null` is a real value: the one constant of the empty type `null_t`. `Null<T>` has exactly two constructors, one from `null_t` and one from `T`, and every implicit conversion to `T?` is one of them: `var c: i32? = 5` constructs from the `i32`, `= null` from the `null_t`. A bare `null` is only ever a nullable's null: it never converts to a pointer, so `var p: unsafe *i32 = null` is a compile error. The null raw pointer is spelled `&null` (see [Pointers and nullability](#pointers-and-nullability)).
 
-The storage depends on `T`. A nullable [safe pointer](#pointers-and-nullability) is the pointer itself, the same size, with `0x0` meaning null. A nullable closed [enum](/docs/language/enums-plain/#closed-and-open-enums) is the enum itself, with a value it does not declare meaning null. Every other `T?` stores the value and a presence flag, so `bool?` is two bytes; a one-byte `bool?` is planned ([Status](/docs/status/#not-compiled-yet)). `Null` is not writable as a type name in Kairo; the `?` suffix is the only spelling (see [Type System](/docs/language/type-system/#nullable-types-in-the-type-system)). From C++ it is `::builtin::Null<T>`; see [Using Kairo in C++](/docs/language/c-cpp-exposing/#nullables-across-the-boundary).
+The storage depends on `T`. A nullable [safe pointer](#pointers-and-nullability) is the pointer itself, the same size, with `0x0` meaning null. A nullable closed [enum](https://www.kairolang.org/docs/language/enums-plain/#closed-and-open-enums) is the enum itself, with a value it does not declare meaning null. Every other `T?` stores the value and a presence flag, so `bool?` is two bytes; a one-byte `bool?` is planned ([Status](https://www.kairolang.org/docs/status/#not-compiled-yet)). `Null` is not writable as a type name in Kairo; the `?` suffix is the only spelling (see [Type System](https://www.kairolang.org/docs/language/type-system/#nullable-types-in-the-type-system)). From C++ it is `::builtin::Null<T>`; see [Using Kairo in C++](https://www.kairolang.org/docs/language/c-cpp-exposing/#nullables-across-the-boundary).
 
 ### Shorthand declaration
 
@@ -26,7 +26,7 @@ var *p? = &k                     // (*i32)?: combines with the pointer shorthand
 // var x? = null                 // compile error: no underlying type to infer
 ```
 
-A declaration that infers a nullable type without the `?` gets a warning, with a fix-it that adds it: `var n = find()` with `find() -> i32?` reads like a plain value, so the compiler asks for `var n? = find()`. See [Declaration Shorthands](/docs/language/variables/#declaration-shorthands).
+A declaration that infers a nullable type without the `?` gets a warning, with a fix-it that adds it: `var n = find()` with `find() -> i32?` reads like a plain value, so the compiler asks for `var n? = find()`. See [Declaration Shorthands](https://www.kairolang.org/docs/language/variables/#declaration-shorthands).
 
 ### Null checking
 
@@ -52,7 +52,7 @@ user.name   // compile error: user has not been null-checked
 
 ### Narrowing
 
-The compiler tracks, at every point in a function, whether each nullable variable or field path (`user`, `req.body`, `a.b.c`) is **known non-null**, **known null**, or **maybe null**. A known non-null nullable is used as its `T` directly, with no syntax at the use. Reading the value of a maybe-null or known-null one (member access, a dereference, an operator, a cast, a range bound, a subscript index or stored value, the left of `in`, a `match` scrutinee, passing it where a `T` is expected) is a compile error, in every build mode. No mode inserts a hidden check; the null path is always written in the source. Uses that do not need the value are fine in any state: assigning it, passing it to a `T?` parameter, a cast to a nullable type (`x as i64?` converts the value and keeps null; see [Casting](/docs/language/casting/#nullable-to-nullable)), and `?`, `== null`, `??`, `?.`, `===`, `unwrap!()`.
+The compiler tracks, at every point in a function, whether each nullable variable or field path (`user`, `req.body`, `a.b.c`) is **known non-null**, **known null**, or **maybe null**. A known non-null nullable is used as its `T` directly, with no syntax at the use. Reading the value of a maybe-null or known-null one (member access, a dereference, an operator, a cast, a range bound, a subscript index or stored value, the left of `in`, a `match` scrutinee, passing it where a `T` is expected) is a compile error, in every build mode. No mode inserts a hidden check; the null path is always written in the source. Uses that do not need the value are fine in any state: assigning it, passing it to a `T?` parameter, a cast to a nullable type (`x as i64?` converts the value and keeps null; see [Casting](https://www.kairolang.org/docs/language/casting/#nullable-to-nullable)), and `?`, `== null`, `??`, `?.`, `===`, `unwrap!()`.
 
 A nullable of a generic parameter or an associated type (`T?`, `T::Item?`) narrows as a concrete one does; an unproven such argument is SC265E in the generic body.
 
@@ -130,7 +130,7 @@ while node? {
 
 Besides an assignment, anything that can write the variable where the compiler cannot see the value:
 
-- passing it to an [`@inout`](/docs/language/functions-parameter-modes/) parameter;
+- passing it to an [`@inout`](https://www.kairolang.org/docs/language/functions-parameter-modes/) parameter;
 - writing through a non-`const` pointer to it, or to anything that contains it, or passing such a pointer to a function (see [Closures and stored pointers](#closures-and-stored-pointers));
 - for a field path such as `foo.data`: any of the above on `foo`, and any method call that takes `foo` as mutable `self`. The call can change `foo`'s fields, not make `foo` itself null, so a nullable `foo` that was checked stays non-null.
 
@@ -152,7 +152,7 @@ if c? { use(c.value) }
 
 #### Closures and stored pointers
 
-A [closure](/docs/language/closures/) that captures by copy needs no special care: its copy starts in the state the variable had when the closure was made, unless the closure assigns its copy, which keeps its value from one call to the next. Inside a closure that captures `x` by pointer, `*x` is checked like any other nullable: `if (*x)? { use((*x).value) }` narrows it. It starts out maybe null, since the closure can run at any point, and any call, or a write through another pointer, makes it maybe null again, because anything else holding a pointer to `x` could change it. A closure that captures by non-`const` pointer, or a pointer value such as `var *p = &x`, can write `x` behind the compiler's back, so the compiler follows it:
+A [closure](https://www.kairolang.org/docs/language/closures/) that captures by copy needs no special care: its copy starts in the state the variable had when the closure was made, unless the closure assigns its copy, which keeps its value from one call to the next. Inside a closure that captures `x` by pointer, `*x` is checked like any other nullable: `if (*x)? { use((*x).value) }` narrows it. It starts out maybe null, since the closure can run at any point, and any call, or a write through another pointer, makes it maybe null again, because anything else holding a pointer to `x` could change it. A closure that captures by non-`const` pointer, or a pointer value such as `var *p = &x`, can write `x` behind the compiler's back, so the compiler follows it:
 
 - calling a closure that captured `x` by pointer, or writing through `p`, makes `x` maybe null;
 - once that closure or pointer escapes (passed to a function that can keep it, stored in a field, a global or a container, or returned), **every** call from then until `x` goes out of scope makes `x` maybe null, since any call might run it. A check still narrows `x` until the next call.
@@ -186,11 +186,11 @@ fn report() {
 
 ### Matching on a nullable
 
-A [`match`](/docs/language/pattern-matching/#matching-a-nullable) on a `T?` must answer `case null` first; every later arm, `default` included, sees the value as non-null, and `case var v` binds the unwrapped `T`. A match on a nullable already proven non-null matches its `T` and needs no `case null`; a first `case null` arm there is accepted and never runs.
+A [`match`](https://www.kairolang.org/docs/language/pattern-matching/#matching-a-nullable) on a `T?` must answer `case null` first; every later arm, `default` included, sees the value as non-null, and `case var v` binds the unwrapped `T`. A match on a nullable already proven non-null matches its `T` and needs no `case null`; a first `case null` arm there is accepted and never runs.
 
 ### Safe access (`?.`)
 
-The [`?.` operator](/docs/language/operators/#null-safe-access) calls a method or accesses a member only if the value is non-null. If it is null, nothing to the right of `?.` is evaluated and the whole expression is null, so its type is the member's type made nullable:
+The [`?.` operator](https://www.kairolang.org/docs/language/operators/#null-safe-access) calls a method or accesses a member only if the value is non-null. If it is null, nothing to the right of `?.` is evaluated and the whole expression is null, so its type is the member's type made nullable:
 
 ```kairo
 var config? = load_config()
@@ -216,7 +216,7 @@ var port = env_port() ?? file_port() ?? 80 // i32
 
 ### Null-aware equality (`===`)
 
-`a === b` is true when both are non-null and their values are equal: `(a? && b?) && a == b`. A non-nullable operand needs no test, so `a === 5` is `a? && a == 5`. The `==` is the values' own, a user `op ==` included. On nullable pointers it compares what they point to, one level down. In a [generic](/docs/language/generics/#type-parameter-constraints) body, `===` on a `T?` compares with the `op ==` a bound on `T` declares (without one it is an error), and a `T` is never a pointer there: a `*i32` passed as `T` is compared as an address by its `==`; write `(*T)?` to compare pointees. At least one operand must be nullable, and `x === null` is an error (it is never true; write `!x?`). Like the conjunction it reads as, a true `a === b` narrows both: in `if a === b { ... }`, `a` and `b` are non-null. See [Operators](/docs/language/operators/#comparison).
+`a === b` is true when both are non-null and their values are equal: `(a? && b?) && a == b`. A non-nullable operand needs no test, so `a === 5` is `a? && a == 5`. The `==` is the values' own, a user `op ==` included. On nullable pointers it compares what they point to, one level down. In a [generic](https://www.kairolang.org/docs/language/generics/#type-parameter-constraints) body, `===` on a `T?` compares with the `op ==` a bound on `T` declares (without one it is an error), and a `T` is never a pointer there: a `*i32` passed as `T` is compared as an address by its `==`; write `(*T)?` to compare pointees. At least one operand must be nullable, and `x === null` is an error (it is never true; write `!x?`). Like the conjunction it reads as, a true `a === b` narrows both: in `if a === b { ... }`, `a` and `b` are non-null. See [Operators](https://www.kairolang.org/docs/language/operators/#comparison).
 
 ### Force unwrap
 
@@ -226,7 +226,7 @@ var port = env_port() ?? file_port() ?? 80 // i32
 var x = unwrap!(maybe_value)   // aborts the program if null
 ```
 
-`unwrap!(x)` reads as `if x? => x else <abort>`. On null it writes a message naming the expression and its source location to stderr (`unwrap!(maybe_value) on null at /home/me/app/main.k:12:13`: the source file's full path, line and column), then aborts the process (like C++ `std::abort`). Since the program cannot continue past a null, `x` itself is known non-null after `unwrap!(x)`, and on a variable or field `unwrap!(x)` is that variable: `unwrap!(cfg).port = 80` writes `cfg`'s value. `unwrap!` on a value that cannot be null is a compile error. It is not a [panic](/docs/language/panic/): nothing can catch it, so it needs no `try` and no `panic` specifier, and it is not part of a function's panic set. Use it where a null value means the program itself is wrong; where null is an outcome to handle, use `if x?`, `??` or `?.`.
+`unwrap!(x)` reads as `if x? => x else <abort>`. On null it writes a message naming the expression and its source location to stderr (`unwrap!(maybe_value) on null at /home/me/app/main.k:12:13`: the source file's full path, line and column), then aborts the process (like C++ `std::abort`). Since the program cannot continue past a null, `x` itself is known non-null after `unwrap!(x)`, and on a variable or field `unwrap!(x)` is that variable: `unwrap!(cfg).port = 80` writes `cfg`'s value. `unwrap!` on a value that cannot be null is a compile error. It is not a [panic](https://www.kairolang.org/docs/language/panic/): nothing can catch it, so it needs no `try` and no `panic` specifier, and it is not part of a function's panic set. Use it where a null value means the program itself is wrong; where null is an outcome to handle, use `if x?`, `??` or `?.`.
 
 ### Const interaction
 
@@ -254,7 +254,7 @@ var ptr: *i32 = &x
 var bad: *i32 = &null  // compile error: *T is non-null
 ```
 
-To represent a pointer that might not exist, use `*T?`, a nullable pointer. It reads as `(*T)?`, not as a pointer to a nullable, which is `*(T?)` (see [Pointers](/docs/language/pointers/#pointers-and-nullable-types)). It is one pointer wide, with null stored as `0x0`, and supports `?`, `?.`, `?->`, `??`, `===` and `unwrap!()`:
+To represent a pointer that might not exist, use `*T?`, a nullable pointer. It reads as `(*T)?`, not as a pointer to a nullable, which is `*(T?)` (see [Pointers](https://www.kairolang.org/docs/language/pointers/#pointers-and-nullable-types)). It is one pointer wide, with null stored as `0x0`, and supports `?`, `?.`, `?->`, `??`, `===` and `unwrap!()`:
 
 ```kairo
 var ptr: *i32? = find_pointer()
@@ -276,15 +276,15 @@ if raw != &null {
 }
 ```
 
-See [Pointers](/docs/language/pointers/) for the full pointer model and how [Tether](/docs/language/tether/) tracks pointer provenance.
+See [Pointers](https://www.kairolang.org/docs/language/pointers/) for the full pointer model and how [Tether](https://www.kairolang.org/docs/language/tether/) tracks pointer provenance.
 
 ## See also
 
-- [Variables & Bindings](/docs/language/variables/)
-- [Pointers](/docs/language/pointers/)
-- [Panic](/docs/language/panic/)
-- [Tether](/docs/language/tether/)
-- [Pattern Matching](/docs/language/pattern-matching/)
-- [ADT Enums](/docs/language/enums-adt/)
-- [Nullable to Non-Nullable](/docs/language/casting/#nullable-to-non-nullable)
-- [Nullable Types in the Type System](/docs/language/type-system/#nullable-types-in-the-type-system)
+- [Variables & Bindings](https://www.kairolang.org/docs/language/variables/)
+- [Pointers](https://www.kairolang.org/docs/language/pointers/)
+- [Panic](https://www.kairolang.org/docs/language/panic/)
+- [Tether](https://www.kairolang.org/docs/language/tether/)
+- [Pattern Matching](https://www.kairolang.org/docs/language/pattern-matching/)
+- [ADT Enums](https://www.kairolang.org/docs/language/enums-adt/)
+- [Nullable to Non-Nullable](https://www.kairolang.org/docs/language/casting/#nullable-to-non-nullable)
+- [Nullable Types in the Type System](https://www.kairolang.org/docs/language/type-system/#nullable-types-in-the-type-system)
