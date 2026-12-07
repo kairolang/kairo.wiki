@@ -62,7 +62,7 @@ This pattern keeps the class body small and readable as an API surface, with imp
 - **Default arguments** must appear on the in-class declaration, not the out-of-line definition.
 - Parameter names may differ between declaration and definition; the definition's names are used in the body.
 
-A member of a C++ class, or a function in a C++ namespace, that an imported header declares can be defined in Kairo the same way (`fn Widget::get(self) -> i32 { ... }`, `static fn Widget::make() -> ...`, `fn ns::f(...)`). The definition is the C++ declaration's: C++ code that calls it runs the Kairo body. Constructors, destructors and members of class templates can't be defined this way yet.
+A member of a C++ class, or a function in a C++ namespace, that an imported header declares can be defined in Kairo the same way (`fn Widget::get(self) -> i32 { ... }`, `fn ns::Widget::get(self) -> i32 { ... }`, `static fn Widget::make() -> ...`, `fn ns::f(...)`). The definition is the C++ declaration's: C++ code that calls it runs the Kairo body. Constructors, destructors, function templates and members of class templates can't be defined this way yet ([SC116E](https://www.kairolang.org/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported)); write their definitions in C++.
 
 ## Generic classes
 
@@ -86,6 +86,8 @@ fn <T> Vec<T>::push(self, value: T) {
 
 fn <T> Vec<T>::get(const self, i: usize) -> T = self.data[i]
 ```
+
+The qualifier names every type parameter of the class, in the class's order and with the class's names, and the same names are declared after `fn`. A method with type parameters of its own lists them after the class's: `fn <T, U> Vec<T>::first_as(const self, u: U) -> U`. Leaving out the `<T>` after `fn`, naming a different number of parameters, or naming them differently is a compile error.
 
 ## Operators, constructors, destructors
 

@@ -54,9 +54,10 @@ fn lerp(a: f64, b: f64, t: f64) const -> f64 {
 
 Because the optimizer acts on the promise without looking, the compiler checks it. A const function must return a value (on a function without a result the promise means nothing, and the compiler offers to remove it), must not be `-> !` or `@unwind`, and its result type must not own memory (a `string`, a vector, a record holding one). In its body these are errors:
 
-- reading or writing a global or `static` variable (an [`eval`](https://www.kairolang.org/docs/language/eval/) constant is a compile-time value, not memory, and is allowed);
+- reading or writing a global or `static` variable, a `static` field of a class or struct included (an [`eval`](https://www.kairolang.org/docs/language/eval/) constant is a compile-time value, not memory, and is allowed);
 - dereferencing a pointer: `*p`, `p->field`, or indexing a pointer with `p[i]`;
-- reading a parameter passed by reference: `@inout`, `@move`, or a `const` parameter of a class or struct type. A by-value parameter is a copy and may be read, fields included;
+- reading a parameter passed by reference: `@inout`, `@move`, a `const` parameter of a class or struct type, or a fixed array (`const xs: [T; N]` is the caller's array). A by-value parameter is a copy and may be read, fields included;
+- reading a field that is a C++ reference (an `int&` member of an imported record): it reads the object the reference refers to;
 - calling a function that is not itself const, an `eval fn` or a side-effect-free compiler intrinsic (a hint such as `__builtin_expect` or `__builtin_unpredictable`, or a bit intrinsic: `__builtin_ctz`, `__builtin_clz`, `__builtin_popcount`, `__builtin_bswap`, `__builtin_rotl`, `__builtin_rotr`; not `__builtin_trap` or the memory and atomic intrinsics). A user operator is a call too, including the two you do not write as one: the `@implicit op as` an implicit conversion runs, and the `op ==` a `match` pattern runs when it compares a value against a constant. A call through a function value or an interface requirement is always an error;
 - making a value that owns memory: a `string` (a string literal or an f-string included), a vector or a map, a local of such a type, or a by-value copy of one passed to another function;
 - anything that can stop the program instead of returning: `assert`, `unwrap!`, an asserting downcast, `crash!()`;
@@ -206,7 +207,9 @@ When a definition follows a forward declaration, the two must match exactly:
 
 Parameter names may differ; the definition's names are used in the body. So may the names of generic parameters: `fn <T impl Graph> g(x: T) -> i32` and a later `fn <U impl Graph> g(x: U) -> i32 { ... }` are one function. Their bounds may not: a declaration and its definition must name the same bounds for each generic parameter. (Two generic functions that both have bodies and differ only in their bounds are two overloads.) Defaults are not part of the match: each parameter's default may be written on any one declaration, and it applies to every call (see [Defaults apply to the whole function](https://www.kairolang.org/docs/language/functions-parameters/#defaults-apply-to-the-whole-function)).
 
-A mismatch in any other element is a compile error.
+A declaration whose parameter types differ from the definition's declares another overload; a mismatch in any other element is a compile error. When a declaration without a body has no definition in its file, and a function of the same name defined there differs from it only in pointer nullability or `const` (`p: *T` against `p: *T?`), the compiler warns at the declaration (SC001W): a call that picks the declaration has no definition to link to. `@no_warn(SC001W)` keeps a pair that is meant to be two overloads.
+
+An `eval` function and a member template need their body wherever they are used. A use of one that no file of the program defines is an error at the use, with a note at the declaration.
 
 ## Calling conventions
 

@@ -187,6 +187,8 @@ extend <T> Wrap<Box<T>> {
 
 `Wrap<Box<i32>>` has `unbox`; `Wrap<i32>` does not.
 
+A type alias an `extend` block declares is a member type of each instance its target pattern matches, named in a type path like a body's own: with `extend <T> Wrap<Box<T>> { type U = T }`, `Wrap<Box<i32>>::U` is `i32`. An instance the pattern does not match has no such member (`Wrap<i32>::U` is R025E). The block's bounds are checked at the use, as for a method: with `extend <T impl Named> Bag<T>` declaring `type G`, `Bag<i32>::G` is SC162E at the member when `i32` does not conform.
+
 Constraints on an extension's parameters are written with `impl`, `derives`, or a [`requires` clause](https://www.kairolang.org/docs/language/requires/):
 
 ```kairo
@@ -419,6 +421,10 @@ extend Color impl Draw {
     }
 }
 ```
+
+The blocks of one type in one file share one member list: declaring the same member in two of them is an error (R041E), as it is inside one block.
+
+Extensions of `V<*T>` and `V<unsafe *T>` extend one class in C++: a member both declare with one signature is an error (R052E). Members with different names coexist, and each applies only to its own pointer kind.
 
 ---
 

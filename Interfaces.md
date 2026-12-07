@@ -86,7 +86,7 @@ See [Extends](https://www.kairolang.org/docs/language/extends/) for the full `ex
 
 ### Declared `impl` is checked at its clause
 
-A class, struct or union that declares `impl I`, and an `extend X impl I`, is checked where it is declared. A requirement of `I`, or of an interface `I` derives, that the type does not meet is SC162E at the `impl` clause, with a note at each missing requirement and a fix-it that inserts a stub for each missing method. A member of the right name with another signature gets a note instead of a stub. When only associated types are missing, the error is SC161E.
+A class, struct or union that declares `impl I`, and an `extend X impl I`, is checked where it is declared. A requirement of `I`, or of an interface `I` derives, that the type does not meet is SC162E at the `impl` clause, with a note at each missing requirement and a fix-it that inserts a stub for each missing method. A member of the right name with another signature gets a note instead of a stub. When only associated types are missing, the error is SC161E. A supplied type that misses an associated type's bound only because the member is `priv` gets the same note and `pub` fix-it as SC162E.
 
 ```kairo
 interface Shape {
@@ -225,6 +225,8 @@ class RoadMap impl Graph {
     fn edges(const self, n: CityId) -> [Road] { ... }
 }
 ```
+
+A header (`class <E impl Item> Box`, `extend <E impl Item> X<E> impl Iterator`) is outside the body: its names are looked up from the scope around the declaration, so a body's own `type Item` never answers a bound or an impl list.
 
 Inside the interface (and inside a conforming type's body), name it `Self::Node`; a bare `Node` resolves too, but warns, with a fix-it that inserts `Self::`. A generic body names it through its parameter: `T::Node`. Associated types can carry bounds, and can themselves be generic:
 

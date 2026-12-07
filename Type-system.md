@@ -181,7 +181,7 @@ The following conversions are all explicit (require `as`):
 - [Base-to-derived pointer (downcast)](https://www.kairolang.org/docs/language/casting/#downcasting-base-to-derived)
 - Any pointer to a different pointer type
 - Integer narrowing or float-to-integer
-- Slice to vector (`[T]::from_slice(s)`; it allocates)
+- Slice to vector (`s as [T]` or `s.to_vec()`; it allocates)
 
 ---
 

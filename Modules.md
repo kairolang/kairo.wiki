@@ -80,6 +80,8 @@ utils::io::read_file("data.txt")     // from utils/io.k
 // utils::internal::...              // compile error: not exported
 ```
 
+An entry file re-exports a C or C++ header the same way: `pub ffi "c" import "zlib.h"` in `module.k` lets consumers write `utils::compress(...)`.
+
 The library entry file is the public face of the library. Use it to re-export submodules, hide internal organization, and present a clean API boundary.
 
 ## Search Directories and Library Names
@@ -106,7 +108,9 @@ import geo::shapes      // vendor/geometry/shapes.k
 
 Every file under the directory is `geo::<directories>::<file>`, whether it is imported, compiled on its own (from any directory, including the library's own or one inside it), or included from C++: the compiler finds a file's library by walking up from the file to the nearest `module.k` that names one, past the working directory and any `-I` directory. So `kcc -c inner/x.k` run in `vendor/geometry`, `kcc -c x.k` run in `vendor/geometry/inner`, and an importer anywhere all agree that the file is `geo::inner::x`. A name can have several segments (`module acme::tools`).
 
-The standard library's name comes from the compiler, which registers `Lib/std` as `kairo::std` and lets source write `std` to reach it. `Lib/std/module.k` says `module kairo::std` as well, and the compiler checks that the two agree.
+The standard library's name comes from the compiler, which registers `Lib/std` as `kairo::std` and lets source write `std` to reach it. `Lib/std/module.k` says `module kairo::std` as well, and the compiler checks that the two agree. The `os` library, the host's own interfaces, is registered the same way: `Lib/os` is `kairo::os`, source writes `os`, and `--os-dir` names another copy. No prelude brings it in, and `--no-stdlib` leaves it available. An `import os::...` in a build with no `os` directory is an error that names the library and its flag.
+
+Inside `os`, a name is `os::<family>::<area>::<name>`. The family is the platform (`posix`, `linux`, `darwin`, `freebsd`, `netbsd`, `windows`, `windows_crt`, `wasi`), and the area is usually named after the C header that defines the name, as in `import os::linux::fcntl::AT_EMPTY_PATH`. A family module declares nothing itself: `import os::linux` brings in no names, and `linux::fcntl` is not reachable through it, so import the area. Each family directory has an `api.txt` that lists the C functions, macros and, for Linux, system calls of its headers, with the ones `os` binds marked `+`.
 
 The bare `module name` declaration is only allowed in a `module.k`, and only as its first declaration, which is the one the compiler reads the name from. Anywhere later in a `module.k`, or a second time, it is an error. In any other file it is an error that points at the block form, `module name { ... }`, which declares a [namespace](#module-namespaces) inside the file.
 
@@ -128,6 +132,8 @@ One module path must mean one file, so the compiler never chooses between two fi
 - A file and a library entry with one name in the place an import looks (`util.k` and `util/module.k`) are an error (R005E) at the import that reaches them. Rename or remove one.
 
 Giving the same directory twice (`-I inc -I inc`, or a symlink and the directory it points to) is not a collision, and neither is an `-I` naming the standard library's own directory.
+
+A file reached under two spellings in one compile (through a symlink to it or to a directory on its path, and through its real path) is one file and one module.
 
 Because a search directory has no name, several `-I .../include` directories do not collide with each other.
 
@@ -205,6 +211,8 @@ prot module platform {
 | `prot` | Every file of the declaring file's module |
 | `priv` | The declaring file only |
 
+A block's visibility covers everything in it: from another file, `pa::cache::f()` is SC242E at `cache` when `cache` is `priv`, even if `f` is `pub`. A `pub` declaration inside a `priv` module is out of reach from other files.
+
 A file's **module** is the directory tree under the nearest directory, at or above the file, that holds a `module.k`. The `module.k` does not have to name a library (an empty one is enough): it marks where a module starts. That directory is also the **module root** that [`import module::x`](https://www.kairolang.org/docs/language/imports/#module-imports) resolves from, so the files that share `prot` are exactly the files one `module::` path reaches. `prot` (protected) reaches every file anywhere under that directory, including subdirectories that have no `module.k` of their own; a deeper `module.k` starts a separate module. This is analogous to "package-private" in other languages.
 
 A file with no `module.k` above it belongs to no module, and its `prot` reaches only what `priv` reaches: the file itself (and, for a class member, the classes deriving from it). Using such a `prot` declaration from another file is the same error as using a `priv` one, with a warning (SC272W) on the use that says a `module.k` is missing to share it.
@@ -280,13 +288,13 @@ import std::io::println
 println("hello")
 ```
 
-[**Core language primitives**](https://www.kairolang.org/docs/language/primitives/) (`i32`, `string`, `bool`, `[T]`, etc.) and **built-in syntax** (`if`, `for`, `match`, etc.) are always available without any import. Only **standard library functions and types** (`std::io::println`, `std::mem::create`, `std::Shared`, etc.) require an explicit import.
+[**Core language primitives**](https://www.kairolang.org/docs/language/primitives/) (`i32`, `string`, `bool`, `[T]`, etc.) and **built-in syntax** (`if`, `for`, `match`, etc.) are always available without any import. Only **standard library functions and types** (`std::io::println`, `std::mem::destroy`, etc.) require an explicit import.
 
 See [Imports](https://www.kairolang.org/docs/language/imports/) for import syntax and the `pub import` pattern for re-exporting.
 
 ## Circular Dependencies
 
-Modules may import each other in a cycle: `a` imports `b` and `b` imports `a`, a longer chain, or a file that imports itself. A cycle compiles: every file on it sees the others' declarations and macros, functions may call each other across it, and a `pub import` on a cycle re-exports through it. The compiler warns on each cycle ([R001W](https://www.kairolang.org/docs/language/diagnostics/#r001w-import-cycle)), because a cycle hinders maintainability: no module on it can be read, built or tested without the others.
+Modules may import each other in a cycle: `a` imports `b` and `b` imports `a`, a longer chain, or a file that imports itself. A cycle compiles: every file on it sees the others' declarations and macros, functions may call each other across it, and a `pub import` on a cycle re-exports through it. The compiler warns on each cycle ([R058W](https://www.kairolang.org/docs/language/diagnostics/#r058w-import-cycle)), because a cycle hinders maintainability: no module on it can be read, built or tested without the others.
 
 ```kairo
 // a.k
@@ -294,11 +302,11 @@ import b::*
 pub fn fa(n: i32) -> i32 { return if n <= 0 => 0 else => fb(n - 1) + 1 }
 
 // b.k
-import a::*         // warning R001W: import cycle: a.k -> b.k -> a.k
+import a::*         // warning R058W: import cycle: a.k -> b.k -> a.k
 pub fn fb(n: i32) -> i32 { return fa(n) }
 ```
 
-`-fno-import-cycles` makes every import cycle an error (R001E) and stops the build. `-Werror` promotes the warning and `-w` silences it, as for any other warning.
+`-fno-import-cycles` makes every import cycle an error (R058E) and stops the build. `-Werror` promotes the warning and `-w` silences it, as for any other warning.
 
 **Break circular dependencies** by extracting shared declarations into a third module that both A and B import:
 

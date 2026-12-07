@@ -28,6 +28,8 @@ All integer types have a fixed, guaranteed size. An integer literal takes the ty
 | `usize` | Platform-dependent | Unsigned, pointer-width integer | `size_t` |
 | `isize` | Platform-dependent | Signed, pointer-width integer | `ptrdiff_t` |
 
+Kairo's own integers and floats (`i8` to `i128`, `u8` to `u128`, `f32`, `f64`) have one width on every target. C's types whose width follows the target are named in [`std::ctypes`](https://www.kairolang.org/docs/library/std/ctypes/): `ctypes::long` is `i64` where C's `long` is 64 bits and `i32` where it is 32 (Windows, 32-bit targets), and `ctypes::longdouble` is `f80`, `f64` or `f128` as the target's `long double` is.
+
 `i64` and `u64` are spelled as the target's `int64_t` / `uint64_t`, not hard-coded: `long` on 64-bit Linux and FreeBSD; `long long` on Windows, on every 32-bit target, and on Darwin (a 64-bit platform that still spells `int64_t` as `long long`). This keeps C++ name mangling and header signatures matching on every target.
 
 Integer literals default to signed. Use a type suffix to specify:
@@ -75,7 +77,7 @@ Extended-width integers are always stack-allocated they are value types, not hea
 
 ## Floating-Point
 
-All floating-point types except `f80` follow the IEEE 754 standard. A float literal takes the type expected by its context and must fit it. With no expected type the default is `f64`; only if the value does not fit `f64` does the compiler fall back to the smallest float type that can hold it, up to `f512`.
+All floating-point types except `f80` follow the IEEE 754 standard. A float literal takes the type expected by its context and must fit it. With no expected type the default is `f64`; only if the value does not fit `f64` does the compiler fall back to the smallest float type that can hold it, up to `f512`. A literal fits when its value, rounded to the type, is finite: `var h: f16 = 70000` is an error (SC075E), while `65519` rounds to `65504` and fits. A float literal that is too small for its type and rounds to zero is a warning (SC001W) that names the rounded value, with a fix-it: `var h: f16 = 1e-10` rounds to `0.0`. `f8e4m3` and `f8e5m2` literals keep their own overflow rule (below), and `f256` and `f512` literals are not range-checked.
 
 | Type | Size | Precision | C++ Equivalent |
 |---|---|---|---|
@@ -305,6 +307,14 @@ var p = "C:" r"\path"                // one literal, still compile-time
 ```
 
 Escapes in a string or character literal: `\n \r \t \v \f \a \b \' \" \\`, `\xHH` (two hex digits), `\uHHHH`, `\UHHHHHHHH` (up to U+10FFFF, no surrogates), and `\{` `\}` in f-strings. An octal escape (`\0`..`\377`) is accepted with a warning (S025W) that names the hex escape to write; octal belongs in byte strings. `\{` or `\}` outside an f-string is the brace, with a warning (S022W). Any other backslash sequence is an error.
+
+To put a literal brace in an f-string, escape it with a backslash. A doubled brace is not an escape: `{{` opens a hole whose expression starts with `{`.
+
+```kairo
+var n = 3
+var a = f"\{n\} = {n}"   // "{n} = 3"
+var b = f"{{n}}"        // a hole holding the set literal {n}, not the text "{n}"
+```
 
 `$`, a backtick, `\` outside a literal and DEL are not part of any token. A run of them is one error (S011E) where it reaches code; inside a macro argument that is stringified or dropped it is not an error, and `stringify!` spells it as written.
 
@@ -538,7 +548,7 @@ The full conversion rules between primitive types are covered in the [Conversion
 
 Literals are **untyped** until a type is assigned. Literal typing is not conversion and does not consult this lattice.
 
-1. If an expected type is available from context (annotation, parameter, return position, the other operand of a binop, aggregate element type), the literal takes that type directly, and the compiler checks the value fits. `var b: u8 = 42` is fine. `var b: u8 = 300` is an error at the literal, with the range in the diagnostic. The other operand of a binop gives its type whichever side the literal is on: `1 + b` and `b + 1` are both `u8` additions, and `300 + b` is the same error as `b + 300`. A shift's result is its left operand's type, so a literal on the left of `<<` / `>>` takes the expected type when there is one (`var m: u16 = 1 << n` is a `u16` shift) and otherwise the count's integer type (`1 << 4u8` is a `u8` shift). When both operands are untyped literals, neither gives the other a type and rule 2 applies (`1 << 4` is `i32`).
+1. If an expected type is available from context (annotation, parameter, return position, the other operand of a binop, aggregate element type), the literal takes that type directly, and the compiler checks the value fits. `var b: u8 = 42` is fine. `var b: u8 = 300` is an error at the literal, with the range in the diagnostic. The other operand of a binop gives its type whichever side the literal is on: `1 + b` and `b + 1` are both `u8` additions, and `300 + b` is the same error as `b + 300`. A shift's result is its left operand's type, so a literal on the left of `<<` / `>>` takes the expected type when there is one (`var m: u16 = 1 << n` is a `u16` shift) and otherwise the count's integer type (`1 << 4u8` is a `u8` shift). When both operands are untyped literals, neither gives the other a type: each has its rule-2 default and both take the wider of the two (`1 + 2` is `i32`, `1 + 3000000000` is `i64`, `1.0 + 1e400` and `1e400 + 1.0` are the float that holds `1e400`). An integer literal beside a float literal takes the float's default (`1.0 + 3000000000` is `f64`). The arms of an `if` that are all untyped literals join the same way. A shift is the exception: `1 << 4` is `i32`.
 2. With no expected type, the default is `i32` for integer literals and `f64` for float literals. Only if the value does not fit does the "smallest type that holds it" rule from [Integers](#integers) apply.
 
 Rule 1 comes first on purpose. If promotion fired unconditionally, `var x: u32 = 3000000000` would type the literal as `i64` before looking at the annotation, and then fail to narrow it. Expected-type-first removes that whole class of error.

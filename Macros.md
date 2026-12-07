@@ -111,6 +111,8 @@ pairs!(id, 7, 8)   // [ (id, 7), (id, 8) ]
 
 Two rules keep macro expansion from colliding with expression-level pack expansion in the output: a postfix `...` after an identifier that is not the macro's pack, or after a parenthesized run that never mentions the pack, passes through verbatim as target-language code. Expansion is single-level: a nested `...` inside a pattern is emitted verbatim.
 
+A trailing comma after the last argument is allowed.
+
 ### Macros as arguments
 
 Macros can be passed to other macros. The inner macro is expanded at the final substitution site:
@@ -211,6 +213,8 @@ module config {
 ---
 
 Import a macro by its `!` name: `import lib::MAX_RETRIES!`, or `import lib::{MAX_RETRIES!, f}`.
+
+Two wildcard imports that each bring a macro `m!` are allowed; a use of `m!` is then ambiguous (R016E). Import the one you mean by name, `import lib::m!`, which beats any wildcard.
 
 ## See also
 

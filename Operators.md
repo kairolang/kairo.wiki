@@ -22,6 +22,17 @@ Kairo's operators follow C-style precedence and semantics with a few additions: 
 
 Integer division truncates toward zero, matching C++.
 
+`%` takes integers only; `%` with a float operand is an error.
+
+A newline ends a statement, so an operator that continues an expression goes at the end of the line above, not at the start of the next one. A line that starts with `+` is a new statement (a unary plus), and the compiler warns that its result is unused (SC268W):
+
+```kairo
+var total = a +
+    b          // one statement
+var t2 = a
+    + b        // `var t2 = a`, then the statement `+ b` (SC268W)
+```
+
 The base of `^^` takes the expected type, the exponent may be any integer type, and the result has the base's type (`u64 ^^ u8` is `u64`, `f64 ^^ i32` is `f64`). A float exponent is an error.
 
 - `x ^^ 0` is `1`.
@@ -314,6 +325,7 @@ The form is `({ statements... expression })`. Its value and type are those of th
 - Locals declared inside are scoped to the block and destroyed at its closing brace.
 - `return`, `break` and `continue` inside the block jump out of it as they would anywhere else; `return` returns from the enclosing function.
 - The expected type reaches the last expression: in `var b: u8 = ({ 5 })` the literal is a `u8`.
+- The value is that of the last expression as an expression: a postfix `x++` yields the old value, and a compound assignment `x += 2` yields the new one. A statement expression written as a whole statement has no value.
 - The value is a copy. A statement expression cannot yield a fixed-size array, since arrays are not copied implicitly.
 - Inside the block, a newline ends a statement as it does in any block.
 
@@ -382,6 +394,8 @@ Named arguments follow the same rule: they run in the order written, not paramet
 `&&` and `||` are also left to right, with short-circuiting. See [Control Flow](https://www.kairolang.org/docs/language/control-flow/#short-circuit-evaluation).
 
 The same holds for every operator and every place: a binary operator's left operand runs before its right (`a() + b()` calls `a` first), a subscript's base before its index, and an initializer's fields in the order written. An assignment evaluates its target first, then the value, then stores: in `arr[i()] = v()`, `i()` runs before `v()`. A compound assignment evaluates its target once.
+
+A temporary created in a hole lives until the f-string's value is built, so `f"{*make().text_ptr()}"` reads a live object. The holes of an f-string run in order too, and each is read at its turn: a later hole that changes a value an earlier hole printed does not change that output. With `s` equal to `"a"`, `f"{s}{set_s()}{s}"` is `"a0bb"` when `set_s` sets `s` to `"bb"` and returns `0`. A `string` hole is read where it is, without a copy.
 
 This order is guaranteed, not an implementation detail. Code inside an imported C or C++ header (an inline function or a macro) keeps C++'s own rules. Keeping one side effect per statement is still easier to read.
 

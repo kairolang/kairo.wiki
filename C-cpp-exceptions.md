@@ -116,7 +116,7 @@ The expression form works the same way: `try checked_double(x) catch e: cxx::std
 
 `panic e` inside a C++ arm panics a copy of the caught exception (of the arm's type) as a Kairo error, raised at that `panic`.
 
-C++ exception arms need C++ exceptions: in a build with `-fno-exceptions`, or for a target with no OS where they default off, such an arm is an error ([SC001E](https://www.kairolang.org/docs/language/diagnostics/)), with a fix-it removing it.
+C++ exception arms need C++ exceptions: in a build with `-fno-exceptions`, or for a target with no OS where they default off, such an arm is an error ([SC220E](https://www.kairolang.org/docs/language/diagnostics/#sc220e-catch-of-the-c-exception-t-in-a-build-without-c-exceptions--fno-exceptions-or-a-target-with-no-os)), with a fix-it removing it.
 
 The exception can come from a C++ call several Kairo frames down, but every Kairo frame between the `throw` and the `catch` must let it through: mark each one [`@unwind`](https://www.kairolang.org/docs/language/attributes-builtin/#unwinding), or build with `-funwind`. A frame that is `noexcept` (the default) stops the exception by terminating the program, before the `catch` is reached. The frame holding the `try` itself does not need `@unwind`: the exception stops there.
 
@@ -154,6 +154,26 @@ fn main() -> i32 {
 ```
 
 Without `@unwind` on `relay`, the same program aborts with the C++ runtime's "terminating due to uncaught exception" message.
+
+The example, frame by frame:
+
+```mermaid
+sequenceDiagram
+    participant main as main (Kairo)
+    participant guard as guard (C++)
+    participant relay as relay (Kairo)
+    participant checked as checked (C++)
+    main->>guard: guard(relay, -4)
+    guard->>relay: relay(-4)
+    relay->>checked: checked(-4)
+    checked--)relay: throws
+    alt relay is @unwind (or built with -funwind, unless @no_unwind)
+        relay--)guard: the exception passes through relay
+        guard-->>main: guard catches it and returns -1
+    else relay is plain, or @no_unwind
+        relay->>relay: std::terminate, the program aborts
+    end
+```
 
 The flags:
 
@@ -221,7 +241,7 @@ try {
 
 - `::builtin::panic_error<E>` derives from `::builtin::panic_error_base`, which derives from `std::exception`, so `catch (const ::builtin::panic_error_base&)` catches any Kairo error and `catch (const std::exception&)` catches it too. Its `error` member holds the Kairo error value.
 - `what()` is the error's [`op panic`](https://www.kairolang.org/docs/language/operator-overloading/#op-panic) message (the type's own, or one an `extend` gives it) followed by its type and source location: `<message> [<ErrorType> at <file>:<line>:<col>]`, for example `missing config key 'port' [ConfigError at app.k:12:9]`. A type with no `op panic` (it is optional) gives just the type and location: `ConfigError at app.k:12:9`. The file is the source file's path as the compiler records it, its full path (`/home/me/app/app.k`). The string is built once, when the exception is constructed, and its copies share it.
-- The location is found only on ELF targets (Linux, the BSDs) so far; elsewhere `site(p)` has a null `file` and `what()` gives the type without a location. A C++ host linked against a Kairo `--shared` library sees only its own sites: an error raised inside the library has no location.
+- The location is found only on ELF targets (Linux, the BSDs) so far; elsewhere `site(p)` has a null `file` and `what()` gives the type without a location. A C++ host finds the sites of every Kairo shared library it has loaded.
 - `value_or_throw` takes the result by value: a temporary result's value or error is moved out, a named one's is copied. An error type that can only be moved works too; catch its `panic_error<E>` by reference.
 - `panic_error_base`, `panic_error<E>` and `value_or_throw` exist only where the C++ is compiled with exceptions; the value API is always there.
 

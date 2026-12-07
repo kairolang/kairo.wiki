@@ -30,7 +30,7 @@ delete p;   // runs Kairo's destructor, then returns memory to Kairo's global al
 
 This works because Kairo defines the class, and therefore the [destructor](https://www.kairolang.org/docs/language/classes-lifecycle/#destructors---op-finally). `~MyKairoClass` performs Kairo's destruction semantics; C++'s `delete` sequences destructor-then-deallocate, which is the same pair of operations Kairo spells as [`@destroy p`](https://www.kairolang.org/docs/language/classes-lifecycle/#freeing-memory). A block `@create` made may be freed by a C++ `delete`, and a block C++ `new` made may be freed by `@destroy`.
 
-The throwing `operator new` forms never return null and never throw: when memory runs out the program stops with `kairo: out of memory` (exit 134), as Kairo's own default out-of-memory hook does. The `std::nothrow_t` forms return null. One limit: a polymorphic type's deleting destructor lives in the module's own object, so a C++ `delete` through a base pointer with a virtual destructor frees with the global `::operator delete`.
+The throwing `operator new` forms never return null and never throw: when memory runs out the program stops with `kairo: out of memory` (exit 134), as Kairo's own default out-of-memory hook does. The `std::nothrow_t` forms return null.
 
 Pointer parameters and return values stay raw `*T`. There is no wrapper type, no ABI change, and no cost at the call boundary.
 
@@ -83,30 +83,30 @@ For code that wants Kairo's *own* allocations to follow C++'s allocation path, s
 @set_global_allocator(core::CxxNewAllocator)
 ```
 
-This will be the unusual case, not the default. A global allocator that does exist is a class with the static allocator functions of `builtin::base::alloc` (`alloc`, `free`, `resize`, `realloc`, `alloc_zeroed`). `@set_global_allocator` with such a class works and routes `create` and `destroy` (the functions behind `@create` and `@destroy`) through it. Like any [global allocator](https://www.kairolang.org/docs/language/allocators/#global-allocator) it is chosen once per program: one file sets it, and every file and library linked in follows.
+This will be the unusual case, not the default. A global allocator that does exist is a class with the static allocator functions of `builtin::base::alloc` (`alloc`, `free`, `resize`, `realloc`, `alloc_zeroed`). `@set_global_allocator` with such a class works and routes `@create` and `@destroy` through it. Like any [global allocator](https://www.kairolang.org/docs/language/allocators/#global-allocator) it is chosen once per program: one file sets it, and every file and library linked in follows.
 
 ### Ownership annotations in generated headers
 
 > [!NOTE]
-> Not yet: no emitted declaration carries these attributes today, and the `kairo_alloc` / `kairo_free` functions below are the intended shape, not names that exist. The same holds for the lifetime annotations further down.
+> The headers of 0.3.2 carry none of the attributes in this section. No emitted declaration has `ownership_returns`, `ownership_takes`, `[[clang::lifetimebound]]` or the `[[gsl::Owner]]` / `[[gsl::Pointer]]` pair, and no header declares `kairo_alloc` or `kairo_free`.
 
-Declarations emitted for the C++ side are to carry Clang's ownership attributes, tagged with the Kairo allocator identity:
+The planned shape tags declarations emitted for the C++ side with Clang's ownership attributes, keyed to the Kairo allocator identity:
 
 ```cpp
 void *kairo_alloc(size_t) __attribute__((ownership_returns(kairo_global)));
 void  kairo_free(void *)  __attribute__((ownership_takes(kairo_global, 1)));
 ```
 
-Clang's static analyzer (`MallocChecker`) uses these to flag mismatched allocation and deallocation across the boundary. Because `kcc` controls the compiler invocation, this checking is available as a driver flag rather than requiring a separate `scan-build` step.
+Clang's static analyzer (`MallocChecker`) would use these to flag mismatched allocation and deallocation across the boundary. Because `kcc` controls the compiler invocation, the check would be a driver flag rather than a separate `scan-build` step.
 
 > [!NOTE]
 > The allocator identity string is part of the interop contract and is pinned in the ABI specification. Both sides must agree on it.
 
-Kairo's own semantic analysis enforces the same rule independently and produces a Kairo-quality diagnostic. The Clang attributes exist so that C++ consumers benefit too.
+Kairo's own semantic analysis enforces the same rule independently and produces a Kairo-quality diagnostic. The attributes would let C++ consumers benefit too.
 
 ### Lifetime annotations
 
-Emitted declarations are to carry `[[clang::lifetimebound]]` and the `[[gsl::Owner]]` / `[[gsl::Pointer]]` pair where the Kairo side can prove the relationship. Unlike the ownership attributes, these are diagnosed during ordinary compilation via `-Wdangling`, so a lifetime relationship proven on the Kairo side becomes a real compile-time warning on the C++ side.
+Where the Kairo side can prove the relationship, emitted declarations would carry `[[clang::lifetimebound]]` and the `[[gsl::Owner]]` / `[[gsl::Pointer]]` pair. These are diagnosed during ordinary compilation via `-Wdangling`, so a lifetime relationship proven on the Kairo side becomes a compile-time warning on the C++ side.
 
 ## See also
 

@@ -17,7 +17,7 @@ A Kairo pointer handed to C++ has its allocation's epoch frozen pessimistically:
 
 ### Smart-pointer and reference parameters
 
-C++ functions using [smart-pointer or reference types](https://www.kairolang.org/docs/language/c-cpp-calling/#pointers-and-references) map automatically and require no `unsafe`:
+Tether is not in 0.3.2, and the `std::Unique`, `std::Shared` and `std::Weak` types in the table below are not in the standard library yet. This is the intended mapping for C++ functions using [smart-pointer or reference types](https://www.kairolang.org/docs/language/c-cpp-calling/#pointers-and-references), which then require no `unsafe`:
 
 | C++ type             | Kairo Tether type            | Requires `unsafe` |
 |----------------------|---------------------------|-------------------|
@@ -29,11 +29,24 @@ C++ functions using [smart-pointer or reference types](https://www.kairolang.org
 
 A mismatch between Tether's promotion and the C++ signature is a compile error.
 
-### Raw-pointer parameters and shallow analysis
+### Walking a C++ body
 
-C++ functions taking raw pointers (`T*`, `void*`) require an `unsafe` block; Tether does not track across the boundary. For raw FFI calls where the C++ source is visible via the imported header, Tether performs a **one-level** heuristic: if the function only dereferences the pointer without aliasing, storing, or forwarding it, the call may be classified safe without `unsafe`. The analysis does not recurse. If the body is not visible (forward-declared, compiled library), all raw-pointer parameters are opaque and `unsafe` is required.
+When a C or C++ callee's body is visible, Tether walks it once per parameter and records what the callee does with the argument. The same walk answers both questions Tether asks at the boundary: does the callee **retain** the argument beyond the call, and can the argument **cross** to another thread.
 
-Reading a C++ body is outside what Tether can prove, so a call classified safe this way rests on an **assumption**, not a proof: the build records it in its [unchecked assumptions](#unchecked-assumptions) as "`foo` treated as non-retaining by body inspection".
+The walk tracks the argument and anything loaded through it. A **sink** is:
+
+- an argument to a function with no visible body
+- a virtual or indirect call that receives it
+- a store to memory that outlives the call
+- inline assembly
+
+Dereferencing the argument, or calling it, is not a sink. The walk recurses into every visible callee and solves recursion as a fixpoint. An argument that reaches no sink is non-retained and thread-local for that call. An argument that reaches any sink is retained and crossing.
+
+The result is cached as the callee's summary. Reading a C++ body is outside what Tether can prove, so a call classified by the walk rests on an **assumption**, not a proof, and the build records it in its [unchecked assumptions](#unchecked-assumptions).
+
+### Raw-pointer parameters
+
+C++ functions taking raw pointers (`T*`, `void*`) require an `unsafe` block; Tether does not track across the boundary. Where the C++ body is visible, Tether [walks it](#walking-a-c-body): if the pointer reaches no sink, the call is classified safe without `unsafe`. If the body is not visible (forward-declared, compiled library), all raw-pointer parameters are opaque and `unsafe` is required.
 
 ---
 
@@ -63,14 +76,15 @@ Whole-program analysis cannot re-walk every callee at every call site. Each tran
 
 ### Summary contents
 
-A function's summary records four sections per pointer parameter and for the function's effect on reachable state:
+A function's summary records five sections per pointer parameter and for the function's effect on reachable state:
 
 - **Requires**: preconditions the caller must discharge before the call (e.g. *`ptr` in allocation, access `<=` 16 bytes*).
 - **Guarantees**: postconditions the caller may assume after the call (e.g. *`ptr` unchanged*).
 - **Preserves**: arguments and state the function provably does not mutate. Hoisting reads this: the `loop_bound == allocation_count` proof requires that an intervening call **Preserves** the size variable.
 - **Escapes**: what the function retains beyond its own frame (stores, returns, captures). Lifetime analysis reads this.
+- **Crosses**: per parameter, whether the argument can reach another thread: *local*, *crosses*, or *unknown*. [Threading](https://www.kairolang.org/docs/language/tether-threading/#callables-and-aliases-passed-into-c-and-c) reads this.
 
-`Escapes` defaults to *everything* and `Preserves` to *nothing* when analysis is incomplete: the summary fails **closed**. An incomplete summary costs precision (more residual, more checks or errors), never soundness.
+`Escapes` defaults to *everything*, `Preserves` to *nothing* and `Crosses` to *crosses* when analysis is incomplete: the summary fails **closed**. An incomplete summary costs precision (more residual, more checks or errors), never soundness.
 
 The caller-discharges-obligation model: when a pointer flows into a function, Tether consumes the summary rather than the body. If the caller has already proven the `Requires`, the checks are skipped; if it cannot, Tether emits one assertion before the call to establish the precondition. Tether does not need to look inside the callee.
 
@@ -99,8 +113,9 @@ This is what licenses emitting a bare `mov`. The full proof belongs in the Tethe
 
 Some facts Tether uses cannot be proven from Kairo source. Each one is recorded in a list the build emits next to its output, so the soundness claim for a program is exactly "safe, given these assumptions" and the assumptions are visible:
 
-- a raw-pointer C++ call classified safe by the [one-level body heuristic](#raw-pointer-parameters-and-shallow-analysis)
-- a function [declared single-threaded](https://www.kairolang.org/docs/language/tether-threading/#entry-from-c-and-c) although C++ can reach it
+- a C or C++ argument classified non-retained or thread-local by [walking the callee's body](#walking-a-c-body)
+- a function with an explicit `@relaxed` that Tether would otherwise lower to `@strict` (one C or C++ can reach: [exposed, a C++ virtual override, or a callable passed into C or C++](https://www.kairolang.org/docs/language/tether-threading/#entry-from-c-and-c)); `@relaxed` is the stated single-threaded contract
+- an import annotated as non-crossing
 - an `assume`/launder that transfers responsibility for a tainted pointer to the programmer
 
 An empty list means the proof covers the whole program.

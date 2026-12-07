@@ -7,6 +7,8 @@ How instances of a [class](https://www.kairolang.org/docs/language/classes/) are
 
 A destructor is written `fn op finally(self)`. It is the same idea as a standalone [`finally { }` block](https://www.kairolang.org/docs/language/control-flow/#standalone-finally-scope-exit): code that runs when the object's scope ends, on every way out of it.
 
+The destructor is always public: any code that holds a value destroys it. `pub fn op finally(self)` may be written; `priv` or `prot` on it is an error (S099E) with a fix-it that removes the keyword.
+
 ```kairo
 class Resource {
     var handle: unsafe *void
@@ -21,14 +23,16 @@ class Resource {
 }
 ```
 
-The old spelling `fn op delete(self)` is an error; the diagnostic carries a fix-it that renames it.
+`fn op delete(self)` is not a destructor and is an error; the diagnostic carries a fix-it that renames it.
 
 Destructors can be defaulted or deleted:
 
 ```kairo
 fn op finally(self) = default   // compiler-generated, memberwise destroy in reverse declaration order
-fn op finally(self) = delete    // prevent destruction (and therefore stack allocation)
+fn op finally(self) = delete    // prevent destruction: such a value is only held through a pointer
 ```
+
+A type whose destructor is deleted, or a C++ type whose destructor is deleted or not public, cannot be destroyed. A field, local, global, by-value parameter, return value or temporary of it is an error where it is written, and so is an array, a nullable, a tuple or a container of it. Hold it through a pointer, or take it as a `const` or `@inout` parameter.
 
 A destructor runs automatically at the end of the enclosing scope, in reverse declaration order. Kairo has no `delete` expression: running a destructor and freeing memory are separate steps, covered in [Freeing memory](#freeing-memory) below.
 
@@ -47,9 +51,26 @@ fn copy_log(path: string) {
 
 `x` holds no object after the call: reading it, calling a method on it or writing one of its fields is an error on every path the call can reach ([SC303E](https://www.kairolang.org/docs/language/diagnostics/#sc303e-a-local-is-used-after-finally)), and so is a second `finally()` on a path where the first already ran ([SC304E](https://www.kairolang.org/docs/language/diagnostics/#sc304e-a-local-is-finalized-twice)). The call may sit on some paths only, `if done { f.finally() }`: on the others the scope's end destroys `x` as usual.
 
-Assigning the whole local a new value, `f = File("next.txt")`, makes it usable again: the value is built in place, nothing old is destroyed or assigned, and the new object is destroyed at the scope's end or by another `finally()`. Writing part of it (`f.name = ...`) before that is still an error.
+Assigning the whole local a new value, `f = File("next.txt")`, makes it usable again: the value is built in place, nothing old is destroyed or assigned, and the new object is destroyed at the scope's end or by another `finally()`. Writing part of it (`f.name = ...`) before that is still an error.Writing part of it (`f.name = ...`) before that is still an error. On a path where a move left a moved-from object in it (a move that is not destructive), that object is destroyed first.
 
-`finally()` ends a local variable declared in the function or closure that calls it. On a parameter, `self`, a field, a global or a static it is an error, since their owner destroys them ([SC305E](https://www.kairolang.org/docs/language/diagnostics/#sc305e-finally-on-something-that-is-not-a-local)); on a local whose type has nothing to destroy (`i32`, a pointer, a class with no destructor) it does nothing and warns (SC305W). Not supported yet ([SC116E](https://www.kairolang.org/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported)): a fixed-size array, a local of an `eval fn`, the variable of a C-style `for`, and a call inside a `finally { }` block. In a generic function, `finally()` on a local of type `T` runs the destructor in each instance whose type has one and does nothing for a type without one.
+A local's states around `finally()`:
+
+```mermaid
+stateDiagram-v2
+    state "holds an object" as Holds
+    state "holds no object" as Empty
+    [*] --> Holds
+    Holds --> Empty : x.finally() runs the destructor
+    Empty --> Holds : the whole local is assigned a new value
+    Holds --> [*] : end of scope, the destructor runs
+    Empty --> [*] : end of scope, nothing runs
+    note right of Empty
+        Reading it, calling a method on it or writing a field is SC303E.
+        A second finally() is SC304E.
+    end note
+```
+
+`finally()` ends a local variable declared in the function or closure that calls it. On a parameter, `self`, a field, a global or a static it is an error, since their owner destroys them ([SC305E](https://www.kairolang.org/docs/language/diagnostics/#sc305e-finally-on-something-that-is-not-a-local)); on a local whose type has nothing to destroy (`i32`, a pointer, a class with no destructor) it does nothing and warns (SC305W). Not supported yet ([SC116E](https://www.kairolang.org/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported)): a fixed-size array, a local of an `eval fn`, the variable of a C-style `for`, a call inside a `finally { }` block, and a whole assignment inside a `finally { }` block to a local `finally()` may have ended. In a generic function, `finally()` on a local of type `T` runs the destructor in each instance whose type has one and does nothing for a type without one.
 
 A move out of a local of a Kairo MOVE class ends it too: a [move is destructive](https://www.kairolang.org/docs/language/moves/#destructive-moves) in the cases listed there (a plain function body, a whole local moved by value), so nothing is destroyed for the moved-from local at the end of its scope. In the other cases the moved-from object is destroyed as in C++. `finally()` on a moved-from local is the same error as any other use of a moved-from binding. A heap object is destroyed with `@destroy` (see [Freeing memory](#freeing-memory)). The destructor itself, `fn op finally(self)`, is unchanged.
 
@@ -189,6 +210,22 @@ A class also cannot declare two transfer constructors of the same kind, such as 
 | **NON_TRANSFER** | either transfer constructor `= delete` (canonically both) | Stack-only; cannot be assigned, copied, or moved |
 | **DEFAULT** | no transfer ctor declared | Derived from bases and fields (see above) |
 
+How a class gets its category:
+
+```mermaid
+flowchart TD
+    K["a class"] --> Q{"which transfer constructors does it declare?"}
+    Q -- "@copy" --> COPY["COPY"]
+    Q -- "@move" --> MOVE["MOVE"]
+    Q -- "either one = delete<br>(canonically both)" --> NT["NON_TRANSFER"]
+    Q -- "both @copy and @move,<br>not both = delete" --> ERR["compile error SC057E"]
+    Q -- "none (DEFAULT)" --> B1{"any base or field that<br>cannot be transferred?"}
+    B1 -- "yes" --> NT
+    B1 -- "no" --> B2{"any move-only base or field?"}
+    B2 -- "yes" --> MOVE
+    B2 -- "no, all COPY" --> COPY
+```
+
 A NON_TRANSFER class is the canonical scope guard:
 
 ```kairo
@@ -268,6 +305,24 @@ This implies a consistency rule: if the transfer ctor has a body and `op finally
 
 The converse is checked too. A defaulted `@copy` constructor requires every base and field to be copyable, and a defaulted `@move` requires every base and field to be movable or copyable. Otherwise it is a compile error ([SC129E](https://www.kairolang.org/docs/language/diagnostics/#sc129e-a-defaulted-transfer-constructor-cannot-be-generated)) naming the field. A transfer constructor with a body is exempt; it decides for itself how each field is transferred.
 
+### Defaulted moves of a class that releases an address
+
+A defaulted `@move` copies a pointer field and leaves the address in the moved-from value. When the class has a destructor with a body, that destructor runs on the moved-from value too, so every move that does not end the source's lifetime (a `@move` parameter, a local in a generic function, `std::move` through a pointer) would release the address twice. A defaulted `@move` is therefore a compile error in a class that:
+
+- has a destructor whose body is not empty, and
+- holds an address by value: a pointer field, safe (`*T`, `*T?`) or raw (`unsafe *T`), directly or inside a nullable, a fixed array, a tuple or a field whose type has no destructor of its own, or in a base.
+
+```kairo
+class Owner {
+    var node: *Node?
+
+    @move fn Owner(self, other: Self) = default   // error: leaves 'node' in the source
+    fn op finally(self) { if self.node? { @destroy self.node } }
+}
+```
+
+The error points at the field and at the destructor. Write the move constructor's body and reset the source, as `Buffer` does above. A non-nullable `*T` field cannot hold `&null`; declare it `*T?` so the move can reset it. A field whose type has a destructor releases what it holds itself and does not count, and an empty destructor body (`virtual fn op finally(self) { }` on a polymorphic base) releases nothing.
+
 ### Implicit-copy-with-custom-destructor warning
 
 A class with a custom destructor but no explicit `@copy` or `@move` transfer constructor compiles, but emits a warning. The class is implicitly copyable, and a custom destructor almost always means the class owns a resource silent copies of that resource cause double-free and aliasing bugs. The warning applies only when the class is actually copyable; a class that is move-only or non-transferable because of its fields does not get it.
@@ -278,12 +333,14 @@ class UniqueFile {
 
     fn op finally(self) { close_file(self.handle) }
     // warning: custom destructor with implicit copy constructor
-    //   help: declare as @move:
-    //           @move fn UniqueFile(self, other: Self) = default
+    //   help: declare as @move, with a body that resets the source's 'handle':
+    //           @move fn UniqueFile(self, other: Self) { ... }
     //   help: or make it non-transferable:
     //           @copy fn UniqueFile(self, const other: Self) = delete
 }
 ```
+
+The suggested `@move` is `= default` when the class holds no address its destructor could release. `UniqueFile` holds one in `handle`, so the suggestion is a written body: a defaulted move would be refused ([above](#defaulted-moves-of-a-class-that-releases-an-address)).
 
 ### Tether copy elision
 

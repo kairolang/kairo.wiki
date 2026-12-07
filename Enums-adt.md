@@ -147,6 +147,19 @@ The compiler generates a [destructor](https://www.kairolang.org/docs/language/cl
 
 An enum whose variants carry payloads follows the struct rule for lifecycle: its [category](https://www.kairolang.org/docs/language/classes-lifecycle/#lifecycle-categories) is the weakest of its payload fields' categories (COPY, then MOVE, then NON_TRANSFER), and it is trivially copyable or destructible only when every payload is. A plain enum is COPY.
 
+## Recursive enums
+
+A payload may hold a vector, a map or a set of its own enum. The container keeps its elements out of line, so the enum has a finite size:
+
+```kairo
+enum Op {
+    Inc,
+    Loop { body: [Op] },
+}
+```
+
+A payload that holds the enum itself, a nullable of it (`Op?`), a fixed array of it (`[Op; 2]`) or a generic record that stores it by value has no finite size and is an error (SC002E). Hold it through a pointer instead (`*Op`). An enum that holds a vector of itself is MOVE, like any enum with a MOVE payload field.
+
 ---
 
 ## Generic Enums

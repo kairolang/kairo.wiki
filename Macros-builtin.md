@@ -54,7 +54,7 @@ first!(rest!(a, b, c))   // b
 
 | Macro | Description |
 |---|---|
-| `file!` | Current file path as a string literal |
+| `file!` | Current file path as a string literal, after `--remap-path-prefix` |
 | `line!` | Current line number as an integer literal |
 | `column!` | Current column number as an integer literal |
 | `module_path!` | Current module path as a string literal |
@@ -79,13 +79,15 @@ eval if defined!(__wasm__) {
 
 The `compile_` prefix keeps these distinct from runtime logging: `compile_error!` aborts the build, it does not log.
 
+A diagnostic macro in an `eval if` branch is reported only if that branch is kept, so a guard like the one above fires only on the target it names.
+
 ## Code generation
 
 | Macro | Description |
 |---|---|
-| `include!(path)` | Paste file contents as tokens |
+| `include!(path)` | Paste file contents as tokens. Not yet supported: SC116E |
 | `embed_str!(path)` | File contents as a string literal |
-| `embed!(path)` | File contents as a byte array (`[byte]`) |
+| `embed!(path)` | File contents as a byte array (`[byte]`). Not yet supported: SC116E |
 | `unique_id!` / `unique_id!(tag)` | Generate a unique identifier |
 | `todo!(msg)` | Placeholder that crashes at runtime, with an optional message |
 | `unreachable!(msg)` | Assert a code path is unreachable (crashes if reached) |
@@ -107,7 +109,7 @@ fn process() -> Config {
 
 `todo!()` and `unreachable!()` are SAFE: both crash at runtime if reached, like [`crash!()`](https://www.kairolang.org/docs/language/panic/#main-and-crash) (neither is a [panic](https://www.kairolang.org/docs/language/panic/): they join no panic set, so `fn process() -> Config { todo!(...) }` needs no `panic` specifier), with `unreachable!()` signaling a logic error rather than missing code. `unreachable_unchecked!()` is the unsafe variant: it is a hard assertion to the optimizer that the path is dead, and reaching it at runtime is undefined behavior. Reach for `unreachable_unchecked!` only when the crash branch of `unreachable!` shows up in a profile.
 
-`crash!` is not a compiler intrinsic: it is an ordinary `pub macro` declared in the builtin library, and every file sees it without an import, the way it sees the builtin types. It expands to a call to a function that returns [`!`](https://www.kairolang.org/docs/language/panic/#panic-and-no-return-), so the compiler knows nothing after it runs: a function returning `T` may end in `crash!()` with no `return` after it. Like `todo!()`, it is not a [panic](https://www.kairolang.org/docs/language/panic/): it joins no panic set and no `try` catches it, and `main` may call it. Because it is a library macro rather than a reserved name, a macro named `crash!` that a file declares or imports itself takes precedence.
+`crash!` is expanded by the compiler, and every file sees it without an import, the way it sees the builtin types. It expands to a call to the builtin crash function, whatever names are in scope: a function or a local named `crash_with` is not called. That function returns [`!`](https://www.kairolang.org/docs/language/panic/#panic-and-no-return-), so the compiler knows nothing after it runs: a function returning `T` may end in `crash!()` with no `return` after it. Like `todo!()`, it is not a [panic](https://www.kairolang.org/docs/language/panic/): it joins no panic set and no `try` catches it, and `main` may call it. It is not a reserved name: a macro named `crash!` that a file declares or imports itself takes precedence.
 
 What a crash may do is deliberately small, because it runs on a program that has just proved itself wrong (its stack or heap may be damaged). It behaves like a signal handler: it writes the message and a newline to stderr in a single `write`, then aborts, and does nothing else. It never allocates, takes no lock, and runs no Kairo code, so `msg` is not formatted at crash time. A literal costs nothing; a runtime `string` is fine too, but only its bytes are written, as they are, and at most 4096 of them. A crash during a crash ends the process at once. Any `SIGABRT` handler the program installed is reset before the abort, so the process always dies of `SIGABRT` (exit status 134 from a shell). `unwrap!` on null, a failed checked `as` into a closed enum, and a failed [asserting downcast](https://www.kairolang.org/docs/language/casting/#downcasting-base-to-derived) end the program the same way, with a message the compiler writes (the expression, and its `file:line:col`). Integer division or remainder by zero does too, with the message `kairo: division by zero`.
 
@@ -127,7 +129,7 @@ eval if defined!(DEBUG_MODE) {
 }
 ```
 
-`defined!` sees Kairo macros (a `macro NAME!` defined earlier, or `-D NAME` on the command line) and C/C++ macros: the target's predefined macros (`__linux__`, `_WIN32`, `__x86_64__`, `__aarch64__`, ...) and every macro the file's [`ffi`](https://www.kairolang.org/docs/language/c-cpp/) headers define. That makes it the way to select platform code, and to ask for the target's byte order (`__LITTLE_ENDIAN__` or `__BIG_ENDIAN__`; exactly one is defined for every target):
+`defined!` sees Kairo macros (a `macro NAME!` defined earlier, or `-D NAME` on the command line) and C/C++ macros: the target's predefined macros (`__linux__`, `_WIN32`, `__x86_64__`, `__aarch64__`, ...) and every macro the file's [`ffi`](https://www.kairolang.org/docs/language/c-cpp/) headers define. `--cxx-define` and `--cxx-undefine` change what `defined!` sees for every file. That makes it the way to select platform code, and to ask for the target's byte order (`__LITTLE_ENDIAN__` or `__BIG_ENDIAN__`; exactly one is defined for every target):
 
 ```kairo
 ffi "c" import "config.h"     // #define HAVE_FAST_PATH 1
@@ -139,7 +141,19 @@ eval if defined!(__linux__) && defined!(HAVE_FAST_PATH) {
 }
 ```
 
-A branch of an `eval if` whose condition asks `defined!` is not expanded when the condition is false: macros in it need not exist. When the name is not a Kairo macro or `-D` name, the compiler decides the branch after reading C headers, and an unknown macro in it is an error only if the branch is kept. A macro defined in an untaken branch is still defined.
+A branch of an `eval if` whose condition asks `defined!` is not expanded when the condition is false: macros in it need not exist. When the name is not a Kairo macro or `-D` name, the compiler decides the branch after reading C headers, and an unknown macro in it is an error only if the branch is kept. A branch the preprocessor decides is false defines no macro, so a fallback `eval if !defined!(SIZE) { macro SIZE! { 64 } }` yields to `-D SIZE=128`, and a branch and its `else` may each define the same macro. The preprocessor decides a condition made only of `true`, `false`, `!`, `&&`, `||`, parentheses and `defined!`; in a file with no `ffi` import, `defined!` of a name that is no Kairo macro and no `-D` name is answered from the target's predefined macros. A macro defined in a branch it cannot decide (a condition that reads an `eval` constant, a comparison, a type fact, or a macro an `ffi` header defines) is S109E, because macros expand before the branch is chosen and the macro would exist whether or not the branch is kept. Define the macro outside the branch and select its value with an `eval` constant. A macro inside a block the branch declares, such as a function body, goes with the branch. The text of a decided-false branch other than its macros is still read by the parser, so it must parse, and is dropped at type check.
+
+An `ffi` import inside such a branch is read only where the branch is taken, so a header for one target can be imported under a test for it:
+
+```kairo
+eval if defined!(__SSE2__) {
+    ffi "c" import "emmintrin.h"
+} else if defined!(__ARM_NEON) {
+    ffi "c" import "arm_neon.h"
+}
+```
+
+The condition of such an import may use only `defined!`, `true`, `false`, `!`, `&&`, `||` and parentheses, and it sees every macro defined by the file's other `ffi` imports that are not under such a condition, wherever they sit in the file. Under any other condition the import is read on every target.
 
 `-D NAME=VALUE` on the command line defines the macro `NAME!`; C++ headers see `--cxx-define`, not `-D`.
 

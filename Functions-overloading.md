@@ -11,15 +11,16 @@ fn add(a: string, b: string) -> string = a + b
 
 Parameter modes also participate in overloading. See [Overloading on mode](#overloading-on-mode).
 
-A candidate either matches an argument exactly or through a conversion, and there is no ordering among conversions: if two candidates both need one, the call is ambiguous (`call to 'f' is ambiguous: more than one candidate matches at the same rank`). Before a tie at the same rank is declared ambiguous, five tie-breaks run, in C++'s order:
+A candidate matches each argument either exactly or through a conversion, and it ranks as its worst argument does. There is no ordering among conversions: two candidates that both need one rank the same, whichever conversions they need. When more than one candidate is left at the best rank, six tie-breaks run, in C++'s order, and a tie that none of them decides is ambiguous (`call to 'f' is ambiguous: more than one candidate matches at the same rank`):
 
-1. **Reference binding.** An rvalue argument prefers a `T&&` parameter to `const T&`; a non-const lvalue prefers `T&` to `const T&`; a non-const receiver prefers the non-const method. A C++ forwarding reference (`U&&` on the function's own template parameter) binds an lvalue as `T&` and an rvalue as `T&&`, so it is preferred to `const T&` for every argument except a const lvalue.
+1. **Reference binding.** An rvalue argument prefers a `T&&` parameter to `const T&`; a non-const lvalue prefers `T&` to `const T&`; a non-const receiver prefers the non-const method. A C++ forwarding reference (`U&&` on the function's own template parameter) binds an lvalue as `T&` and an rvalue as `T&&`, so it is preferred to `const T&` for every argument except a const lvalue. A variable whose type has no copy, passed to a forwarding reference that the function returns (a stream to `operator<<`), binds as `T&` and is not moved.
 2. **Float literal.** An untyped float literal is a double, as in C++: against candidates that differ by float type it prefers `f64`, so `cxx::std::sqrt(16.0)` calls the `double` overload and `f(1.5)` picks `fn f(x: f64)` over `fn f(x: f32)`. A lone `f32` parameter still takes the literal. Integer literals are not ordered this way (C++ converts an integer to every float type alike), and neither are typed arguments.
 3. **Non-generic over generic.** A non-generic candidate beats a generic one.
 4. **Most specialized generic.** Among generic candidates still tied, the most specialized wins: `fn <T> f(a: Box<T>, b: Box<T>)` beats `fn <A, B> f(a: Box<A>, b: Box<B>)` for `f(x, y)` with two `Box<i32>`.
 5. **More constrained generic.** Among generic candidates still tied, with the same parameter lists, the one whose `requires` clause includes the other's wins (see [Requires Clauses](https://www.kairolang.org/docs/language/requires/#choosing-among-overloads)).
+6. **Pointer conversion.** A pointer to a class converted to a pointer to its base beats the same pointer converted to `const void*`, and `*T` beats `*const T`.
 
-These tie-breaks never order conversions. For a list literal argument, a `[T; N]` parameter with the same element count is an exact match, while `[T;]` and `[T]` parameters both need a conversion:
+Apart from the pointer conversions of tie-break 6, these tie-breaks never order conversions. For a list literal argument, a `[T; N]` parameter with the same element count is an exact match, while `[T;]` and `[T]` parameters both need a conversion:
 
 ```kairo
 fn f(const xs: [i32; 3]) { }
@@ -37,14 +38,19 @@ See [Primitives](https://www.kairolang.org/docs/language/conversion-lattice/#lis
 
 ## Unsafe overloads
 
-`unsafe` on a function does not make a separate overload. A safe and an unsafe function with the same parameter types are one function declared twice, and the second declaration is an error (R039E and R029E for free functions, R041E for methods). The `unsafe` prefix at a call, `unsafe add(10, 20)`, makes the call an unsafe context and selects nothing.
+`unsafe` on a function is an overload axis separate from the parameter types: a safe and an unsafe function with the same parameter types are two overloads. A call written `unsafe add(10, 20)` selects the unsafe overload that takes its arguments (the safe ones when there is none); a call without the prefix selects only safe ones, and is an error outside an unsafe context when only an unsafe overload matches. See [Unsafe functions](https://www.kairolang.org/docs/language/unsafe/#unsafe-functions) for the full rule.
+
+Parameters that differ only in pointer kind, at any level of the type, are one parameter list to the backend: `f(V<*P>)` beside `f(V<unsafe *P>)` is an error (R052E).
 
 ```kairo
 fn add(a: i32, b: i32) -> i32 { return a + b }
-fn add(a: i32, b: i32) unsafe -> i32 { return a + b }   // error [R039E]: redeclared with a different 'unsafe' qualifier
-```
+fn add(a: i32, b: i32) unsafe -> i32 { return a + b + 1 }
 
-> **Not yet: an unsafe overload beside a safe one.** In the design, the two coexist in separate namespaces and `unsafe add(10, 20)` selects the unsafe one. See [Unsafe functions](https://www.kairolang.org/docs/language/unsafe/#unsafe-functions).
+fn main() {
+    var x = add(10, 20)             // 30
+    var y = unsafe add(10, 20)      // 31
+}
+```
 
 A generic overload whose `requires` clause (or bound) is false for the deduced arguments is not viable.
 

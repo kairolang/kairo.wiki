@@ -9,6 +9,7 @@ A built-in attribute is one the compiler handles itself, with no `macro @name` d
 |---|---|---|---|
 | [`@packed`](#packed-and-align) | class, struct, union | none | Remove padding between members |
 | [`@align(N)`](#packed-and-align) | class, struct, union, field, variable | `N`: a power of two | Raise the minimum alignment to `N` bytes |
+| [`@layout(declared)`](#layoutdeclared) | class, struct, enum with payloads | `declared` | Keep the fields in declared order |
 | [`@relocatable`](#relocatable) | class, struct, union | none | Pass and return the record in registers where its layout allows |
 | [`@likely`](#likely-unlikely-and-unpredictable) | `if`, or the `else` after a branch | none | The branch is expected to run |
 | [`@unlikely`](#likely-unlikely-and-unpredictable) | `if`, or the `else` after a branch | none | The branch is expected not to run |
@@ -37,6 +38,9 @@ A built-in attribute is one the compiler handles itself, with no `macro @name` d
 | [`@free`, `@resize`, `@resize_in_place`, `@try_resize_in_place`](#the-allocation-attributes) | expression | `size:`, `new_size:`, `align:`, `in: A` | Free or resize a block |
 | [`@set_scoped_allocator(A)`](#set_scoped_allocator) | function, block, class, struct | `A`: an allocator type | Allocations in the body (or the object) come from `A` |
 | [`@cxx::new`, `@cxx::delete`](#cxxnew-and-cxxdelete) | expression | none | C++'s own `new` and `delete` |
+| [`@export("name")`](#export) | free function | one string: a C identifier | Also define the function as the C function `name`; on WebAssembly, export it under `name` |
+| [`@strict`](#strict-and-relaxed) | any declaration | none | Not implemented: rejected as an unknown attribute (SC145E). Planned: Tether analyzes it in strict mode and borrow-checks the variable or type |
+| [`@relaxed`](#strict-and-relaxed) | any declaration | none | Not implemented: rejected as an unknown attribute (SC145E). Planned: Tether analyzes it at the default level (all epoch checks, proven-safe mutable aliasing) |
 | [`@set_global_allocator(A)`](#set_global_allocator) | a line of its own at file scope | `A`: an allocator type | The program's global allocator is `A` |
 
 An attribute written where it does not apply is an error that says where it does, with a fix-it that removes it. An attribute that takes no arguments rejects one (SC144E).
@@ -62,9 +66,21 @@ struct F { var a: u8; @align(8) var b: u8 }     // b at offset 8; sizeof 16
 
 A misplaced use is SC143E (`'@packed' applies only to a class, struct or union`; `'@align' applies only to a class, struct, union, field or variable`).
 
-The layout the compiler computes for `sizeof` and `alignof` in a declaration-scope `eval if` is the same one the compiled code has, so a branch chosen on a record's size matches the size at run time. A heap allocation of an `@align(N)` type through `create` is N-aligned: it asks the allocator for `alignof T`.
+The layout the compiler computes for `sizeof` and `alignof` in a declaration-scope `eval if` is the same one the compiled code has, so a branch chosen on a record's size matches the size at run time. A heap allocation of an `@align(N)` type through `@create` is N-aligned: it asks the allocator for `alignof T`.
 
 See [Classes](https://www.kairolang.org/docs/language/classes/#memory-layout-and-allocation) and [Structures](https://www.kairolang.org/docs/language/structures/#memory-layout) for layout details.
+
+`@packed` and `@align` keep the declared field order.
+
+### `@layout(declared)`
+
+The compiler stores the fields of a struct, a class and an enum variant's payload in the order that leaves the least padding. `@layout(declared)` keeps one record in the order written, without the `ffi` linkage that also pins it:
+
+```kairo
+@layout(declared) struct Wire { var kind: u8; var len: u64; var crc: u8 }   // stored kind, len, crc
+```
+
+It applies to a class, a struct and an enum with payloads (it keeps every variant's payload in declared order). On a union, a plain enum or anything that is no record it is SC143E; any argument but the word `declared` is SC144E. On a record with `ffi` linkage, which keeps declared order already, it changes nothing and is warned (SC001W). OPT003W still reports a pinned record whose declared order wastes padding.
 
 ### `@relocatable`
 
@@ -275,9 +291,9 @@ struct Vec3 { var x: f64; var y: f64; var z: f64 }
 
 Each hint on this page is a promise to the optimizer, written on the function and checked where the compiler can. `@pure` is checked. The function must return a value, must not be `-> !`, `@unwind`, `virtual` or an interface requirement (an override would not be held to the promise), and its result type must not own memory. In its body the compiler reports (SC200E):
 
-- a write to a global or `static` variable;
-- an assignment through a pointer (`*p = x`, `p->field = x`, `p[i] = x`), to a field of `self`, or to an `@inout` parameter;
-- a call to anything that is not a const function, another `@pure` function, an `eval fn` or a side-effect-free compiler intrinsic; a user operator is a call too, and a call through a function value or an interface requirement is always an error. The bit intrinsics (`__builtin_ctz`, `__builtin_clz`, `__builtin_popcount`, `__builtin_bswap`, `__builtin_rotl`, `__builtin_rotr`) are side-effect free. `__builtin_copy` is allowed when its destination is the function's own local: its address, an element of a local array, or a field of a local reached by `.`; any other destination is an error;
+- a write to a global or `static` variable, or to a record's `static` field;
+- an assignment through a pointer (`*p = x`, `p->field = x`, `p[i] = x`), through a field that is a C++ reference, to a field of `self`, or to an `@inout` parameter;
+- a call to anything that is not a const function, another `@pure` function, an `eval fn` or a side-effect-free compiler intrinsic; a user operator is a call too, and a call through a function value or an interface requirement is always an error. The bit intrinsics (`__builtin_ctz`, `__builtin_clz`, `__builtin_popcount`, `__builtin_bswap`, `__builtin_rotl`, `__builtin_rotr`) are side-effect free. `__builtin_copy` is allowed when its destination is the function's own local: its address, an element of a local array, or a field of a local reached by `.`; a field that is a C++ reference names the object it refers to, so its address is not the local's storage; any other destination is an error;
 - making a value that owns memory (a `string`, an f-string, a vector, a local of such a type, a by-value copy of one);
 - `assert`, `unwrap!`, an asserting downcast, `delete`, inline C++, `spawn`, `thread` and `await`;
 - a `for ... in` loop over anything but a range (`0..n`) or a fixed-size array.
@@ -387,7 +403,7 @@ On any other function the error is SC115E: `'@implicit' applies only to a conver
 | `@move` | The constructor that moves: `@move fn T(self, other: Self)` | Constructors |
 | `@move x: T` | On a parameter: the argument is taken by move | Parameters |
 
-`@copy` or `@move` on a function that is not a constructor (no `self`, or a free function) is an error (SC143E). A `@move` constructor of a class with a destructor must leave its source empty; one that only reads `other` warns (SC001W), since C++ containers destroy the moved-from source.
+`@copy` or `@move` on a function that is not a constructor (no `self`, or a free function) is an error (SC143E). A `@move` constructor of a class with a destructor must leave its source empty; one that only reads `other` warns (SC377W), since C++ containers destroy the moved-from source.
 
 ```kairo
 class Buffer {
@@ -445,15 +461,15 @@ Anywhere else (`var y: @inout i32`, `var @inout z: i32`) is S069E; before a func
 
 ### The allocation attributes
 
-Each allocation attribute is an expression attribute that stands for a call of a function in the builtin allocation library, which needs no import. Every form takes `in: A` to name the allocator; without it the allocator in effect is used (the innermost open [scoped allocator](https://www.kairolang.org/docs/language/allocators/#scoped-allocator), else the global one).
+Each allocation attribute is an expression attribute, and none needs an import. `@create` and `@try_create` allocate a block for the object and build it there; the others stand for a call of a function in the builtin allocation library. Every form takes `in: A` to name the allocator; without it the allocator in effect is used (the innermost open [scoped allocator](https://www.kairolang.org/docs/language/allocators/#scoped-allocator), else the global one).
 
 | Attribute | Without `in:` | With `in: A` |
 |---|---|---|
-| `@create Box(1)`, `@create P { x: 1 }` | `create<T>(...)` | `create_in<T, A>(...)` |
-| `@try_create Box(1)`: `*Box`, raises `AllocError` | `try_create<T>(...)` | `try_create_in<T, A>(...)` |
+| `@create Box(1)`, `@create P { x: 1 }`: `*Box` | builds the object in a block from the allocator in effect | builds it in a block from `A` |
+| `@try_create Box(1)`: `*Box`, raises `AllocError` | the same, raising instead of the out-of-memory hook | the same, from `A` |
 | `@destroy p`, `@destroy(p)` | `destroy(p)` | `destroy_with<A>(p)` |
 | `@alloc Box`: `Uninitialized<Box>?` | `alloc_storage<T>()` | `alloc_in<T, A>()` |
-| `@alloc(count: n) Box` | `create_slice<T>(n)` | `create_slice_in<T, A>(n)` |
+| `@alloc(count: n) Box`: `UninitializedSlice<Box>?` | storage for `n` objects from the allocator in effect | storage for `n` objects from `A` |
 | `@alloc(size: n, align: 8)` | `alloc_raw(n, 8)` | `alloc_bytes<A>(n, 8)` |
 | `@alloc_zeroed(size: n, align: 8)` | `alloc_raw_zeroed(n, 8)` | `alloc_zeroed<A>(n, 8)` |
 | `@free p` | `free_storage(p)` | `free_storage_with<A>(p)` |
@@ -464,9 +480,13 @@ Each allocation attribute is an expression attribute that stands for a call of a
 
 `@free p` takes a `*T`, an `Uninitialized<T>` or an `UninitializedSlice<T>`. `size:` and `align:` describe the block as it is; `new_size:` is the size asked for.
 
-The operand follows on the same line. `@create` and `@try_create` take a construction, a call of the type or an initializer; `@alloc` takes a type; `@destroy` and `@free` take one pointer. `@create` with no operand is S052E. A pointer, array or tuple type is not a name, so it is given one with `type` first (`@create [T](...)` is SC364E); a primitive is accepted (`@alloc(count: n) u8`).
+`@create T(args)` builds `T(args)` in the block it allocates, so the arguments bind to T's constructor exactly as in a direct `T(args)`: an `@inout` parameter takes the caller's object (`@create Holder(&b)`), a move-only argument is handed over once and destroyed once, and a value that cannot be passed to `T(args)` cannot be passed to `@create T(args)`. `@create T { field: value }` builds the initializer in the block itself, so its value is never moved from a temporary. Two forms have no constructor call: `@create T(v)` where `v` is already a `T` builds `v` in the block as `var x: T = v` takes it: a copyable value is copied, a move-only local or parameter is moved (a later read is SC052E), and a temporary is built there directly, which is how an enum value or a class with no constructor taking a `T` is put on the heap, and a primitive converts its one value as `as` does (`@create i64(5)`). The block is allocated after every argument or field value that can panic has run, so one that panics leaves no block behind.
 
-An attribute takes no generic arguments. `@create<T>(args)` is S001E (`'@create' takes no generic arguments`) with a fix-it to `@create T(args)`, and `@destroy<T>(p)` is S001E with a fix-it to `@destroy(p)`. A type argument belongs to the type: `@create Box<i32>(1)`. An operand the form cannot take is SC364E, and an argument list it does not take is SC365E (a missing, unknown or repeated keyword, a positional argument, a combination no form has, an `in:` that is not a type).
+The allocation attributes have no function form. A call of `create<T>(args)`, `create_in<T, A>(args)`, `try_create<T>(args)`, `try_create_in<T, A>(args)`, `create_slice<T>(n)` or `create_slice_in<T, A>(n)` is an error, with a fix-it that writes the attribute (`@create T(args)`, `@create(in: A) T(args)`, `@try_create T(args)`, `@alloc(count: n) T`, ...).
+
+The operand follows on the same line. `@create` and `@try_create` take a construction, a call of the type or an initializer. An enum variant's initializer counts: `@create Node::Number { v: 4 }` builds the variant in the allocated block and gives a `*Node`, the same as `@create Node(Node::Number { v: 4 })`. A generic enum is named with its arguments: `@create Opt<i64>::Some { v: 5 }` gives a `*Opt<i64>`. A variant path anywhere else in a type position is still not a type (`Wrap<Node::Number>`). `@alloc` takes a type; `@destroy` and `@free` take one pointer. `@create` with no operand is S052E. A pointer, array or tuple type is not a name, so it is given one with `type` first (`@create [T](...)` is SC364E); a primitive is accepted (`@alloc(count: n) u8`).
+
+An attribute takes no generic arguments. `@create<T>(args)` is SC364E (`'@create' takes no generic arguments`) with a fix-it to `@create T(args)`, and `@destroy<T>(p)` is SC364E with a fix-it to `@destroy(p)`. A type argument belongs to the type: `@create Box<i32>(1)`. An operand the form cannot take is SC364E, and an argument list it does not take is SC365E (a missing, unknown or repeated keyword, a positional argument, a combination no form has, an `in:` that is not a type).
 
 ```kairo
 class Config {
@@ -496,7 +516,6 @@ var *b = try @try_create(in: A) Box(2) catch e: AllocError => a   // A is out of
 
 ```kairo
 import std::io
-import std::mem::try_create
 
 class Box {
     pub var v: i32
@@ -506,7 +525,7 @@ class Box {
 fn main() -> i32 {
     var *a = @create Box(1)
     try {
-        var *c = try_create<Box>(3)
+        var *c = @try_create Box(3)
         io::println(f"{c->v}")
         @destroy c
     } catch e: AllocError {
@@ -525,7 +544,7 @@ fn main() -> i32 {
 }
 ```
 
-**Changed in 0.3.0.** `@resize_in_place` is the `bool` form that was `@try_resize`, and `@try_create` raises `AllocError` where it returned null.
+`@resize_in_place` is the `bool` form (code written for 0.2 renames `@try_resize` to it), and `@try_create` raises `AllocError` instead of returning null.
 
 See [Heap Allocation](https://www.kairolang.org/docs/language/pointers/#heap-allocation) and [Allocators](https://www.kairolang.org/docs/language/allocators/).
 
@@ -533,7 +552,7 @@ See [Heap Allocation](https://www.kairolang.org/docs/language/pointers/#heap-all
 
 `@set_scoped_allocator(A)` takes one argument, the allocator type, and goes on a function, a block, a class or a struct.
 
-On a **function** or a **block**, an `AllocatorScope<A>` opens at the start and closes on every exit (a `return`, the end of the block, a `break` or `continue` out of it, a panic). Everything allocated in the body through the allocator in effect comes from `A`. `A` must be a `ScopedFullAllocator`: the five static allocator functions plus `enter`, `leave` and `range`. Several attributes on one node open one scope each; the last one written is the innermost.
+On a **function** or a **block**, a scope of `A` opens at the start and closes on every exit (a `return`, the end of the block, a `break` or `continue` out of it, a panic). Everything allocated in the body through the allocator in effect comes from `A`. `A` must be a `ScopedFullAllocator`: the five static allocator functions plus `enter`, `leave` and `range`. Several attributes on one node open one scope each; the last one written is the innermost.
 
 ```kairo
 @set_scoped_allocator(ArenaA)
@@ -599,6 +618,58 @@ fn main() -> i32 {
 
 `@cxx::new T(args)` and `@cxx::new [T; n]` give an `unsafe *T`; `@cxx::delete p` and `@cxx::delete [] p` free it. See [C++ memory](https://www.kairolang.org/docs/language/c-cpp-memory/#memory-that-belongs-to-c-cxxnew-and-cxxdelete) for the pairing rules.
 
+### `@export`
+
+`@export("name")` gives a function a C name: the function is also defined as the C function `name`, unmangled, which C code and a linker script can call by that name. On a WebAssembly target the function is also exported from the module under `name`, so JavaScript calls it as `instance.exports.name`.
+
+```kairo
+@export("render")
+pub fn render(n: i32) -> i32 {
+    return n * 2
+}
+```
+
+```c
+int render(int n);       // a C caller's declaration
+```
+
+The function keeps its Kairo name and its module path: Kairo code still calls `render` (or `dom::render` from another module), and C++ code that includes the module's header still sees it in its namespace. The C function is added beside it and calls it. Its visibility does not matter: a `priv` function can be exported. The export is in the object file, so a module compiled with `-c` and linked later is exported too.
+
+The exported function must have a C signature:
+
+- a free function with a body, not generic, `eval` or `async`, that cannot panic, and not `main`;
+- every parameter passed by value (no `@inout`, `@move` or variadic parameter);
+- every parameter and the result a C type: `bool`, an integer of at most 64 bits, `f32`, `f64`, a pointer, an `unsafe fn` pointer or a plain enum. A string, a slice, a nullable, a tuple, a class or a struct is not one: pass a pointer and a length instead.
+
+`name` is one string literal that is a C identifier, and does not begin with `__kairo_`. The errors:
+
+| Error | When |
+|---|---|
+| SC143E | on anything but a free function (a method, a static member, a variable), on a function with no body, on `main` |
+| SC144E | `name` is not one plain string literal, is not a C identifier (the fix-it offers one), or begins with `__kairo_`; or a second `@export` on one function |
+| SC369E | the function is generic, `eval` or `async`, can panic, or has a parameter or result that is not a C type |
+| SC370E | another `@export` in the same file has the same name, or an `ffi "c"` function the file defines already has it |
+
+An `ffi "c"` function the file defines already has its own name as its C symbol; `@export` with that same name only adds the WebAssembly export. The same name exported from two files is a duplicate-symbol error at the link.
+
+See [Using Kairo in C++](https://www.kairolang.org/docs/language/c-cpp-exposing/#c-names-export) and, for WebAssembly, [Kairo in the browser](https://www.kairolang.org/docs/toolchain/kairo/#kairo-in-the-browser).
+
+## Tether analysis level
+
+### `@strict` and `@relaxed`
+
+> [!WARNING]
+> Tether is not yet implemented. The current compiler is **Stage 1**; Tether development begins at **Stage 2**. These attributes describe the intended design.
+
+Neither attribute is implemented: the compiler rejects `@strict` and `@relaxed` as unknown attributes (SC145E), with a fix-it that removes them. The table below is the planned meaning.
+
+| Attribute | Effect | Applies to |
+|---|---|---|
+| `@strict` | Tether analyzes the declaration in strict mode. On a variable, that variable is borrow-checked: one mutable borrow or any number of const borrows, never both, never two mutable. On a class, struct, enum or ADT, every method and field is borrow-checked the same way, so a self-referential `*T` graph such as `class Node { var lhs: *Node; var rhs: *Node }` is rejected and needs a nullable, an owning container or `unsafe` | Any declaration |
+| `@relaxed` | Tether analyzes the declaration at the default level: every epoch check, no exclusivity check, and mutable aliasing wherever Tether proves it safe. On a function Tether would lower to `@strict` for C or C++ entry, it states the single-threaded contract and is listed among the build's unchecked assumptions | Any declaration |
+
+Both attributes change how Tether checks the declaration and nothing about how it is called, laid out or compiled. See [Analysis level](https://www.kairolang.org/docs/language/tether-threading/#analysis-level-relaxed-and-strict) for what each level means and when Tether lowers a declaration to `@strict` on its own.
+
 ## Other
 
 ### `@set_global_allocator`
@@ -621,7 +692,7 @@ class Counting {
 @set_global_allocator(Counting)
 
 fn main() -> i32 {
-    var *p = create<i64>(1i64)
+    var *p = @create i64(1i64)
     destroy<i64>(p)
     return n   // 1: the allocation went through Counting
 }

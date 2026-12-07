@@ -263,7 +263,9 @@ const pp: *const *i32 = &p
 
 ## Smart Pointer Promotion
 
-[Tether](https://www.kairolang.org/docs/language/tether-promotion/) analyzes pointer usage and determines when a safe pointer needs smart pointer ownership semantics. In **debug** builds it performs the promotion and warns; in **release** builds the same situation is a hard error naming the type to annotate. The smart pointer types are compiler intrinsics exposed through the standard library:
+Smart pointer promotion is part of [Tether](https://www.kairolang.org/docs/language/tether/), which is not in 0.3.2. The types below are not in the standard library yet: naming `std::Unique`, `std::Shared` or `std::Weak` is R021E (unknown type name), and `-ftether-writes` is rejected as an unknown flag. A pointer that escapes with an owner is not diagnosed; ownership is written with a class that owns its allocation and frees it in its destructor. See [Status](https://www.kairolang.org/docs/status/).
+
+The design is that Tether analyzes pointer usage and determines when a safe pointer needs smart pointer ownership semantics. That situation is a hard error naming the type to annotate, in every build mode, and under `-ftether-writes` Tether performs the promotion in the compiled program and warns. The smart pointer types are exposed through the standard library:
 
 | Type | Description |
 |---|---|
@@ -271,25 +273,7 @@ const pp: *const *i32 = &p
 | `std::Shared<T>` | Reference-counted, multiple owners, freed when count reaches zero |
 | `std::Weak<*T>` | Non-owning reference to a `Shared` allocation, does not prevent deallocation |
 
-Tether picks the smart pointer type from how the pointer is used across the program:
-
-```kairo
-fn make_config() -> *Config {
-    var *cfg = @create Config(8080)
-    return cfg
-    // debug: promote cfg -> std::Unique<Config>
-    // release: error, annotate the return type
-}
-```
-
-If Tether cannot determine a safe promotion path (e.g., the pointer escapes in a way that prevents tracking), it emits a compile error in both modes rather than allowing unsafe behavior.
-
-Release code spells the smart pointer type explicitly, which is also how you override Tether's choice in debug:
-
-```kairo
-var ptr: std::Unique<Config> = @create Config(8080)
-var shared: std::Shared<Config> = @create Config(8080)
-```
+Tether picks the smart pointer type from how the pointer is used across the program. If it cannot determine a safe promotion path (for example, the pointer escapes in a way that prevents tracking), it emits a compile error, with or without `-ftether-writes`. Spelling the smart pointer type explicitly is the fix, and it is also how to choose a different type than the one Tether would pick.
 
 See [Tether](https://www.kairolang.org/docs/language/tether/) for the full lifetime and promotion model, and [Ownership](https://www.kairolang.org/docs/language/ownership/) for borrowing semantics.
 
@@ -311,6 +295,8 @@ var unsafe *raw = unsafe std::alloc<i32>(sizeof i32 * 10)   // raw allocation, 1
 // must be manually freed
 unsafe std::free(raw)
 ```
+
+A type that cannot be destroyed can still be created with `@create` and held through the pointer.
 
 A heap object is freed with `@destroy p`, which runs the object's destructor ([`fn op finally`](https://www.kairolang.org/docs/language/classes-lifecycle/#destructors---op-finally)) and returns the memory to the same allocator `@create` used. Kairo has no `delete` expression.
 
@@ -436,9 +422,6 @@ var p: *i32 = &arr[0]
 
 // Heap allocation
 var *heap = @create Config(8080)
-
-// Smart pointer (explicit)
-var unique: std::Unique<Config> = @create Config(8080)
 
 // Void pointer
 var opaque: unsafe *void = get_handle()

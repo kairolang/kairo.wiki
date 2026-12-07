@@ -3,7 +3,7 @@
 
 ## Pointer Arithmetic
 
-Kairo permits [pointer arithmetic](https://www.kairolang.org/docs/language/pointers/#pointer-arithmetic) on safe pointers. This is a deliberate departure from Rust's safe subset, and Tether is what makes it sound.
+Kairo permits [pointer arithmetic](https://www.kairolang.org/docs/language/pointers/#pointer-arithmetic) on safe pointers. Tether is what makes it sound.
 
 ```kairo
 var a: *i32 = @create i32(120)
@@ -85,7 +85,7 @@ No pointer value outside `[base, base + count]` ever exists in a safe program, s
 
 **Comparison.** `==` and `!=` are defined on any two safe pointers. The relational operators (`<`, `<=`, `>`, `>=`) are defined only when both operands share provenance (point into the same allocation, one-past included). A relational comparison between pointers into different allocations is a compile error; when Tether cannot prove the operands share an allocation, it is a compile error too. Compare addresses through `as usize` if a cross-allocation ordering is genuinely wanted.
 
-This is a larger expressiveness envelope than safe Rust, which routes all of this through slices and iterators. The safety **guarantee** is the same no out-of-bounds access reaches memory but the cost model is pay-only-when-unprovable rather than always-checked-unless-elided, and the surface syntax is C-style arithmetic rather than slice methods.
+The safety **guarantee** is that no out-of-bounds access reaches memory. The cost model is pay-only-when-unprovable rather than always-checked-unless-elided, and the surface syntax is plain pointer arithmetic.
 
 > Tether does not present an unprovable bounds access as a *warning*. The programmer did nothing questionable; the allocation size is runtime data. It is reported as an **optimization remark** when remarks are enabled, naming the fact that blocked the proof: `[amt] runtime bounds check at <loc>: allocation size depends on runtime value 'n'; cost: one check; to eliminate: bound the index by a compile-time constant or hoist the proof.`
 
@@ -114,6 +114,18 @@ realloc(buf)        // increments buf's epoch
 ```
 
 If provenance is intact (Tether still knows which allocation and can read the live epoch), C1 residual is **Tier R**: an epoch comparison at the dereference, in both modes. If provenance has been lost entirely (the pointer was laundered through an untracked path and Tether no longer knows the allocation), there is nothing to compare against and it is **Tier N**: a hard error.
+
+How clause C1 is discharged at a dereference:
+
+```mermaid
+flowchart TB
+    D["p derived at epoch e"] --> U{"at *p, is the epoch<br>provably still e?"}
+    F["@destroy or @free, scope exit, a move out,<br>an assignment into, reallocation,<br>a scoped allocator closing"] -.->|"increments the epoch"| U
+    U -- "yes" --> P["C1 Proven, nothing emitted"]
+    U -- "no, a free might have happened" --> V{"provenance intact?"}
+    V -- "yes" --> R["Tier R: an epoch comparison<br>at the dereference, both modes"]
+    V -- "no, lost entirely" --> N["Tier N: hard error"]
+```
 
 Epochs are 64-bit. A generation counter that wraps lets a stale pointer whose epoch has come back around pass the comparison; at 64 bits the wrap is unreachable in practice.
 

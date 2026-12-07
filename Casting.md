@@ -187,6 +187,7 @@ Every pointer cast is classified by what it does to *provenance* the compiler's 
 | `n as unsafe *T` | Allowed, requires `unsafe` block | Fabricated | Tether cannot verify an address that came from an integer |
 | `n as *T` | **Compile error** | | Safe pointers require provenance an integer cannot supply |
 | `*T as unsafe *U` | Allowed, requires `unsafe` block | Lost | The provenance-loss point keep it visible |
+| `*T? as unsafe *T`, `*T? as unsafe *void` | Allowed, requires `unsafe` block | Lost | Null becomes `&null`; another pointee is SC091E, cast to `unsafe *T` first |
 | `unsafe *T as unsafe *U` | Allowed, no `unsafe` | Already absent | Nothing left to lose |
 | `unsafe *Derived as unsafe *Base` (or back) | Allowed, as above | As above | Adjusted to the base subobject, not reinterpreted |
 | `*Derived as *Base` | Implicit | Preserved | Same allocation, adjusted offset |
@@ -217,7 +218,7 @@ var raw = Direction::North as u8   // 0
 var dir = 2u8 as Direction         // Direction::South
 ```
 
-A plain enum is [closed](https://www.kairolang.org/docs/language/enums-plain/#closed-and-open-enums) unless it is declared `@open`, and casting an integer that is no variant's value into a closed enum fails: with a constant operand it is a compile error ([SC001E](https://www.kairolang.org/docs/language/diagnostics/#sc001e-a-constant-cast-into-a-closed-enum-is-no-variants-value)), otherwise the program crashes when the cast runs (a message and an abort, like a failed bounds check; no `try` catches it). The check is a compare on the integer before the cast (`v >= N` when the values are `0` to `N-1`), which the compiler drops when it can see the value. An `@open` enum, and every enum imported from C or C++, takes any value of its underlying type unchecked.
+A plain enum is [closed](https://www.kairolang.org/docs/language/enums-plain/#closed-and-open-enums) unless it is declared `@open`, and casting an integer that is no variant's value into a closed enum fails: with a constant operand it is a compile error ([SC252E](https://www.kairolang.org/docs/language/diagnostics/#sc252e-a-constant-cast-into-a-closed-enum-is-no-variants-value)), otherwise the program crashes when the cast runs (a message and an abort, like a failed bounds check; no `try` catches it). The check is a compare on the integer before the cast (`v >= N` when the values are `0` to `N-1`), which the compiler drops when it can see the value. An `@open` enum, and every enum imported from C or C++, takes any value of its underlying type unchecked.
 
 The cast target must match the underlying type. `Direction::North as i32` requires the enum to be backed by `i32`, or an intermediate cast: `Direction::North as u8 as i32`.
 
@@ -300,6 +301,8 @@ fn as_dog(a: *Animal?) -> *Dog? {
 
 The operand is evaluated once. A conversion that `T` does not have is still an error: `flag as Box?` with `flag: bool?` fails as `true as Box?` would.
 
+`x as T?` with `x: T` wraps the value, as the implicit conversion does; a move-only `x` is moved and cannot be used afterwards. Into a slot of type `T?` the cast is redundant.
+
 A cast to a non-nullable target still needs the value. `code as string` with an unchecked `code: i32?` is a compile error that names the three ways out: check `code` first, supply a value with `??`, or cast to `string?` to keep the null.
 
 See [Nullables](https://www.kairolang.org/docs/language/nullables/#nullable-types) for the rest of the nullable operations (`?.`, `??`, `unwrap!()`, null checking).
@@ -350,12 +353,17 @@ class Celsius {
 var c = 21.5 as Celsius     // calls Celsius(21.5)
 ```
 
-A slice is copied into a new vector with `[T]::from_slice(s)`, not with a cast: `s as [T]` is error SC027E, and its fix-it writes the `from_slice` call (see [slice to vector](https://www.kairolang.org/docs/language/collections/#conversions-between-the-three)):
+The value is passed as it is to `T(x)`: a move-only `x` moves (see Moves).
+
+A slice `[T;]` or `[const T;]` casts to the vector of its own elements, `[T]`, through the slice's `op as`: `s as [T]` allocates a new vector and copies each element into it, as `s.to_vec()` does (see [slice to vector](https://www.kairolang.org/docs/language/collections/#conversions-between-the-three)). The element type must implement `Copyable`; a slice of move-only elements is error SC153E. A vector of other elements (`s as [i64]` from `[i32;]`) is no conversion, error SC027E:
 
 ```kairo
 var s: [i32;] = [1, 2, 3]
-var v = [i32]::from_slice(s)   // allocates and copies
+var v = s as [i32]             // allocates and copies
+var w = s.to_vec()             // the same
 ```
+
+An array does not cast to a vector (SC027E); write `a.to_vec()`.
 
 If the source type declares `op as` for `T` and `T` also has a matching constructor, `op as` wins.
 
@@ -384,7 +392,7 @@ If the source type declares `op as` for `T` and `T` also has a matching construc
 | ADT enum to int | N/A | Compile error | Use `extend` method |
 | User-defined | `x as TargetType` | Depends on `op as` | Calls user code |
 | Through a constructor | `x as T` | Depends on the constructor | Calls `T`'s one-parameter constructor |
-| Slice to vector | `[T]::from_slice(s)` | Safe | Not a cast; allocates and copies |
+| Slice to vector | `s as [T]` | Safe; needs `T impl Copyable` | Allocates and copies each element, as `s.to_vec()` |
 | `T` to `T?` | Implicit | Safe | N/A |
 | `T?` to `T` | Not a cast | Compile error | Use `??` or `unwrap!()` |
 | `T?` to `U?` | `x as U?` | As `T as U?` | Null stays null; the value converts |

@@ -59,7 +59,7 @@ for x in it { }              // it reads a destroyed list
 ```
 
 > [!NOTE]
-> The current compiler does not report a generator that outlives what it refers to. See [Implementation Status](https://www.kairolang.org/docs/status/#not-diagnosed).
+> The compiler reports a generator kept longer than what it borrows where the whole lifetime is in one function: a generator over a temporary that initializes a variable, is assigned or is returned, and a generator over a local or a by-value parameter that is returned or stored where it outlives the local. `var g = walk([1, 2])` is an error; `for x in walk([1, 2])` is fine. A generator handed to a function that stores it is not reported. See [Implementation Status](https://www.kairolang.org/docs/status/#not-diagnosed).
 
 ## Special return types
 

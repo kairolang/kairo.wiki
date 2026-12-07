@@ -26,6 +26,8 @@ fn use() {
 }
 ```
 
+A parameter cannot be written with a C++ alias of a reference (`using IntRef = int&;`): it is SC293E. Spell the mode instead: `@inout r: i32` for `int&`, `r: i32` for `const int&`, `@move r: i32` for `int&&`. The error's fix-it writes the matching mode.
+
 ## Modes are not types
 
 `@inout` and `@move` are only allowed on parameters of a `fn` declaration. They cannot appear on locals, fields, return types, generic arguments, tuple elements, or in any other type position. No type `@inout T` exists, and a mode cannot be stored or returned.
@@ -37,7 +39,7 @@ var @inout y: i32  // compile error
 
 ## How `x: T` is passed
 
-For a plain `x: T` parameter of a Kairo function, the compiler picks between passing by value and passing by `const T&`. Only a function that stays in its own translation unit is eligible: a `priv` function (written, or through an enclosing `priv` scope, or by default outside a module) or a function local to another function. A function other files can call (`pub`, `prot`, `internal`, `ffi`) keeps the written by-value signature, because another file declares it from that signature alone and the body must not change how it is called. Scalars, pointers, `fn` values and trivially copyable records go by value. A copyable record that is not trivially copyable (a class with a copy constructor) goes by `const T&` when the function never mutates the parameter (reading it, or iterating it with a loop that has no `*x` binder, is not a mutation): no assignment to it or a field of it, no non-`const` method call on it, no `&x`, no `@inout` or `@move` argument, no `return x`, no use in a closure. A parameter the body does mutate gets its own copy, as before, and a `@move` class always goes by value, since taking ownership is the point. A move-only type (a `string`, a vector, a map, a set, a `@move` class) is passed by value and moved in: the compiler infers no reference for it and does not warn. This is why Kairo has no separate mode for `const T&`.
+For a plain `x: T` parameter of a Kairo function, the compiler picks between passing by value and passing by `const T&`. Only a function that stays in its own translation unit is eligible: a `priv` function (written, or through an enclosing `priv` scope, or by default outside a module) or a function local to another function. A function other files can call (`pub`, `prot`, `internal`, `ffi`) keeps the written by-value signature, because another file declares it from that signature alone and the body must not change how it is called. Scalars, pointers, `fn` values and trivially copyable records go by value. A copyable record that is not trivially copyable (a class with a copy constructor, a Kairo class or an imported C++ one) goes by `const T&` when the function never mutates the parameter (reading it, or iterating it with a loop that has no `*x` binder, is not a mutation): no assignment to it or a field of it, no non-`const` method call on it, no `&x`, no `@inout` or `@move` argument, no `return x`, no use in a closure. A parameter the body does mutate gets its own copy, as before, and a `@move` class always goes by value, since taking ownership is the point. A move-only type (a `string`, a vector, a map, a set, a `@move` class) is passed by value and moved in: the compiler infers no reference for it and does not warn. This is why Kairo has no separate mode for `const T&`.
 
 When the compiler passes a parameter by reference this way, it warns that the parameter is never mutated and offers a fix-it that adds `const`:
 
@@ -97,6 +99,20 @@ bump(&k)           // compile error: '@inout' requires a non-const lvalue
 bump(&10)          // compile error: '@inout' requires an lvalue
 ```
 
+An `@inout` slice parameter `@inout s: [T;]` also takes a mutable array `[T; N]` or vector `[T]` of the same element type, marked as usual. The call passes a view of the caller's storage. Writes to elements through `s` change the caller's array or vector. Binding `s` to another view inside the function does not change what the caller holds, and a vector's length cannot change through the view. A `const` array or vector is rejected, as is a temporary. When one overload takes the array itself (`@inout a: [T; N]`), `&arr` picks it over the slice. A generic `@inout s: [T;]` does not take an array or vector: `T` is deduced from the argument, which is not a slice.
+
+```kairo
+fn zero(@inout s: [u8;]) { s[0] = 0 }
+
+var arr: [u8; 4] = [1, 2, 3, 4]
+var v: [u8] = [5, 6]
+zero(&arr)         // arr[0] is now 0
+zero(&v)           // v[0] is now 0, v.size() is still 2
+
+const ca: [u8; 2] = [1, 2]
+zero(&ca)          // compile error: '@inout' requires a non-const lvalue
+```
+
 `@move` takes no marker. The compiler already rejects any later use of the argument, so a marker would add nothing.
 
 The receiver is never marked. `fn f(self)` is a non-`const` method and `fn f(const self)` is a `const` method (`void f() const`). Both are called as `a.f()`:
@@ -147,7 +163,7 @@ Because a `T&&` return is an xvalue, `f(g())` where `g` returns `T&&` selects `f
 The call itself is usable as the referenced value, the same way `v[0]` is: as an operand, and as the target of an assignment or compound assignment.
 
 ```kairo
-ffi "c++" import <vector>;
+ffi "c++" import "vector"
 
 var v: cxx::std::vector<i32>
 v.push_back(1)

@@ -10,6 +10,8 @@ Kairo's concurrency system provides async/await, coroutines, and thread-level pr
 
 The `async` modifier on functions and the `await` keyword for waiting on asynchronous results. See [Functions](https://www.kairolang.org/docs/language/functions-declarations/#function-modifiers) for the `async` modifier.
 
+Not yet: an `async` function or closure is accepted and compiles as an ordinary one, so a call runs the body at once and returns its plain result, and `await` on it is rejected (SC086E: only a `Future` can be awaited). `spawn` and `thread` expressions are rejected (SC116E). See [Status](https://www.kairolang.org/docs/status/).
+
 ### Coroutines (`yield`)
 
 Functions with a `yield T` return type are generators: they produce values cooperatively. The `yield` keyword suspends the function and produces a value to the caller. See [Generators](https://www.kairolang.org/docs/language/functions-generators/#generators) for the rules.

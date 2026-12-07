@@ -44,9 +44,35 @@ No integer type converts implicitly to `f8e4m3` (4 bits) or `f8e5m2` (3 bits).
 
 **R4 - float widening.** A float converts implicitly to another when every value of the source is a value of the target and the target is `f16`, `bf16`, `f32` or `f64`: `f8e4m3` and `f8e5m2` to all four; `f16` and `bf16` to `f32` and `f64`; `f32` to `f64`. `f16` and `bf16` do not convert to each other (one has the wider exponent, the other the wider mantissa). All other float-to-float pairs are E.
 
-**R5 - extended width is opaque.** No type wider than 64 bits (`u128`-`u512`, `i128`-`i512`, `f128`-`f512`) is ever the *target* of a W conversion, and no extended-width type is ever the *source* of one. Rationale: on targets without wide register support these conversions emit multi-word or software-SIMD sequences. Making implicitness depend on the target would mean the same source compiles differently per triple. Uniform E on all targets keeps the cost visible in the source text and keeps the lattice target-independent.
+**R5 - extended width is opaque.** No type wider than 64 bits (`u128`-`u512`, `i128`-`i512`, `f128`-`f512`) is ever the *target* of a W conversion, and no extended-width type is ever the *source* of one. Rationale: on targets without wide register support these conversions emit multi-word or software-SIMD sequences. Making implicitness depend on the target would mean the same source compiles differently per triple. Uniform E on all targets keeps the cost visible in the source text and keeps the lattice target-independent. The one exception is `char`, in section 4.
 
-Everything else (`bool`, `char`, `byte`, `usize`, `isize`, `string`, `void`, pointers, aggregates) participates in **no** W conversion in either direction. Reasons in section 4. The single exception is an argument to an [imported C/C++ function](https://www.kairolang.org/docs/language/c-cpp-calling/#argument-conversions), where `usize`/`isize` widen by the boundary rule in section 4.1.
+Everything else (`bool`, `byte`, `usize`, `isize`, `string`, `void`, pointers, aggregates) participates in **no** W conversion in either direction. Reasons in section 4. There are two exceptions: `char`, which converts implicitly to and from the integers section 4 lists, and an argument to an [imported C/C++ function](https://www.kairolang.org/docs/language/c-cpp-calling/#argument-conversions), where `usize`/`isize` widen by the boundary rule in section 4.1.
+
+Between the fixed-width numeric types up to 64 bits, following the arrows gives exactly the W conversions: a pair with a path is W, a pair without one is not.
+
+```mermaid
+flowchart TB
+    u8 --> u16 --> u32 --> u64
+    i8 --> i16 --> i32 --> i64
+    u8 --> i16
+    u16 --> i32
+    u32 --> i64
+    u8 --> f16
+    u8 --> bf16
+    i8 --> f16
+    i8 --> bf16
+    u16 --> f32
+    i16 --> f32
+    u32 --> f64
+    i32 --> f64
+    f8e4m3 --> f16
+    f8e4m3 --> bf16
+    f8e5m2 --> f16
+    f8e5m2 --> bf16
+    f16 --> f32
+    bf16 --> f32
+    f32 --> f64
+```
 
 ---
 
@@ -88,6 +114,8 @@ Read the shape: the unsigned block is upper-triangular, the signed block is uppe
 | `string` | X | X | X | X | X | X | X | X | X | X | X |
 | `void` | X | X | X | X | X | X | X | X | X | X | X |
 
+The `f128`+ column and row stand for `f128`, `f256` and `f512`. A cast between `f8e4m3` or `f8e5m2` and `f256` or `f512`, in either direction, is class E but not supported yet: it is SC116E, and the cast goes through `f32` or `f64` (`x as f32 as f256`). A cast between an f8 type and `f128` compiles.
+
 Float-to-int is E in all cases. The cast truncates toward zero and saturates on out-of-range values; it is never undefined behavior. See [Casting](https://www.kairolang.org/docs/language/casting/#float-to-integer).
 
 ---
@@ -102,10 +130,10 @@ Float-to-int is E in all cases. The cast truncates toward zero and saturates on 
 
 | Direction | W (implicit) | E (`as` required) |
 |---|---|---|
-| `char -> int` | `u32`, `u64`, `u128`, `i64`, `i128` | `u8`, `u16`, `i8`, `i16`, `i32`, `usize`, `isize` |
-| `int -> char` | `u8`, `u16`, `u32` | `i8`, `i16`, `i32`, `i64`, `i128`, `u64`, `u128`, `usize`, `isize` |
+| `char -> int` | `u32`, `u64`, `u128`, `u256`, `u512`, `i64`, `i128`, `i256`, `i512` | `u8`, `u16`, `i8`, `i16`, `i32`, `usize`, `isize` |
+| `int -> char` | `u8`, `u16`, `u32` | every signed type, `u64`, `u128`, `u256`, `u512`, `usize`, `isize` |
 
-This is the one place R5 does not apply: `char -> u128` and `char -> i128` are W because the source is a fixed 32-bit value and the widening is exact. Signed targets must be *strictly* wider (`char -> i32` is E, as `u32 -> i32` is). `usize`/`isize` stay E as everywhere else.
+This is the one place R5 does not apply: `char` to `u128` and wider, and to `i128` and wider, is W because the source is a fixed 32-bit value and the widening is exact. Signed targets must be *strictly* wider (`char -> i32` is E, as `u32 -> i32` is). `usize`/`isize` stay E as everywhere else.
 
 `u8`/`u16`/`u32 -> char` is W even though a `u32` can hold a surrogate or a value above `0x10FFFF`, which are not scalar values and so never exist as a `char`. The conversion is **unchecked**: it does not trap and does not yield a `char?`. An out-of-range value produces a `char` that is not a scalar value, which can only show up as wrong text, never as a memory-safety violation, so it is a logic error in the program, not undefined behavior. Because `char -> u32` is also W, mixing a `char` and a `u32` in one binary operation (`c + n`, `c == n`) is ambiguous and is an error: write `as` on one side. An **untyped integer literal** takes `char` exactly when its value is a scalar value (`0` to `0xD7FF` or `0xE000` to `0x10FFFF`); `0xD800`, `0x110000` and `-1` are error SC075E.
 
@@ -136,7 +164,7 @@ The rule reads the target only below 32 bits. `usize` and `isize` are taken as [
 
 Because the rule judges against the narrowest and widest target at once, every 32- and 64-bit target accepts the same set of programs; a 16-bit target accepts a subset. This keeps the property section 4 protects. A conversion accepted by this rule is considered only when section 3 would require `as`, and ranks like any other implicit conversion in overload resolution. Extended-width types (R5), floats and non-numeric types never take it, and `-fno-implicit-conv` turns it off like any other W.
 
-The importer reads `size_t`/`uintptr_t` as `usize`, and `ptrdiff_t`/`intptr_t`/`ssize_t` as `isize`. A plain `unsigned long` stays a fixed-width type (`u64` on LP64 targets) and is judged by section 3.
+The importer reads `size_t`/`uintptr_t` as `usize`, and `ptrdiff_t`/`intptr_t`/`ssize_t` as `isize`. A plain `unsigned long` stays a fixed-width type (`u64` on LP64 targets) and is judged by section 3. In the other direction, a C++ template instantiated with `usize` or `isize` is the specialization over `size_t` or `ptrdiff_t` on every target.
 
 ---
 

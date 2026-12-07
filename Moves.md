@@ -30,6 +30,7 @@ Kairo has no `move` keyword and no move marker at the call site. Whether a trans
 | a class with no transfer constructor | takes the weakest category of its bases and fields: COPY if all are COPY, MOVE if any is move-only, NON_TRANSFER if any cannot be transferred |
 | a struct, a primitive, a pointer | copies |
 | an enum with payloads, a tuple | the weakest category of its parts |
+| a nullable `T?` | as its `T`; a nullable pointer copies |
 | a fixed-size array | is not transferred whole (SC083E: initialize it from a list literal, or view it through a slice or a pointer; see [Collections](https://www.kairolang.org/docs/language/collections/#arrays-t-n)) |
 | an imported C++ class | follows its C++ copy and move constructors |
 
@@ -46,6 +47,21 @@ fn main() -> i32 {
     a = File(4)            // a holds a new value
     return a.fd + b.fd     // ok
 }
+```
+
+The states a move-only value goes through, from the rules on this page. Using a moved-from value, or a value with a moved-from part, is SC052E:
+
+```mermaid
+stateDiagram-v2
+    state "usable" as Whole
+    state "moved-from" as Moved
+    state "part moved-from" as Part
+    [*] --> Whole : initialized
+    Whole --> Moved : a transfer by value (MOVE type)<br>std#58;#58;move(x) (any type)<br>an element moved out of its array or container
+    Moved --> Whole : a whole new value is assigned
+    Whole --> Part : a field is moved out
+    Part --> Whole : the field is assigned again,<br>or a whole new value
+    Whole --> [*] : end of scope, the destructor runs
 ```
 
 ### Copying a move-only value, moving a copyable one
@@ -103,6 +119,8 @@ fn main() -> i32 {
 error [SC052E]: 'x' is used after being moved in 'twice<File>': 'File' cannot be copied, so the transfer moves it
 ```
 
+A cast to a value's own type (warning SC031W) changes nothing: `var t = s as string` is `var t = s`, and moves a move-only `s`.
+
 ---
 
 ## What the compiler catches
@@ -148,6 +166,8 @@ error [SC052E]: 'f' is used after being moved
 note: 'f' was moved here, into a by-value parameter
 ```
 
+A `where` guard runs before its case is chosen. A value the guard moves is moved-from in that case, in every later guard and in `default`, whether or not the guard held.
+
 ### Moves in loops
 
 A move inside a loop body moves the value again on the next iteration, which is a use after move at the same line. Assign a new value before the iteration ends:
@@ -187,6 +207,8 @@ fn run() -> i32 {
 error [SC052E]: 'f' is used after being moved
 note: 'f' was moved here, into the closure that captures it
 ```
+
+A closure that captures a move-only value holds it by move, so its `fn` value cannot be copied. Store it where it is written, or hand a local off with `std::move(f)` (`s.f = std::move(f)`, `v.push(std::move(f))`). A copy the compiler sees is SC182E; a copy it cannot see (out of a field, or inside a function given the value through `std::move`) stops the program.
 
 Capture by pointer (`|*f|`) moves nothing. A closure whose body leaves a `|*x|` capture moved-from may run at any time, so the captured variable is moved-from once the closure expression is evaluated.
 
@@ -231,6 +253,10 @@ fn run() -> i32 {
 ```
 error [SC052E]: 'files' is used after 'files[0]' was moved out of it
 ```
+
+`std::move(v[i])` on a vector and `std::move(m[k])` on a map move the element out the same way, and leave the container moved-from; on a map, a missing key gets a default value first.
+
+On a vector or a map only `std::move` hands an element off. A plain `v[i]` or `m[k]` passed to a `@move` parameter is an error (SC301E), as it is passed by value (SC182E): write `take(std::move(v[i]))`.
 
 To take one element and keep the rest, use a method of the container that leaves it valid.
 
@@ -313,9 +339,9 @@ note: 'h' was moved here, by the call to 'native_fill', whose body cannot be rea
 
 A C or C++ function whose body is in an imported header is read too: if the body binds an argument passed as `T&` or `T*` to a `T&&`, directly or through a function it passes the argument on to, the argument is moved-from after the call. See [Calling C and C++](https://www.kairolang.org/docs/language/c-cpp-calling/#moves-out-of-a-t-or-t).
 
-### Moving out through a pointer or reference (SC182E)
+### Moving out through a pointer or reference (SC373E)
 
-A move-only value reached through a pointer or a reference cannot be moved out: that would leave the object moved-from for every other reader of it, where the compiler cannot follow. Copy it, borrow it, or hand it off explicitly with `cxx::std::move` (`ffi "c++" import "utility"`). A local, a by-value parameter, `self` and their fields still move.
+A move-only value reached through a pointer or a reference cannot be moved out: that would leave the object moved-from for every other reader of it, where the compiler cannot follow. Copy it, borrow it, or hand it off explicitly with `std::move`. A local, a by-value parameter, `self` and their fields still move.
 
 ```kairo
 class Pair {
@@ -325,19 +351,19 @@ class Pair {
 }
 
 fn take(p: *Pair) -> i32 {
-    var a = p->a           // error SC182E
+    var a = p->a           // error SC373E
     return a.fd
 }
 ```
 
 ```
-error [SC182E]: cannot move a value of type 'File' out of 'p->a': it is reached through a pointer or a reference
-note: the transfer into 'a' would leave the object moved-from for every other reader of it; copy it, borrow it, or hand it off with 'cxx::std::move(...)'
+error [SC373E]: cannot move a value of type 'File' out of 'p->a': it is reached through a pointer or a reference
+note: the transfer into 'a' would leave the object moved-from for every other reader of it; copy it, borrow it, or hand it off with 'std::move(...)'
 note: borrow it instead: 'var *a = &p->a'
 ```
 
 ```kairo
-ffi "c++" import "utility"
+import std
 
 class Pair {
     pub var a: File
@@ -347,16 +373,16 @@ class Pair {
 
 fn take(p: *Pair) -> i32 {
     var *c = &p->a                  // ok: a borrow
-    var d = cxx::std::move(p->a)    // ok: explicit hand-off; p->a is moved-from
+    var d = std::move(p->a)  // ok: explicit hand-off; p->a is moved-from
     return c->fd + d.fd
 }
 ```
 
-After `cxx::std::move(*p)`, reading `*p` through the same pointer is SC052E.
+After `std::move(*p)`, reading `*p` through the same pointer is SC052E.
 
 ### `const` values
 
-A `const` value is never moved from. Passing one to a `@move` parameter is [SC301E](https://www.kairolang.org/docs/language/diagnostics/#sc301e-a-const-argument-to-a-move-parameter). Transferring one by value when its type cannot be copied is [SC182E](https://www.kairolang.org/docs/language/diagnostics/#sc182e-a-value-that-cannot-be-copied-or-moved-out): it can be neither moved nor copied.
+A `const` value is never moved from. Passing one to a `@move` parameter is [SC301E](https://www.kairolang.org/docs/language/diagnostics/#sc301e-a-const-argument-to-a-move-parameter). Handing one off with `cxx::std::move(x)` is SC301E too when its type cannot be copied. Transferring one by value when its type cannot be copied is [SC182E](https://www.kairolang.org/docs/language/diagnostics/#sc182e-a-value-that-cannot-be-copied-or-moved-out): it can be neither moved nor copied.
 
 ```kairo
 fn keep(@move f: File) { }
@@ -367,6 +393,8 @@ fn run() {
     keep(f)                // error SC301E
     send(f)                // error SC182E
 }
+
+fn give(const f: File) -> File { return f }   // error SC182E
 ```
 
 ```
@@ -457,7 +485,7 @@ Over a generator, a move-only element is moved into the binder: the generator gi
 
 ### Values that cannot be moved (SC051E)
 
-A NON_TRANSFER value passed where it would be moved, for example to a `@move` parameter, is SC051E. The message says why the type cannot be moved.
+A NON_TRANSFER value passed where it would be moved, for example to a `@move` parameter, is SC051E; so is a return by the name of a local or by-value parameter of such a type, and an `if` or `match` arm naming one. A returned `const` parameter or global, or a field arm, is SC182E; a temporary is built where it is kept. The message says why the type cannot be moved.
 
 ```kairo
 class Lock {
@@ -492,25 +520,25 @@ fn run() {
 ```
 
 ```
-error [SC001E]: 'f' is borrowed by this argument and moved by a later argument of the same call, so the call reads a moved-from value
+error [SC379E]: 'f' is borrowed by this argument and moved by a later argument of the same call, so the call reads a moved-from value
 ```
 
-### A `@move` constructor that never writes its source (SC001W)
+### A `@move` constructor that never writes its source (SC377W)
 
-A `@move` constructor with a body that only reads `other`, in a class with a destructor that holds a pointer, leaves source and target holding the same address. Some moved-from objects are still destroyed (see [Which moves are destructive](#which-moves-are-destructive)), so the destructor would run on both. That is the warning [SC001W](https://www.kairolang.org/docs/language/diagnostics/#sc001w-a-move-constructor-never-writes-its-source):
+A `@move` constructor with a body that only reads `other`, in a class with a destructor that holds a pointer, leaves source and target holding the same address. Some moved-from objects are still destroyed (see [Which moves are destructive](#which-moves-are-destructive)), so the destructor would run on both. That is the warning [SC377W](https://www.kairolang.org/docs/language/diagnostics/#sc377w-a-move-constructor-never-writes-its-source):
 
 ```kairo
 class Owns {
     var p: unsafe *i32
 
     fn Owns(self) { self.p = &null }
-    @move fn Owns(self, other: Self) { self.p = other.p }   // warning SC001W
+    @move fn Owns(self, other: Self) { self.p = other.p }   // warning SC377W
     fn op finally(self) { }
 }
 ```
 
 ```
-warning [SC001W]: the '@move' constructor of 'Owns' never writes 'other', so both objects keep the resource and the destructor runs on each
+warning [SC377W]: the '@move' constructor of 'Owns' never writes 'other', so both objects keep the resource and the destructor runs on each
 note: the destructor is here; reset the source's fields in the constructor
 ```
 
@@ -569,7 +597,7 @@ The check follows names, not memory. These leave a moved-from value behind with 
 
 - **Other places.** A user-defined operator that leaves an operand moved-from; a constructor that leaves part of its own `self` moved-from; a field whose type is a generic parameter, moved out of `self` in a generic body; indexing a raw pointer (`p[i]`); a place reached through a call's result; and, of two files that import each other, the file checked first.
 
-- **C and C++ code.** Nothing inside C or C++ code is checked. At a call into it, a body the compiler cannot read (defined in a `.cpp` file, a virtual call, a call through a pointer) is taken to move every argument it could, unless `-fno-strict-cxx-moves` is given; then it is taken to borrow, an assumption `--print-unchecked-assumptions` lists. A call into the C++ standard library that ships with the toolchain is taken not to move under either setting.
+- **C and C++ code.** Nothing inside C or C++ code is checked. At a call into it, a body the compiler cannot read (defined in a `.cpp` file, a virtual call, a call through a pointer) is taken to move every argument it could, unless `-fno-strict-cxx-moves` is given; then it is taken to borrow, an assumption `--print-unchecked-assumptions` lists. A call into the C++ standard library that ships with the toolchain is taken not to move under either setting. A pointer to non-const passed to a C `...` argument inside C++ code counts as such a call, since the callee may read it back as any pointer type.
 
 - **Nothing at run time.** There is no runtime check for a moved-from access. Where the static check does not reach, a read of a moved-from object reads whatever its `@move` constructor left there.
 
@@ -637,25 +665,27 @@ The rule does not change the order of destruction: the values that are still own
 A move is destructive when both of these hold:
 
 - **The type** is a Kairo class of category MOVE, that is not polymorphic (no `virtual` method or virtual base), whose bases and by-value fields are each trivially destroyed or destructive themselves. A class that holds a C++ type with a destructor is not destructive, and neither is a class whose defaulted `@move` copies a COPY field.
-- **The move** transfers a whole local by value in a plain function body: an initialization, an assignment, a by-value argument, a `return`, or a by-value closure capture. Or it moves a field out of a local on every path, when the local's class has no destructor of its own and is declared in the same file and namespace as the function.
+- **The move** transfers a whole local by value in a plain function body: an initialization (of a variable, or of a field in a struct literal or a variant), an assignment, a by-value argument, a `return`, or a by-value closure capture. Or it moves a field out of a local on every path, when the local's class has no destructor of its own and is declared in the same file and namespace as the function.
 
 Every other move leaves a moved-from object that is still destroyed at the end of its owner's scope, as in C++:
 
 - an imported C++ type, and the cases of the type rule above;
 - an argument to a `@move` parameter, `std::move(x)` included: the parameter refers to the caller's object, which the caller still destroys;
-- `cxx::std::move(...)` of a value reached through a pointer;
+- `std::move(...)` of a value reached through a pointer;
 - a value moved out of a closure's capture, a global, a static, a field of `self` or a pointer's target;
 - a local of an `async` function or of a closure, a local of a constructor body or of an `eval` function, and a local whose type is a generic parameter;
 - a local returned on one path when another local is returned on another;
 - a temporary assigned over a live value (`a = Res(2)` while `a` holds a value): the emptied temporary is destroyed;
 - a field moved on some paths only, out of a value whose class has a destructor of its own, or inside a method, a closure or a generic function;
+- a local moved into a field of an initializer written out of declaration order whose type depends on a type parameter (`Box<T> { n: f(), a: x }` in a generic function);
+- a local moved inside a `finally { }` body, or assigned there after a move;
 - enums, tuples, nullables and arrays holding a destructive type.
 
 Calling `finally()` on a local after it was moved is an error ([SC052E](https://www.kairolang.org/docs/language/diagnostics/#sc052e-a-value-is-used-after-being-moved)), like any other use of a moved-from variable.
 
 ### What this means for a type with a destructor
 
-A destructor never sees an object whose value was moved out by a destructive move. It can still see one through the moves listed above. So a `@move` constructor must leave its source safe to destroy: reset every pointer and handle it hands over, as `Res` above sets `other.id = 0`. [SC001W](#a-move-constructor-that-never-writes-its-source-sc001w) catches the common mistake.
+A destructor never sees an object whose value was moved out by a destructive move. It can still see one through the moves listed above. So a `@move` constructor must leave its source safe to destroy: reset every pointer and handle it hands over, as `Res` above sets `other.id = 0`. [SC377W](#a-move-constructor-that-never-writes-its-source-sc377w) catches the common mistake.
 
 A destructor that counts or logs (`~Res` above) shows the difference: after a destructive move it runs once for the value, not once for each object that held it.
 

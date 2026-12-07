@@ -37,6 +37,25 @@ A plain import never looks beside the importing file. Because the working direct
 
 Since an anchored import never consults the search directories, adding a file to a library or an `-I` directory can never change what `import self::x` or `import module::x` means, and a file beside the importer can never change what a plain `import x` means. Two different files answering one plain import from two search directories are an error at the import (R017E); the compiler never picks one.
 
+Where each form looks, and every way it can fail (R068E and R069E are covered below):
+
+```mermaid
+flowchart TD
+    I["import Foo"] --> F{"How does the path start?"}
+    F -- "plain" --> S["the libraries and<br>search directories"]
+    F -- "self::" --> D["the importing file's own directory"]
+    F -- "module::" --> R{"a module.k at or above the file?"}
+    R -- "yes" --> MR["the nearest such directory,<br>the module root"]
+    R -- "no" --> E69["error R069E"]
+    S --> C{"Foo.k or Foo/module.k there?"}
+    D --> C
+    MR --> C
+    C -- "exactly one" --> OK["resolved"]
+    C -- "both" --> E05["error R005E"]
+    S -.->|"two search directories answer"| E17["error R017E"]
+    S -.->|"none answers, but Foo is<br>beside the importing file"| E68["resolves to that file,<br>error R068E with a<br>fix-it inserting self::"]
+```
+
 ### Resolution with `::`
 
 `import Foo::bar` resolves the longest leading part of the path that names a module, then looks up the rest inside it:
@@ -82,14 +101,14 @@ import module::net::socket        // project/net/socket.k
 Older compilers looked for a plain `import Foo` beside the importing file first. A plain import that no library or search directory answers, but that finds `Foo` beside the importing file, still resolves to that file, but reports an error (R068E) with a fix-it that inserts `self::`:
 
 ```
-app/main.k:1:8: error [R068E]: 'util' is not in any library or search directory; it is the file beside this one, which a plain import no longer reaches: write 'self::util'
+app/main.k:1:8: error [R068E]: 'util' is not in any library or search directory; it is the file beside this one, which a plain import does not reach: write 'self::util'
 ```
 
 The fallback exists only so one stale line does not cascade into unresolved-name errors. When a library or search directory does hold `Foo`, the plain import resolves there and the file beside the importer is ignored.
 
-### Removed: `import module Foo`
+### Not a form: `import module Foo`
 
-`import module Foo` (with a space) forced the library form, `Foo/module.k`. It is removed: now that `Foo.k` and `Foo/module.k` in one place are an error, nothing is left to force. Writing it is an error (S089E) with a fix-it that deletes `module`; then choose the form for where `Foo` is (`import Foo`, `import self::Foo` or `import module::Foo`). Do not confuse it with `import module::Foo`, written with `::`, which anchors at the module root.
+`import module Foo` (with a space) is not a form of import: `Foo.k` and `Foo/module.k` in one place are an error, so nothing needs forcing. Writing it is an error (S089E) with a fix-it that deletes `module`; then choose the form for where `Foo` is (`import Foo`, `import self::Foo` or `import module::Foo`). Do not confuse it with `import module::Foo`, written with `::`, which anchors at the module root.
 
 ## Visibility on Imports
 
@@ -103,9 +122,21 @@ prot import std::platform       // visible to sibling files in same library
 
 An import makes a name reachable, not visible: a name the imported file declares `priv` (or leaves unmarked outside a module), or `prot` in another [module](https://www.kairolang.org/docs/language/modules/#visibility-scopes), is an error where it is used (R047E for a bare name from `import m::*`, SC242E for `m::name`), with a fix-it that makes the declaration `pub`.
 
+The same holds for every step of the path: `import util::cache::f` is R047E at `cache` when `cache` is a `priv` module of util.k, even if `f` is `pub`.
+
+An `ffi` import takes `pub` and `prot` like any other import. `pub ffi "c++" import "plat.hh"` in `a.k` re-exports the names the header declares through `a`: a file that writes `import a` calls `a::plat::f()`, and `import a::*` and `import a::plat::f` reach them too. `prot` re-exports them to the files of the module only; with neither, they are the file's own. With `as`, the alias is re-exported: `a::k::kos::f()`. One header re-exported by several modules is one set of declarations, so importing two of them is not ambiguous. A visibility keyword before `ffi` belongs to the import, never to the declaration after it.
+
+```kairo
+// os.k
+pub ffi "c" import "unistd.h"
+// main.k
+import os
+fn main() -> i32 { return os::getpid() as i32 }
+```
+
 ### Re-export Pattern
 
-Use `pub import` explicitly in library entry files to curate the public API: A re-export also carries the `extend` blocks of the file it names; a private import does not.
+Use `pub import` explicitly in library entry files to curate the public API: A re-export also carries the `extend` blocks of the file it names; a private import does not.A re-export also carries the `extend` blocks of the file it names; a private import does not. A `pub import` re-exports through the file and, when written inside a `module` block, through that block; a block does not re-export its file's imports.
 
 A macro is imported by its `!` name: `import Foo::mac!`, or in a list `import Foo::{mac!, f}`. Without the `!` the name is a declaration, not the macro.
 
@@ -166,7 +197,7 @@ import math::{*, Vector3 as Vec3}  // bring everything, but alias Vector3
 import math::*
 ```
 
-Brings all public symbols from `math` into the current scope. Use sparingly, it obscures where names come from and can cause collisions. **Prefer selective imports.**
+Brings all public symbols from `math` into the current scope. Use sparingly, it obscures where names come from. Two wildcard imports may bring the same name: that alone is no error, but a use of the name is ambiguous (R016E, with a note at each declaration). A named import beats a wildcard, so `import a::Vector3` beside `import b::*` means a's `Vector3`, and a declaration in your own file beats both. **Prefer selective imports.**
 
 ### Names the builtin library also defines
 
@@ -181,7 +212,9 @@ import errors::*
 fn f(e: ParseError) -> i32 { return e.pos }   // errors::ParseError
 ```
 
-Two of your own imports that bring the same type name are still ambiguous (R016E); functions with the same name from several imports form one overload set.
+Two of your own imports that bring different declarations under one name are ambiguous (R016E): at the import when both are named imports, and only where the name is used when either comes from a wildcard. Functions with the same name from several imports form one overload set; a call is ambiguous only when two of them match equally well.
+
+A declaration your file cannot see (another file's `priv`, another module's `prot`) is not a candidate: two of them do not collide, and beside a visible one the name means the visible one.
 
 ## Aliased Imports
 
@@ -213,6 +246,8 @@ gfx::create_window(800, 600)
 gfx::RenderContext()
 ```
 
+Write `pub` or `prot` before `ffi` to re-export the header's names; see [Visibility on Imports](#visibility-on-imports).
+
 ### C++ `std` Namespace
 
 If a C++ header defines names in the `std` namespace, those collide with Kairo's `std` module. The C++ standard library is accessible through `cxx::std`:
@@ -221,10 +256,14 @@ If a C++ header defines names in the `std` namespace, those collide with Kairo's
 import std                         // Kairo standard library
 import cxx::std::vector            // C++ std::vector
 import cxx::std::{cout, endl}      // C++ std output stream
+import cxx::std::{pair as Pair, sqrt}  // several names, one renamed
+import cxx::std::chrono            // a namespace: chrono::seconds(2)
 
 std::io::println("Kairo")
 cout << "C++" << endl
 ```
+
+An `import cxx::...` names a declaration in a header this file imports and binds it under its last name or its `as` name, as a named import of a Kairo declaration does. Each `::` step looks in every header that opens the namespace. A path may name a namespace, a type, a function or a variable, but steps only through namespaces. `import cxx::std` without `as` is an error (bare `std` is Kairo's standard library), and so is `import cxx::std::*`. A `pub` or `prot` before `import cxx::...` re-exports the entity as a `pub ffi import` re-exports a header's names: `pub import cxx::std::vector` in `a.k` lets a file that writes `import a` name `a::vector`; `prot` limits it to the files of the module.
 
 FFI imports of headers that define names in `std` are automatically redirected to `cxx::std`:
 
@@ -273,7 +312,7 @@ pub struct Tree { pub var root: unsafe *Node; pub var n: i32 }
 import tree::*          // Node arrives too, through tree's pub import
 ```
 
-A cycle compiles with a warning, [R001W](https://www.kairolang.org/docs/language/diagnostics/#r001w-import-cycle), on the import that closes it. The warning names the cycle and suggests moving the shared declarations into a third module. A file that imports itself gets the same warning, with a fix-it removing the import, since a file always sees its own declarations. `-fno-import-cycles` turns every cycle into the error R001E. See [Circular Dependencies](https://www.kairolang.org/docs/language/modules/#circular-dependencies).
+A cycle compiles with a warning, [R058W](https://www.kairolang.org/docs/language/diagnostics/#r058w-import-cycle), on the import that closes it. The warning names the cycle and suggests moving the shared declarations into a third module. A file that imports itself gets the same warning, with a fix-it removing the import, since a file always sees its own declarations. `-fno-import-cycles` turns every cycle into the error R058E. See [Circular Dependencies](https://www.kairolang.org/docs/language/modules/#circular-dependencies).
 
 ## Import Reference
 
@@ -285,8 +324,9 @@ A cycle compiles with a warning, [R001W](https://www.kairolang.org/docs/language
 | `import Foo::bar` | Symbol `bar` in `Foo` | Same place as `import Foo` |
 | `import Foo::{a, b}` | Symbols `a`, `b` in `Foo` | Per-item aliases supported |
 | `import Foo::*` | All public symbols from `Foo` | Avoid; prefer selective imports |
+| `import Foo::codec::*` | The public symbols of module block `codec` in `Foo` | Also with `{ }` |
 | `import Foo as m` | `Foo`, aliased to `m` | Original name unavailable |
-| `import module Foo` | removed | S089E; fix-it deletes `module` |
+| `import module Foo` | not a form of import | S089E; fix-it deletes `module` |
 | `ffi "c++" import "h.hh"` | C++ header | Optional `as` namespace |
 | `ffi "c++" fn foo(...)` | Single decl with C++ linkage | |
 | `ffi "c++" { ... }` | Block of decls with C++ linkage | |

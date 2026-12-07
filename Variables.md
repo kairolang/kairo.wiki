@@ -38,6 +38,30 @@ var #type: string = "circle"
 std::io::println(#type)
 ```
 
+A storage, modifier or declaration keyword (`thread`, `static`, `test`, `type`, `inline`, `virtual`, `override`, `final`, `mutable`, `async`, `volatile`, `interface`, `class`, `struct`, `enum`, `union`) followed directly by `::`, with no space between, is the name it spells, so a file or module named like one needs no `#`. An import path segment or an `as` name may be one of these keywords too. With a space, as in `thread ::m::f()`, the word is still the keyword, and `#thread` is a separate name. `macro` and the keywords that take an operand (`return`, `await`, `eval`, `const` and the like) are not in this list.
+
+```kairo
+// thread.k
+pub fn sleep(ms: i32) -> i32 { return ms }
+```
+
+```kairo
+// main.k
+import self::thread
+
+fn main() {
+    var n = thread::sleep(5)
+}
+```
+
+`op` is a keyword (it introduces an [operator overload](https://www.kairolang.org/docs/language/operator-overloading/)), so it cannot be a variable, a loop binder or a field name. `var op = 1` is S046E, `for op in v` is S059E followed by S058E, and a field `op: i32` in a struct body is S048E. Rename it, or write `#op`:
+
+```kairo
+for #op in ops {
+    io::println(f"{#op}")
+}
+```
+
 ---
 
 The names of the primitive types (`i32`, `u8`, `bool`, `char`, ...) always denote the types and cannot name a declaration (SC331E). Write `#u8` for a plain name.
@@ -52,6 +76,20 @@ Kairo recommends the following conventions. They are not enforced as hard errors
 | Functions | snake_case | `get_name` |
 | Constants | UPPER_SNAKE_CASE | `MAX_SIZE` |
 | Types (classes, structs, enums) | PascalCase | `HttpServer` |
+
+The compiler reports a name that breaks its convention as the warning SC388W, with a fix-it that renames the declaration and every use of it in the file:
+
+```kairo
+const max_size = 64           // warning SC388W: constant 'max_size' is not UPPER_SNAKE_CASE; the convention is 'MAX_SIZE'
+struct http_server { }        // warning SC388W: struct 'http_server' is not PascalCase; the convention is 'HttpServer'
+fn GetName() -> string { return "" }   // warning SC388W: function 'GetName' is not snake_case; the convention is 'get_name'
+```
+
+A constant is a `const` at file scope, an `eval` binding or a generic value parameter. A `const` local or field follows the variable convention. Parameters, fields and pattern bindings are variables; structs, classes, enums, unions, interfaces, type aliases and generic type parameters are types. A leading or trailing `_`, the `#` escape and digits do not count, so `_count`, `Vec3` and `HTTPServer` conform.
+
+Not checked: constructors, operators, `main`, enum variants, modules, an override (its base names it), and any name C or C++ spells (an `ffi` declaration, a name imported from a header, an `@export` function). Names a macro expansion makes are not checked, and neither are the standard and builtin libraries.
+
+`-A SC388` turns the warning off for a build and `-W SC388` turns it back on. `@no_warn(SC388W)` on a declaration keeps its name, and the names inside it. See [SC388W](https://www.kairolang.org/docs/language/diagnostics/#sc388w-a-name-that-does-not-follow-the-naming-convention).
 
 ---
 
@@ -109,6 +147,14 @@ var unsafe *s = &x     // error: 'unsafe *s' declares an unsafe pointer, but its
 var *m2 = find_ptr()   // error: '*m2' is initialized with a nullable '*i32?'; write '*m2?' so the declaration says it may be null
 ```
 
+Once a [null check](https://www.kairolang.org/docs/language/nullables/) proves a nullable pointer is present, `var *d = x` takes it as a plain pointer, as `var d: *T = x` does:
+
+```kairo
+var *q? = find_ptr()
+if q == null { return }
+var *d = q             // d is *i32
+```
+
 `unsafe` describes the outermost pointer only, as in the type `unsafe **i32` (an unsafe pointer to a safe `*i32`). A shorthand and a type annotation on the same name (`var *p: *i32`, `var x?: i32`) is an error: write one or the other. Fields declare their type and never take a shorthand.
 
 The long form is always valid and preferred when clarity matters.
@@ -138,16 +184,51 @@ var b: string     // ""
 var d: [i32]      // []
 ```
 
-`bool` has no default value: declaring a `bool` without an initializer is an error. The same applies to a struct or class with no default constructor, including one whose default constructor is explicitly deleted, to an [enum with payloads](https://www.kairolang.org/docs/language/enums-adt/) (no variant is its default), and to an array of any of these. A class field of such a type is initialized by the constructor instead; see [Classes](https://www.kairolang.org/docs/language/classes/#fields-without-a-default).
+`bool` has no default value: a `bool` declared without an initializer holds no value until it is assigned. The same applies to a struct or class with no default constructor, including one whose default constructor is explicitly deleted, to an [enum with payloads](https://www.kairolang.org/docs/language/enums-adt/) (no variant is its default), to a tuple with an element that has no default, and to an array of any of these. A class field of such a type is initialized by the constructor instead; see [Classes](https://www.kairolang.org/docs/language/classes/#fields-without-a-default).
 
-A struct or class that declares no constructor at all has an implicit default constructor, which builds each base and field from nothing: a field with an initializer takes it, any other field takes its type's default. It exists only when every one of them can be built that way, so a field with no initializer whose type has no default (a `bool`, a record without a default constructor, ...), a `const` field with no initializer, or a base with no default constructor leaves the type with none, and the error names that field or base. Declaring any constructor, a `@copy` or `@move` one included, means there is no implicit one.
+A local of such a type may be declared first and assigned later. It holds no object until a whole assignment (`x = e`) builds it, and reading, passing, capturing or writing part of it on a path that has not assigned it is an error at that use. A local that nothing in its scope assigns is allowed, and any use of it is an error.
+
+```kairo
+fn sign(n: i32) -> i32 {
+    var positive: bool
+    if n > 0 {
+        positive = true
+    } else {
+        positive = false
+    }
+    if positive {          // ok: assigned on every path
+        return 1
+    }
+    return -1
+}
+
+fn late(n: i32) -> bool {
+    var ready: bool
+    if n > 0 {
+        ready = true
+    }
+    return ready           // error: 'ready' is used before it is initialized on every path
+}
+```
+
+Some declarations cannot be assigned later and are an error at the declaration when they have no initializer: a static, a global, a `const`, the variable of a C-style `for`, a local of a constructor, of an `eval`, `async` or `finally` body or of a script's top-level statements, and a local assigned inside a `finally` body. So is a fixed-size array that a later statement assigns.
+
+A tuple is judged the same way, element by element: `(bool, i32)` has no default, and the error names element 0.
+
+A C++ struct or class has a default value when C++ can build it with no arguments, as `T t;` does. One with no usable default constructor has none: a constructor template that needs an argument, a default constructor that is deleted or not public, and an aggregate whose implicit default constructor is deleted (a `const` or reference member, or a member with no default constructor). Give a local of such a type an initializer (`var a = ConstAgg { c: 5 }` for a C++ `struct ConstAgg { const int c; }`), and write a field of it in every constructor.
+
+A struct or class that declares no constructor at all has an implicit default constructor, which builds each base and field from nothing: a field with an initializer takes it, any other field takes its type's default. Every field of such a type with no initializer must have a type with a default, whether the implicit constructor or a brace initializer builds it. A field of a type with no default (a `bool`, an enum with payloads, a record without a default constructor, or an array of these) is an error at the struct or class, naming the field; give the field an initializer, or, in a class, declare a constructor that sets it. A field whose type is a generic parameter is not held to this rule at the generic declaration. An instance is: when its argument has no default, `var x: Box<bool>`, `Box<bool>()` and `Box<bool>{}` are errors naming the field.
+
+A `const` field with no initializer leaves the type without an implicit default constructor, and `var x: T` or `T()` is an error that names that field. A base that cannot be built from nothing is an error at a class that declares no constructor, since nothing could build that base; see [Inheritance](https://www.kairolang.org/docs/language/classes-inheritance/). A brace initializer still builds such a type: it gives the `const` field its value. Declaring any constructor, a `@copy` or `@move` one included, means there is no implicit one.
 
 ```kairo
 struct Point { var x: i32  var y: i32 = 5 }
 var p: Point      // ok: x is 0, y is 5
 
-struct Flag { var on: bool }
-var f: Flag       // error: Flag has no default constructor: field 'on' has no initializer
+struct Flag { var on: bool }          // error: field 'on' needs a default; 'bool' has none
+struct Switch { var on: bool = false }
+var s: Switch                         // ok: on is false
+var t = Switch { on: true }           // ok
 ```
 
 ```kairo
@@ -295,7 +376,7 @@ Tuple destructuring works as shown above.
 
 ### Discards
 
-Use `_` to ignore values you don't need. `_` is not a variable it cannot be referenced after destructuring.
+Use `_` to ignore values you don't need. `_` is not a variable: it binds no name, and the compiler reports an error if you use `_` as a value.
 
 ```kairo
 var (x, _, z) = (1, 2, 3)     // discard the second element
@@ -305,7 +386,23 @@ for _ in 0..10 {
 }
 ```
 
-The compiler will error if you attempt to use `_` as a value.
+`var _ = e` evaluates `e` and keeps the result without naming it, in a function body or at a file's top level. Use it to drop a result you do not need, such as one the compiler warns about ignoring. A scope may hold any number of them. In a body the value is a local, destroyed at the end of its scope; at the top level it is a global, and in a script it is made at its line and destroyed when the program ends, with the script's other variables.
+
+```kairo
+fn warm_up() -> i32 { return 1 }
+
+fn main() -> i32 {
+    var _ = warm_up()
+    var _ = warm_up()
+    return 0
+}
+```
+
+A parameter named `_` is a discard too. The argument is still passed, but the parameter has no name, so a function may take any number of them and its body cannot read `_`.
+
+```kairo
+fn on_event(_: i32, _: string) -> bool { return true }
+```
 
 ---
 

@@ -53,7 +53,7 @@ kcc --target=x86_64-pc-windows-msvc foo.cc
 kairo --target=aarch64-unknown-linux-gnu foo.k
 ```
 
-Sysroots are pinned to specific library versions (a particular glibc, a particular Windows SDK), so a build is reproducible across machines. A sysroot of your own can be given with `--sysroot=<dir>` (without `--target`); its `SYSROOT.toml` describes the layout.
+Sysroots are pinned to specific library versions (a particular glibc, a particular Windows SDK), so a build is reproducible across machines. A sysroot of your own can be given with `--sysroot=<dir>` (without `--target`); its `SYSROOT.toml` describes the layout. Its `extra_cflags` are clang flags added to every C and C++ file compiled against it (wasm32-wasi uses `-fwasm-exceptions`), before your own flags, so a flag of yours that contradicts one of them wins.
 
 How `--target` finds its sysroot:
 
@@ -62,6 +62,7 @@ How `--target` finds its sysroot:
 - `-m32` / `-m64` look up the architecture they switch to: `--target=x86_64-linux-musl -m32` uses `i686-linux-musl`.
 - A bundled sysroot takes precedence over `--sysroot`, unless `--sysroot-exact` is given: then `--sysroot` is used exactly as written and no bundled or cached sysroot is substituted. With no matching folder, `--sysroot` is used if given; otherwise the compiler warns ([P008W](https://www.kairolang.org/docs/language/diagnostics/)) and there are no system headers.
 - A matching folder without a loadable `SYSROOT.toml` is an error: [P007E](https://www.kairolang.org/docs/language/diagnostics/#p007e-bundled-sysroot-for-the-target-is-malformed) "bundled sysroot for the target is malformed".
+- A `SYSROOT.toml` that records an `llvm_version` of another major than the compiler's LLVM is refused, at the link and by `ksys validate`: a sysroot's libc++, libunwind and compiler-rt builtins must come from the compiler's own LLVM major. Rebuild such a sysroot with `ksys build <target> --out <dir>`. A manifest of your own with no `llvm_version` is not checked.
 
 ### Host headers and libraries
 
@@ -76,7 +77,9 @@ A build sees the machine it runs on in one of three ways, decided by the flags:
 **Default.** On a glibc Linux host a plain `kairo main.k` builds for `<arch>-unknown-linux-gnu` against the bundled glibc 2.31 sysroot, the *glibc floor*. The program then runs on any Linux with glibc 2.31 or newer. On top of the floor, the host's system directories are searched last:
 
 - Headers: the bundled libc++, then Clang's builtin headers, then the floor's glibc headers, and only then the host's `/usr/local/include`, `/usr/include/<multiarch>` and `/usr/include` (as `-idirafter`). `<stdio.h>` always comes from the floor. Only a header the floor lacks, such as `zlib.h` or `curl/curl.h`, comes from the host.
-- Libraries: the sysroot's library directory, then the host's `/usr/local/lib`, `/usr/lib/<multiarch>`, `/usr/lib64`, `/usr/lib`, `/lib/<multiarch>`, `/lib64` and `/lib`. `libc` and `libm` always come from the floor.
+- Libraries: the sysroot's library directory, then the host's `/usr/local/lib`, `/usr/lib/<multiarch>`, `/usr/lib64`, `/usr/lib`, `/lib/<multiarch>`, `/lib64` and `/lib`, then the newest GCC installation's library directory (`/usr/lib/gcc/<triple>/<version>`, where Debian and Ubuntu keep `libatomic.so`). `libc` and `libm` always come from the floor.
+
+If an include root you named (`-I`, `--ffi-include`, `--cxx-include`, or kcc's `-I`) does not exist, or holds a header's first directory but not the header, and the header is found only in a host directory, the compiler warns **P012W**: the host's copy, possibly another version, was used. This covers `ffi` imports and the `#include`s of C and C++ inputs alike. A header only the host provides (`zlib.h`) does not warn.
 
 So installed C libraries work without extra flags beyond naming them:
 
@@ -102,9 +105,9 @@ kairo main.k --pkg-config libcurl -o main
   The program runs on this machine. To run it on an older one, ship it with that library (or one built against an older glibc).
 - A host **static** archive (`.a`) from a host directory gets a warning too: once it is linked in, nothing can see what it needs from glibc, so it can raise the floor silently.
 
-The floor is Linux-only. On macOS and Windows the default build uses the bundled SDK or MinGW-w64 sysroot as before.
+The floor is Linux-only. On macOS and Windows the default build uses the bundled SDK or MinGW-w64 sysroot.
 
-**Native: `--native`.** Builds against the host's own C library, headers and libraries, in Clang's normal native search order, like Zig's native mode. There is no sysroot. The bundled libc++, libunwind and compiler-rt are still used (linked by path, so the host's `libc` is the one linked). The program needs the host's glibc version, with no floor. `--native` cannot be combined with `--target`: one names this machine, the other a triple built hermetically. `--native` is implemented for Linux hosts so far.
+**Native: `--native`.** Builds against the host's own C library, headers and libraries, in Clang's normal native search order. There is no sysroot. The bundled libc++, libunwind and compiler-rt are still used (linked by path, so the host's `libc` is the one linked). The program needs the host's glibc version, with no floor. `--native` cannot be combined with `--target`: one names this machine, the other a triple built hermetically. `--native` works on Linux hosts only.
 
 **Hermetic: `--target`.** A `--target` build uses the bundled sysroot only. No host directory and no host environment search path is ever consulted, so a cross build gives the same result on every machine. Naming a root with `--sysroot`, or building `--freestanding`, is hermetic too.
 
@@ -112,7 +115,8 @@ The floor is Linux-only. On macOS and Windows the default build uses the bundled
 
 `--pkg-config <name>` (repeatable) runs `pkg-config --cflags --libs <name>` and applies the result:
 
-- `-I`, `-isystem`, `-D` and `-U` go to Clang, for `ffi` headers and C/C++ inputs.
+- `-I`, `-isystem`, `-D` and `-U` go to Clang, for `ffi` headers and C/C++ inputs. The Kairo runtime a link carries compiles without the user's `--ffi-include`, `--cxx-define` and `--cxx-undefine`.
+- In a `--shared` link on an ELF target, a C or C++ input is compiled position independent unless a PIC model was chosen (`-fpic`, `-fno-pic`, `--pic-level`, or a `--cxx-flags` word).
 - `-L`, `-l`, `-pthread` and `-Wl,...` go to the link.
 - A `-I` or `-L` naming a host system directory is dropped, because those are already searched after the sysroot. As a `-I` it would come before the sysroot, and `-I/usr/include` ahead of libc++ breaks `<cstring>`.
 
@@ -148,6 +152,8 @@ Kairo links its own libc++. A host C++ library built against GCC's libstdc++ is 
 
 A `.k` included twice in one translation unit is included once, and two `.k` files that share a module (or the builtin library) share one copy of it. `-E` prints the stream as C++ that compiles on its own. A `.cc` and a `.k` with the same name write `foo.o` and `foo.k.o`.
 
+`kcc` also takes clang-cl's command line: see [clang-cl mode](https://www.kairolang.org/docs/toolchain/kcc/#clang-cl-mode).
+
 ### Separate compilation
 
 `kcc` compiles one file at a time the way Clang does:
@@ -158,7 +164,7 @@ kcc -c y.k         # writes y.o, and nothing for what y.k imports
 kcc x.o y.o -o main
 ```
 
-`-c` writes objects only for the files the command line names. What they import is compiled by its own `kcc -c`, as a C++ source would be. The final link needs Kairo's builtin library, the standard library and the runtime, which no `-c` run wrote: `kcc` links them from the toolchain's library, built on first use for the target and code-generation options and cached under `$KAIRO_CACHE_DIR` (default `$XDG_CACHE_HOME/kairo`, then `~/.cache/kairo`, then `%LOCALAPPDATA%\kairo`). It is rebuilt when the compiler or a library source changes, and a library no link has used for 30 days is removed. It is linked like an archive, so only what the objects use is pulled in.
+`-c` writes objects only for the files the command line names. What they import is compiled by its own `kcc -c`, as a C++ source would be. The final link needs Kairo's builtin library, the standard library and the runtime, which no `-c` run wrote: `kcc` links them from the toolchain's library, built on first use for the target and code-generation options and cached under `$KAIRO_CACHE_DIR` (default `$XDG_CACHE_HOME/kairo`, then `~/.cache/kairo`, then `%LOCALAPPDATA%\kairo`). It is rebuilt when the compiler or a library source changes, and a library no link has used for 30 days is removed. A partial library left by an interrupted build is removed after a day, and counts toward the cache's size limit until then. It is linked like an archive, so only what the objects use is pulled in.
 
 Every link, with `kcc` or `kairo`, also caches the runtime's C objects (the allocator and the runtime support code) in the same directory, under `rt/`. An object is reused only when its exact compile line (target, optimization level, sanitizers and every other flag that reaches it) and every runtime source it is built from, the compiler itself included, are unchanged; anything else rebuilds it. `--force-recompile` rebuilds them for one run, and `-v` reports a hit or miss for each.
 
@@ -198,6 +204,7 @@ On a terminal, a build shows one status line, such as `[codegen 41/338, 297 reus
 | `--interface-pch=auto\|on\|off` | share one precompiled copy of the Kairo interfaces between files; `auto` (default) builds it only for larger programs |
 | `--cache-dir <dir>`, `--force-recompile` | [incremental compilation](#incremental-compilation) |
 | `-Wconst-self` | opt-in lint: a method that never mutates `self` should be declared `const self` (with a fix-it) |
+| `-Wfield-order` | opt-in: OPT003W on every record whose declared order wastes padding, including those the compiler stores in a better order |
 | `--help-hidden` | also list internal and not-yet-implemented flags |
 
 Pretty diagnostics print the location as `file:line:col`.

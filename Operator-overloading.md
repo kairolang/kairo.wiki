@@ -14,10 +14,10 @@ The built-in types follow the same rules. `[T]`, `{T}`, `{K: V}`, `[T;]` and `st
 | `^^` | ok | no | Returns a new value. |
 | `<<` `>>` | ok | no | Returns a new value. |
 | `&` `\|` `^` `~` (bitwise) | ok | no | Returns a new value. |
-| `==` | ok | no | Returns `bool`. |
-| `!=` | ok | no | Returns `bool`. Derived from `op ==` when not declared. |
-| `<` `<=` `>` `>=` | ok | no | Return `bool`. Derived from `op <=>` when not declared. |
-| `<=>` | ok | no | Returns `Ordering`. |
+| `==` | ok | no | Returns `bool` on builtin types; a declared one may return any type. |
+| `!=` | ok | no | Returns `bool`. Derived from an `op ==` that returns `bool` when not declared. |
+| `<` `<=` `>` `>=` | ok | no | Return `bool` on builtin types. Derived from an `op <=>` that returns `Ordering` when not declared. |
+| `<=>` | ok | no | Usually returns `Ordering`; any type is allowed. |
 | `l++` `r++` `l--` `r--` | ok | no | Mutating operators. |
 | `[]` | ok | ok | Returns a place into `self` (`*T` / `*const T`). Member-only. |
 | `[]=` | ok | no | Returns the place a write goes through (`*T`). Member-only. See [Reading and writing](#reading-and-writing--and-). |
@@ -25,7 +25,7 @@ The built-in types follow the same rules. `[T]`, `{T}`, `{K: V}`, `[T;]` and `st
 | `in` (containment) | ok | no | Returns `bool`. |
 | `in` (iteration) | ok | no | Returns `yield T`. |
 | `as` | ok | no | Returns a converted value. May also be declared in an [extension](https://www.kairolang.org/docs/language/extends/#what-extends-can-add). |
-| `finally` | ok | no | Custom destructor. Member-only. Not C++'s allocation `operator delete`. |
+| `finally` | ok | no | Custom destructor. Member-only. Always public (`priv` / `prot` is S099E). Not C++'s allocation `operator delete`. |
 | `await` | ok | no | Returns the awaited value. |
 | `panic` | ok | no | `fn op panic (const self) -> string`: the optional message for a [panicked](https://www.kairolang.org/docs/language/panic/#error-types) value. See [`op panic`](#op-panic). |
 | `+=` `-=` `*=` `/=` `%=` `&=` `\|=` `^=` `<<=` `>>=` | ok | no | Returns nothing. Declare either this or its binary operator, not both. |
@@ -61,11 +61,13 @@ class Vec3 {
 }
 ```
 
-Operators have no default arguments, and every comparison operator (`==`, `!=`, `<`, `<=`, `>`, `>=`) must return `bool`.
+Operators have no default arguments. A comparison operator (`==`, `!=`, `<`, `<=`, `>`, `>=`, `<=>`) may return any type, so a proxy type can return an expression object from `==`. Where a `bool` is needed (an `if` or `while` condition, `&&`, `||`, `!`, a constant pattern) the result must be `bool`, and a use that reads another type is an error at the use with a note at the operator. A containment `op in` returns `bool`.
 
 ## Derived comparisons
 
-A comparison the type does not declare is derived: `!=` from `op ==`, and `<`, `<=`, `>`, `>=` from `op <=>`. A declared operator always wins over a derived one, so a type can declare `op <=>` for ordering and still declare its own `op <` when it has a faster path.
+A comparison the type does not declare is derived: `!=` from `op ==`, `==` and `!=` from `op <=>` when there is no `op ==`, and `<`, `<=`, `>`, `>=` from `op <=>`. A declared operator always wins over a derived one, so a type can declare `op <=>` for ordering and still declare its own `op <` when it has a faster path.
+
+A comparison is derived only from an `op ==` that returns `bool` or an `op <=>` that returns `Ordering`. An operator with another result derives nothing, and using the missing comparison is an error.
 
 ```kairo
 struct Version {
@@ -81,6 +83,8 @@ var b = Version { major: 1, minor: 3 }
 a != b   // derived from op ==
 a < b    // derived from op <=>
 ```
+
+A derived comparison also meets an interface requirement: a type with only `op <=>` meets `Eq` and `Ord`, and a requirement for `op !=` or `op <` is met by `op ==` or `op <=>` that derives it. A declared `op ==` of another shape still wins.
 
 ## Compound assignment
 
@@ -406,9 +410,15 @@ A type that declares no `op []=` keeps the single `op []` of [Places and values]
 
 C++ sees the forms as `__kairo_op_get` and `__kairo_op_set`, and the class gets `operator[]` overloads that forward to them: `T& operator[](I)` to the place form and `const T& operator[](I) const` to a `const self` read form. When both forms would be the same C++ overload, `operator[]` is the place form and the read form is `__kairo_op_get`.
 
+## Unsafe operators
+
+An operator declared `unsafe` is never called by operator syntax, in any scope, and declaring one warns (SC001W). It is called through the explicit form: `unsafe a.op+(b)`, or `a.op+(b)` inside an unsafe context. Where a safe operator with the same parameters exists, `a + b` calls the safe one. See [Unsafe operators](https://www.kairolang.org/docs/language/unsafe/#unsafe-operators).
+
 ## Finally Operator
 
-`op finally` defines custom destruction logic. It runs when the value's scope ends, the same idea as a standalone [`finally { }` block](https://www.kairolang.org/docs/language/control-flow/#standalone-finally-scope-exit), and early when called on a local as `x.finally()`, after which the scope's end does not run it again ([Running cleanup early](https://www.kairolang.org/docs/language/classes-lifecycle/#running-cleanup-early)). The old spelling `op delete` is an error with a fix-it. If not defined, the compiler generates a [default destructor](https://www.kairolang.org/docs/language/classes-lifecycle/#destructors---op-finally). If any member has a deleted destructor (`fn op finally() = delete`), the containing type's destructor is also deleted and instances must be managed in an [unsafe](https://www.kairolang.org/docs/language/unsafe/) context.
+`op finally` is always public; a `priv` or `prot` on it is rejected.
+
+`op finally` defines custom destruction logic. It runs when the value's scope ends, the same idea as a standalone [`finally { }` block](https://www.kairolang.org/docs/language/control-flow/#standalone-finally-scope-exit), and early when called on a local as `x.finally()`, after which the scope's end does not run it again ([Running cleanup early](https://www.kairolang.org/docs/language/classes-lifecycle/#running-cleanup-early)). The old spelling `op delete` is an error with a fix-it. If not defined, the compiler generates a [default destructor](https://www.kairolang.org/docs/language/classes-lifecycle/#destructors---op-finally). A type whose destructor is deleted (`fn op finally(self) = delete`) cannot be held by value, so no type can hold one as a by-value member ([Destructors](https://www.kairolang.org/docs/language/classes-lifecycle/#destructors---op-finally)).
 
 > [!NOTE]
 > The `op finally` operator is **not** the same as C++'s `delete` operator, and Kairo has no `delete` expression. `op finally` is a cleanup hook that runs automatically when a value's scope ends (or earlier, once, through `x.finally()` on a local); it never frees the object's own storage. Memory allocated with `@create T()` is freed with `@destroy p`, which runs the destructor and then returns the memory to the allocator.

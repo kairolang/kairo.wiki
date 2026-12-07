@@ -43,6 +43,25 @@ if result? {
 
 `x?`, `x != null` and `null != x` are the same test, and `!x?`, `x == null` and `null == x` are its negation. Every spelling narrows the same way.
 
+Two nullables of different types whose values compare, such as `*Dog?` and `*Animal?`, `i32?` and `i64?`, or `*T?` and `*const T?` in a generic, compare as their values do: two nulls are equal and a null never equals a value.
+
+```kairo
+class Animal { pub var legs: i32 = 4 }
+class Dog derives Animal { pub var tail: i32 = 1 }
+
+fn main() {
+    var a: i32? = 5
+    var b: i64? = 5
+    var d: *Dog? = null
+    var e: *Animal? = null
+    std::io::println(f"{a == b} {d == e}")
+}
+
+fn <T> same(a: *T?, b: *const T?) -> bool {
+    return a == b
+}
+```
+
 Accessing members on an unchecked nullable is a compile error:
 
 ```kairo
@@ -57,6 +76,20 @@ The compiler tracks, at every point in a function, whether each nullable variabl
 A nullable of a generic parameter or an associated type (`T?`, `T::Item?`) narrows as a concrete one does; an unproven such argument is SC265E in the generic body.
 
 Where the compiler cannot tell, the answer is maybe null. Where paths merge, the result is the weaker state: non-null on one path and null on the other is maybe null.
+
+An assignment, from any state, gives the variable the state of the value assigned. The other ways between the three states, covered in the sections below:
+
+```mermaid
+stateDiagram-v2
+    state "maybe null" as Maybe
+    state "known non-null" as NonNull
+    state "known null" as Null
+    [*] --> Maybe : a T? parameter
+    Maybe --> NonNull : the block of if x?<br>unwrap!(x)
+    Maybe --> Null : the else of if x?
+    NonNull --> Maybe : a write the compiler cannot see<br>(listed below)
+    NonNull --> NonNull : a const pointer, a const self call,<br>passing it by value
+```
 
 #### Assignments set the state
 
@@ -125,6 +158,46 @@ while node? {
 ```
 
 `next` is a nullable pointer, not a `Node?`: a `T?` holds its `T` in place, so a `Node` holding a `Node?` would contain itself, which is a compile error.
+
+#### `finally` bodies
+
+A [`finally` body](https://www.kairolang.org/docs/language/control-flow/#standalone-finally-scope-exit) runs when its block is left: at its end, at a `return`, `break` or `continue`, or when a panic leaves it. A panic can leave between any two statements, so the body starts from the state at the `finally`, minus anything the rest of the block can make maybe null:
+
+```kairo
+fn close(conn: *Conn?) {
+    if conn == &null { return }
+    finally { conn->close() }   // ok: nothing after the finally writes conn
+    conn->send("bye")
+}
+
+fn reopen(conn: *Conn?) {
+    if conn == &null { return }
+    finally { conn->close() }   // compile error: conn may be null here
+    conn = &null
+}
+```
+
+The error names the place where the state changes and the exit where the body runs:
+
+```
+app.k:9:15: error [SC265E]: 'conn' may be null here; check it with 'if conn?' first
+app.k:10:5: note [I900N]: 'conn' may be changed here, after the 'finally' and before its body runs
+app.k:11:1: note [I900N]: the 'finally' body runs here, when its block is left
+```
+
+Check it again in the body (`finally { if conn? { conn->close() } }`), or copy the checked value into a non-nullable local before the `finally` (`var c: *Conn = conn`) and use that in the body.
+
+A write in the body takes effect where the body runs. The statements after the `finally` run before it and do not see the write; the code after the block does:
+
+```kairo
+fn total(k: i32?) -> i32 {
+    var v: i32? = k
+    finally { v = 1 }
+    return v + 1        // compile error: v may be null here
+}
+```
+
+The error on `v + 1` carries a note at `v = 1`: the body runs only when its block is left, so the write does not reach the read.
 
 #### What makes it maybe null again
 
@@ -199,9 +272,9 @@ var n = config?.timeout ?? 30    // i32: 30 when config is null
 var ok? = config?.save(path())   // bool?: save() and path() run only when config is non-null
 ```
 
-`x?.m` means `if x? => x.m else null`, and `x?.f(args)` the same, with the call and its arguments evaluated only on the non-null path. Nothing is ever constructed on the null path. When the member's type is already nullable it is not wrapped twice: `x?.m` with `m: T?` is `T?`. `?->` is the same over a [nullable pointer](#pointers-and-nullability), and a chain `a?.b?.c` applies each step to the previous step's result.
+`x?.m` means `if x? => x.m else null`, and `x?.f(args)` the same, with the call and its arguments evaluated only on the non-null path. The arguments see `x` as non-null, so `x?.add(x.v)` needs no check of its own; past the call `x` is as unchecked as before. Nothing is ever constructed on the null path. When the member's type is already nullable it is not wrapped twice: `x?.m` with `m: T?` is `T?`. `?->` is the same over a [nullable pointer](#pointers-and-nullability), and a chain `a?.b?.c` applies each step to the previous step's result.
 
-The steps after a `?.` act on the value, up to the next `?.`: `user?.address.city` is `string?` when `address` is not nullable. A call's result is the nullable, so `user?.find_order()?.total` needs the second `?.`. A method that returns nothing makes a statement: `conn?.close()` calls `close()` only when `conn` is non-null. The result is a value, not a place: `config?.timeout = 5` is a compile error. `?.` and `?->` on a value that cannot be null are a compile error too, with a fix-it that writes `.` (or `->`).
+The steps after a `?.` act on the value, up to the next `?.`: `user?.address.city` is `string?` when `address` is not nullable. A call's result is the nullable, so `user?.find_order()?.total` needs the second `?.`. A method that returns nothing makes a statement: `conn?.close()` calls `close()` only when `conn` is non-null. The result is a value, not a place: `config?.timeout = 5` is a compile error. `?.` and `?->` on a value that cannot be null are a compile error too, with a fix-it that writes `.` (or `->`). The value of `x?.m` is the field taken out of `x` as an `if` arm takes a field: a field whose type cannot be copied is SC182E, and `x?.m.copy()` copies it.
 
 ### Null coalescing (`??`)
 
@@ -287,4 +360,5 @@ See [Pointers](https://www.kairolang.org/docs/language/pointers/) for the full p
 - [Pattern Matching](https://www.kairolang.org/docs/language/pattern-matching/)
 - [ADT Enums](https://www.kairolang.org/docs/language/enums-adt/)
 - [Nullable to Non-Nullable](https://www.kairolang.org/docs/language/casting/#nullable-to-non-nullable)
+- [Nullable to Nullable](https://www.kairolang.org/docs/language/casting/#nullable-to-nullable)
 - [Nullable Types in the Type System](https://www.kairolang.org/docs/language/type-system/#nullable-types-in-the-type-system)

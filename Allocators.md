@@ -35,7 +35,7 @@ An allocator with RAII semantics it frees everything it allocated when it leaves
 - A container whose block came from elsewhere keeps that allocator when it grows inside another scope: growth, a rehash and replacing a block go to the owner of the old block.
 - An empty container has no block, so its first block comes from the scope in effect when it is first allocated.
 - Zeroed allocation in a scope is the scope's allocation plus a clear.
-- A container that outlives its scope dangles, the same Tier N escape as a pointer below. The escape check does not follow container or string values, so no warning is given.
+- A value that owns memory and outlives the scope cannot be changed inside it: a non-`const` method call, an element store, a compound assignment, an `@inout` argument, or a pointer to it passed to a parameter that points at a non-`const` value, is error [SC368E](https://www.kairolang.org/docs/language/diagnostics/#sc368e-a-value-that-owns-memory-leaves-its-allocator-scope-or-arena), because an empty container would take its first block from the scope. That covers a local declared before the scope, a static, a parameter, and what a pointer parameter points at. Grow it before the scope opens or after it closes, or move it into a local of the scope (`var w = v`) and grow that.
 
 Coroutine frames and direct C `malloc` calls are not scope-aware.
 
@@ -63,7 +63,7 @@ class Log {
 
 The object carries two hidden fields (16 bytes) and is move-only unless it writes a `@copy` constructor. A derived class does not inherit the arena. Nested scopes of one allocator type work: a function that calls itself under `@set_scoped_allocator(A)` opens one scope per call, and a single range serves them all.
 
-**The escape.** A value that owns arena memory and leaves its object (a copy of a string or vector field returned, a field moved out) points into an arena that is freed with the object. This is undefined behaviour, and no diagnostic reports it yet. Keep such values inside the object, or copy them into global memory before they leave.
+**The escape.** A value that owns arena memory and leaves its object (a copy of a string or vector field returned, a field moved out) is error [SC368E](https://www.kairolang.org/docs/language/diagnostics/#sc368e-a-value-that-owns-memory-leaves-its-allocator-scope-or-arena). A field changed from outside the class's methods is SC368E too, unless the scope in effect uses the class's allocator and the object lives inside that scope. Keep such values inside the object, or `.copy()` them into the caller's memory. Growing a field of `self` inside a scope opened in one of the class's methods is SC368E as well: the scope, not the object's arena, serves the growth, whatever allocator it names, and frees the block when it closes while the object keeps it.
 
 ### Freestanding allocator
 
@@ -132,7 +132,9 @@ The four functions are the allocator's static functions, with the same contract 
 
 ### Sharing the heap with C and C++
 
-On ELF targets (Linux, FreeBSD, NetBSD) and on WebAssembly, the bundled mimalloc also replaces `malloc` and `free` for the whole program, so C, C++ and Kairo share one heap and a block may cross between them: a block `System` allocated may be released by C's `free`, with one exception. On Linux a Kairo block of 128 KiB or more may be a mapping of its own, outside mimalloc, so that it can grow without a copy; C's `free` or `realloc` of such a block crashes. Release a large Kairo block with Kairo (`free_raw`, `@destroy`, or by dropping its owner). Kairo freeing a block C allocated, of any size, works everywhere. On Windows and Apple targets it does not (those keep the CRT heap and malloc zones): there a block Kairo allocates is freed by Kairo, and a block C or C++ allocates is freed by C or C++.
+On ELF targets (Linux and FreeBSD) and on WebAssembly, the bundled mimalloc also replaces `malloc` and `free` for the whole program, so C, C++ and Kairo share one heap and a block may cross between them: a block `System` allocated may be released by C's `free`, with one exception. On Linux a Kairo block of 128 KiB or more may be a mapping of its own, outside mimalloc, so that it can grow without a copy; C's `free` or `realloc` of such a block crashes. Release a large Kairo block with Kairo (`free_raw`, `@destroy`, or by dropping its owner). Kairo freeing a block C allocated, of any size, works everywhere. On Windows, Apple and NetBSD targets it does not (Windows and Apple keep the CRT heap and malloc zones; NetBSD keeps its libc's jemalloc): there a block Kairo allocates is freed by Kairo, and a block C or C++ allocates is freed by C or C++.
+
+The `-heaplib=kairo|libc` flag of [kcc](https://www.kairolang.org/docs/toolchain/kcc/#-heaplib) (`--heaplib=` on `kairo`) chooses whether mimalloc serves `malloc` and `operator new`. With `libc`, a link that holds Kairo code leaves them to the C and C++ libraries while Kairo's allocations still come from mimalloc, so a block Kairo allocated must not be passed to C's `free`. With `kairo`, a C or C++ link without Kairo code gets the same shared heap.
 
 ## Allocators and C++
 

@@ -71,22 +71,27 @@ fn h(a: i32, b: i32) -> i32
 h(b: stamp(1), a: stamp(2))  // stamp(1) runs first: written order, not parameter order
 ```
 
+A temporary passed as an argument lives until the end of the statement that creates it.
+
 ### Defaults on imported C++ functions
 
-An imported C++ function keeps its C++ defaults, and C++ applies them. C++ can only leave out trailing arguments, so naming a later parameter while an earlier defaulted one is omitted is an error ([SC107E](https://www.kairolang.org/docs/language/diagnostics/#sc107e-a-named-argument-skips-a-defaulted-parameter-of-an-imported-c-function)):
+An imported C++ function keeps its C++ defaults. Trailing defaults left out of the call are applied by C++. Naming a later parameter while an earlier defaulted one is omitted passes the earlier parameter its default's value when the header's default is a constant (an integer, an enumerator, a `bool`, a `float` or `double`, a null pointer, a `constexpr` read). A default that is not a constant, such as a call, a string or a value that depends on a template parameter, is an error ([SC107E](https://www.kairolang.org/docs/language/diagnostics/#sc107e-a-named-argument-skips-a-defaulted-parameter-of-an-imported-c-function)):
 
 ```cpp
 // lib.hh
+int next_scale();
 void blit(int x, int y = 0, int scale = 1);
+void blit2(int x, int y = next_scale(), int scale = 1);
 ```
 
 ```kairo
-blit(4, scale: 2)            // compile error (SC107E): 'y' would be skipped
+blit(4, scale: 2)            // ok: y is passed 0
 blit(4, y: 0, scale: 2)      // ok
 blit(4)                      // ok: trailing defaults left to C++
+blit2(4, scale: 2)           // compile error (SC107E): y's default is a call
 ```
 
-Pass the earlier arguments explicitly.
+Pass the earlier argument explicitly when its default is not a constant.
 
 ## Named arguments
 
@@ -164,6 +169,8 @@ The parameter is a pack: one value per argument, each with its own type, and `T`
 
 A type pack is only ever written expanded (`Box<T...>`) or as the type of a `...` parameter: a field, variable, return value or ordinary parameter cannot have a pack as its type.
 
+The type pack must be the function's last generic parameter, or the declaration is SC116E.
+
 ### Pack expansion and forwarding
 
 A pack expands with a **postfix** `...` in expression position. Declaration is prefix (`...args`), use is postfix (`args...`). The most common case is forwarding a pack to another call:
@@ -174,7 +181,7 @@ fn <...T impl Named> log_all(...args: T) {
 }
 ```
 
-A forwarded pack must meet the bounds of the pack it is forwarded to, through its own: `log_all` needs `impl Named` because `print_all` does. Without it, `print_all(args...)` is an error in `log_all` (R051E), as passing an unbounded `T` to a bounded generic is (see [Generics](https://www.kairolang.org/docs/language/generics/#type-parameter-constraints)).
+A forwarded pack must meet the bounds of the pack it is forwarded to, through its own: `log_all` needs `impl Named` because `print_all` does. Without it, `print_all(args...)` is an error in `log_all` (R051E), as passing an unbounded `T` to a bounded generic is (see [Generics](https://www.kairolang.org/docs/language/generics/#type-parameter-constraints)). A pack forwarded into an overload set is an error at the definition only when no candidate's pack bounds are met; a candidate that may take the expansion (no bound on its pack, a bound met, a C++ or non-generic function) leaves the call to each instance.
 
 Each element is passed by its own type's transfer rules, as any argument is (see [Ownership](https://www.kairolang.org/docs/language/ownership/#function-parameters)): a COPY element is copied and stays live, a MOVE element is moved. So a body may expand the same pack more than once when its elements are COPY; the last expansion may move instead of copying, since nothing reads the elements after it.
 

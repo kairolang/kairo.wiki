@@ -232,7 +232,7 @@ var message = match result {
 }
 ```
 
-Each arm is `case pattern => value` or `default => value`. All arms must produce the same type.
+Each arm is `case pattern => value` or `default => value`. All arms must produce the same type. Arms that are all untyped number literals take the wider of their defaults, whichever comes first: `match i { case 1 => 1 default => 3000000000 }` is an `i64`, and an integer arm beside a float arm takes the float's type.
 
 - Arms are not separated by commas. A comma between arms is an error ([S076E](https://www.kairolang.org/docs/language/diagnostics/#s076e-match-arms-separated-by-a-comma)).
 - Guards come before the arrow: `case .Found(var v) where v > 0 => v`.

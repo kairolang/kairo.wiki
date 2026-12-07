@@ -15,7 +15,7 @@ Tether operates on [safe pointers](https://www.kairolang.org/docs/language/point
 > Tether is not yet implemented. The current compiler is **Stage 1**; Tether development begins at **Stage 2**. The roadmap:
 >
 > - **Stage 0** (retired): the original compiler, written in C++. It was used only to bootstrap Stage 1.
-> - **Stage 1** (current): the compiler written in Kairo, built first by Stage 0 and now by itself. No lifetime analysis.
+> - **Stage 1** (current): the compiler written in Kairo, which builds itself. No lifetime analysis.
 > - **Stage 2**: compiler rewritten using Kairo's extended feature set. **Tether work begins here.**
 >
 > This page describes the intended design and target semantics. The analysis is the target, not the current state. A separate formal paper will carry the full proofs; this page states the model and the obligations precisely enough to implement against, but is not itself the proof.
@@ -79,7 +79,7 @@ If the destructor has timing-sensitive side effects a flush, a lock release, a l
 - **Runtime borrow checking.** Aliasing is resolved at compile time. Tether does not insert runtime aliasing checks; it inserts bounds, epoch, and (for tainted residuals) access checks those are clause discharges, not borrow checks.
 - **Lifetime annotations.** No `'a`-style parameters, no lifetime polymorphism. Whole-program analysis infers concrete lifetimes from usage.
 - **Reference counting everywhere.** Single-owner pointers promote to `Unique` (no refcount); contained lifetimes are not promoted at all. Refcounting appears only under proven multiple ownership.
-- **Cross-language analysis.** C++ is opaque beyond the one-level heuristic on a visible body. Across the [FFI boundary](https://www.kairolang.org/docs/language/tether-internals/#cc-interop), Tether fails closed (taint inbound, epoch-freeze outbound) rather than guessing.
+- **Cross-language analysis.** C++ is opaque beyond what a walk of a visible body establishes, and that result is an assumption, not a proof. Across the [FFI boundary](https://www.kairolang.org/docs/language/tether-internals/#cc-interop), Tether fails closed (taint inbound, epoch-freeze outbound) rather than guessing.
 
 ---
 
@@ -96,8 +96,8 @@ The whole system, in one table maps each clause's residual to its response:
 | UAF (provenance intact)                          | epoch compare, both modes                    | R    |
 | UAF (provenance lost)                            | hard error                                   | N    |
 | nullability                                      | compile error, both modes                    | N    |
-| ownership escape (heap-promotable)               | debug promote / release error                | P    |
-| stack escape (heap-promotable)                   | debug heap-lift / release error              | P    |
+| ownership escape (heap-promotable)               | error with fix; applied under -ftether-writes | P    |
+| stack escape (heap-promotable)                   | error with fix; applied under -ftether-writes | P    |
 | stack escape (non-promotable)                    | hard error                                   | N    |
 | scoped-allocator escape                          | hard error                                   | N    |
 | opaque-container escape                          | hard error                                   | N    |
@@ -106,20 +106,21 @@ The whole system, in one table maps each clause's residual to its response:
 | second writer to shared allocation               | hard error                                   | N    |
 | access residual on shared *mutable* allocation   | hard error (strict mode)                     | N    |
 | access residual on shared *read-only* allocation | normal Tier-R check                          | R    |
+| reachable mutable allocation crosses into C/C++ unguarded | hard error, both modes (guard it or `unsafe`) | N |
 | taint (provenance recoverable)                   | runtime check                                | R    |
 | taint (provenance opaque)                        | hard error (demand `unsafe`)                 | N    |
 
 | Type             | Tracked? | Promoted?                 | Escape                                                |
 |------------------|----------|---------------------------|-------------------------------------------------------|
-| Plain *T (stack) | Yes      | Heap-lift in debug only   | Promotable: debug-lift / release-err; else hard error |
-| Plain *T (heap)  | Yes      | Debug: yes / Release: no  | Release: hard error (annotate)                        |
+| Plain *T (stack) | Yes      | Only under -ftether-writes | Promotable: error with fix; else hard error |
+| Plain *T (heap)  | Yes      | Only under -ftether-writes | Error with fix (annotate)                             |
 | unsafe *T        | No       | Never                     | Programmer's problem                                  |
 | [Scoped-alloc ptr](https://www.kairolang.org/docs/language/allocators/#scoped-allocator) | Yes      | Never                     | Always hard error                                     |
 | Shared (thread)  | Yes      | n/a                       | One writer, or many `const` readers                   |
 | FFI smart ptr    | Yes      | Mapped 1:1                | Type mismatch = error                                 |
 | FFI raw ptr      | No       | Never                     | Tainted; requires unsafe/launder                      |
 
-Tether proves every dereference safe statically when it can, and emits nothing. When only a checkable property remains, it emits the minimal check Tier R, the only runtime cost in a release build. When safety needs a program change it transforms in debug and errors in release (Tier P), and when nothing can establish safety it is a hard error in every mode (Tier N).
+Tether proves every dereference safe statically when it can, and emits nothing. When only a checkable property remains, it emits the minimal check Tier R, the only runtime cost Tether adds without `-ftether-writes`. When safety needs a program change it is a hard error that shows the change, and `-ftether-writes` makes that change in the compiled program with a warning (Tier P), and when nothing can establish safety it is a hard error in every mode (Tier N).
 
 ## See also
 

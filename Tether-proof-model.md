@@ -132,8 +132,8 @@ A residual clause does not have a uniform response. Bounds falls back to a runti
 | **C1 epoch (UAF)**, provenance intact                        | epoch comparison at deref, **both modes**            | R    |
 | **C1 epoch (UAF)**, provenance lost                          | hard error, both modes                                | N    |
 | **C4 nullability**                                           | compile error, both modes: check it in source         | N    |
-| **Ownership/escape**, value is heap-promotable               | debug: promote to smart pointer; release: hard error  | P    |
-| **Stack escape**, value is heap-promotable                   | debug: rewrite to heap alloc + promote; release: error| P    |
+| **Ownership/escape**, value is heap-promotable               | hard error with the fix, both modes; applied under -ftether-writes | P    |
+| **Stack escape**, value is heap-promotable                   | hard error with the fix, both modes; applied under -ftether-writes | P    |
 | **Stack escape**, value not heap-promotable                  | hard error, both modes                                | N    |
 | **Scoped-allocator escape**                                  | hard error, both modes                                | N    |
 | **Opaque-container / untraceable escape**                    | hard error, both modes                                | N    |
@@ -142,16 +142,17 @@ A residual clause does not have a uniform response. Bounds falls back to a runti
 | **C5 race**: 2nd writer to a shared allocation               | hard error, both modes                                | N    |
 | **C5 race**: any access-clause residual on shared *mutable*  | hard error (strict mode), both modes                  | N    |
 | **C5**: residual on shared *read-only* allocation            | normal tier-R check applies                           | R    |
+| **C5**: reachable mutable allocation crosses into C/C++ unguarded | hard error, both modes (guard it or `unsafe`)    | N    |
 | **C6 taint**, provenance recoverable                         | runtime check                                         | R    |
 | **C6 taint**, provenance opaque                              | hard error, demand `unsafe` / launder               | N    |
 
 The three response classes are:
 
 - **Tier R, runtime-check fallback, both debug and release.** The residual is a property that can be established by a cheap, side-effect-free runtime check. The program is unchanged; it pays a comparison. **This is the only tier that emits runtime code in a release build.**
-- **Tier P, debug transforms, release hard-errors with the fix.** The residual can be established by *changing the program* (inserting a [smart pointer](https://www.kairolang.org/docs/language/tether-promotion/), lifting a stack value to the heap). Debug performs the transformation and warns. Release refuses, because the transformation would be a hidden allocation or hidden control flow in a release binary, and emits a hard error showing the exact source change the programmer must make.
+- **Tier P, hard error with the fix, both debug and release.** The residual can be established by *changing the program* (inserting a [smart pointer](https://www.kairolang.org/docs/language/tether-promotion/), lifting a stack value to the heap). By default Tether does not make that change in any build mode, because it would be a hidden allocation or hidden control flow. It emits a hard error showing the exact source change. [`-ftether-writes`](#-ftether-writes) opts in: Tether applies the change to the compiled program and reports a warning instead.
 - **Tier N, never allowed, hard error in all modes.** No runtime check and no transformation can establish safety, because the information required to even *form* a check is absent (lost provenance, undeterminable ownership) or the property is genuinely uncheckable (a data race is UB that a single-threaded check cannot rule out).
 
-The organizing principle in one sentence: **debug is allowed to rewrite your code to make it work; release makes you write the code that debug would have written; some things are wrong no matter who writes them.**
+The organizing principle in one sentence: **Tether does not change your program unless you ask; without the flag it tells you the exact change, with it it makes the change and warns; some things are wrong no matter who writes them.**
 
 ### Why bounds is Tier R but nullability is never inserted
 
@@ -159,7 +160,15 @@ Both are access-safety clauses. They differ in the *nature of the fallback*.
 
 A bounds check (`assert(off < count)`) does not change the meaning of the program. `buf[i]` still means `buf[i]`; the access either proceeds or crashes on exactly the inputs that would have been UB (a crash, not a [panic](https://www.kairolang.org/docs/language/panic/): it joins no panic set). Emitting it in release costs one predictable branch and is the price of permitting safe pointer arithmetic with runtime indices. That is the entire point of Kairo's pointer model; see [Pointer Arithmetic](https://www.kairolang.org/docs/language/tether-bounds/#pointer-arithmetic).
 
-A null fallback (`if (p == null) crash!()`) *introduces a control-flow edge that is not visible in the source*. A release binary that silently crashes on a null dereference the programmer never guarded has hidden control flow, which violates the same guarantee that forbids hidden allocation. So no mode inserts that guard. An access to a nullable the compiler cannot prove non-null is a compile error in debug and release alike: check it (`if x?`), give a fallback (`??`), or force it (`unwrap!()`), each of which writes the null path into the source. See [Nullables](https://www.kairolang.org/docs/language/nullables/#null-checking).
+A null fallback (`if (p == null) crash!()`) *introduces a control-flow edge that is not visible in the source*. A release binary that silently crashes on a null dereference the programmer never guarded has hidden control flow, which violates the same guarantee that forbids hidden allocation. So no mode and no flag inserts that guard. An access to a nullable the compiler cannot prove non-null is a compile error in debug and release alike: check it (`if x?`), give a fallback (`??`), or force it (`unwrap!()`), each of which writes the null path into the source. See [Nullables](https://www.kairolang.org/docs/language/nullables/#null-checking).
+
+## `-ftether-writes`
+
+Every Tier P diagnostic carries a fix: the precise change that discharges the residual. By default Tether reports it as a hard error and changes nothing. With `-ftether-writes`, Tether applies the fix to the compiled program, in debug and release alike, and reports a warning in place of the error.
+
+- **Source is never modified.** The transformation exists only in the compiled program. The warning shows the change Tether made, which is the same change the error would have asked you to write.
+- **Tier P only.** Tier N errors have no transformation and stay hard errors under the flag.
+- **The allocation is no longer visible in source.** A heap-lift or a promotion applied this way is exactly the hidden allocation the default refuses. The flag is the opt-in, and each applied fix is one warning, so the set of hidden changes in a build is the set of Tether warnings it printed.
 
 ## See also
 

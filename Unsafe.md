@@ -38,7 +38,7 @@ unsafe {
 
 ### `unsafe` as an expression
 
-In expression position, `unsafe` followed by an expression makes that expression an unsafe context, as an `unsafe` block does for its statements. It does nothing else: it does not change which function a call reaches or the type of any argument.
+In expression position, `unsafe` followed by an expression makes that expression an unsafe context, as an `unsafe` block does for its statements. Written directly before a call, `unsafe f(x)` also selects the unsafe overload of `f` ([Unsafe functions](#unsafe-functions)). It does not change the type of any argument.
 
 The prefix binds like a unary operator. It covers one operand together with its calls, member accesses and indexing, so `unsafe f(x)` covers the call and its arguments. A cast or a binary operator needs parentheses, `unsafe (e)`:
 
@@ -165,32 +165,76 @@ Reading or writing through an `unsafe *T` whose `T` is an integer wider than a b
 
 ## Unsafe Functions
 
-The `unsafe` modifier after a function's parameters makes its whole body an unsafe context, as if it were wrapped in an `unsafe` block. A call to an unsafe function is written like any other call: it needs no `unsafe` at the call site.
+The `unsafe` modifier after a function's parameters makes its whole body an unsafe context, as if it were wrapped in an `unsafe` block. It is also an overload axis of its own, separate from the parameter types: a call reaches an unsafe function only when the call asks for it.
+
+A call asks for it with the `unsafe` prefix written directly before the call: `unsafe f(x)`, `unsafe obj.m(x)`, `unsafe T(x)`. The prefix selects among the unsafe overloads that take the arguments; when `f` has none, it selects among the safe ones as a plain call does. Parentheses end the selection: `unsafe (f(x))` makes the expression an unsafe context and selects nothing. In `unsafe a.f().g()` only `g` is the prefixed call.
 
 ```kairo
 import std::io
 
 fn as_raw(p: *i32) unsafe -> unsafe *i32 {
-    return p as unsafe *i32     // allowed: the body is an unsafe context
+    return p as unsafe *i32       // allowed: the body is an unsafe context
 }
 
 fn main() {
     var x = 41
-    var unsafe *r = as_raw(&x)  // called like any other function
+    var unsafe *r = unsafe as_raw(&x)
     *r = 42
-    io::println(f"x = {x}")     // x = 42
+    io::println(f"x = {x}")       // x = 42
 }
 ```
 
-An unsafe function whose parameter types differ from every other overload's is an ordinary overload, and `unsafe` before a call does not choose between overloads ([`unsafe` as an expression](#unsafe-as-an-expression)).
+A call without the prefix never selects an unsafe overload. Outside an unsafe context, a call whose only matching overloads are unsafe is an error (SC001E), with a fix-it that adds the prefix:
+
+```kairo
+var unsafe *r = as_raw(&x)        // error [SC001E]: 'as_raw' is declared 'unsafe': the call must be prefixed with 'unsafe'
+```
+
+Inside an unsafe context (an `unsafe { }` block, `unsafe (e)`, the body of an unsafe function), a call without the prefix reaches a function whose only matching overloads are unsafe. When a safe and an unsafe overload both match, the call without the prefix selects the safe one and warns (SC001W), with a fix-it to `unsafe f(x)`: with two candidates the choice is written at the call.
+
+| Call | Only an unsafe overload matches | A safe and an unsafe overload match |
+|---|---|---|
+| `f(x)` outside an unsafe context | Error | The safe one |
+| `f(x)` inside an unsafe context | The unsafe one | The safe one, with a warning |
+| `unsafe f(x)` | The unsafe one | The unsafe one |
+
+A safe and an unsafe function may take the same parameter types. They are two overloads, and the unsafe one may give up a guarantee of the safe one (stability, ordering, precision):
+
+```kairo
+fn sort(data: [i32]) -> [i32] { /* stable */ return data }
+fn sort(data: [i32]) unsafe -> [i32] { /* unstable */ return data }
+
+fn main() {
+    var a = sort([3, 1, 2])           // the stable one
+    var b = unsafe sort([3, 1, 2])    // the unstable one
+}
+```
+
+This holds for free functions, for methods and for virtual methods; an override is unsafe exactly when the method it overrides is. An unsafe function exported with `ffi` may not share its name with a safe function: a C++ caller could not tell the two apart.
+
+Functions imported from C or C++ are never unsafe overloads: calling one needs no prefix ([When unsafe blocks are NOT required](#when-unsafe-blocks-are-not-required)).
+
+### Unsafe operators
+
+Operator syntax never calls an unsafe operator, in any scope: `a + b`, `unsafe { a + b }` and `unsafe (a + b)` select a safe `op +` or are an error (SC001E). An unsafe operator is called through its explicit form, `unsafe a.op+(b)`, or `a.op+(b)` inside an unsafe context. Declaring an unsafe operator warns (SC001W) that operator syntax does not reach it.
+
+```kairo
+struct V { var x: i32 }
+
+extend V {
+    fn op +(self, o: V) unsafe -> V { return V{x: self.x + o.x} }   // warning [SC001W]
+}
+
+fn main() {
+    var a = V{x: 1}
+    var b = unsafe a.op+(a)           // the unsafe operator
+    unsafe { var c = a.op+(a) }       // also fine
+    var d = a + a                     // error [SC001E]: operator syntax never calls it
+}
+```
 
 > [!NOTE]
-> **Not yet: an unsafe overload beside a safe one.** In the design, `unsafe` on a function puts it in a separate overload namespace: a safe and an unsafe function with the same parameter types coexist, the unsafe one may give up semantic guarantees of the safe one (stability, ordering, precision), and `unsafe sort(x)` selects it. The compiler does not implement this. The pair below is one function declared twice with different qualifiers: R039E (`'sort' redeclared with a different 'unsafe' qualifier`) and R029E for free functions, R041E for methods.
->
-> ```kairo
-> fn sort(data: [i32]) -> [i32] { /* stable */ }
-> fn sort(data: [i32]) unsafe -> [i32] { /* unstable */ }   // error: R039E
-> ```
+> **Not yet:** a safe and an unsafe constructor with the same parameter types are one signature (R052E), as are a split subscript (`op []` beside `op []=`) and its unsafe twin, and two members of one type declared in different `extend` blocks. `unsafe v[i]` selects the safe `op []`, and `unsafe v[i] = x` is SC071E, since `unsafe e` is not a place.
 
 ### Modifier restrictions
 
@@ -209,11 +253,68 @@ See [Functions](https://www.kairolang.org/docs/language/functions-declarations/#
 
 ---
 
+## Undefined Behavior the Compiler Does Not Check
+
+These operations compile without a diagnostic and have no defined result. Neither Tether nor a runtime check guards them, and an optimized build is free to assume they do not happen.
+
+```kairo
+union Pun {
+    var b: bool
+    var n: u8
+}
+
+fn invalid_bool(n: u8) -> bool {
+    var u: Pun
+    u.n = n
+    return u.b           // n = 2: neither true nor false
+}
+
+fn remove_const(p: *const i32) {
+    unsafe {
+        var raw: unsafe *i32 = p as unsafe *i32
+        *raw = 99        // the object was declared const
+    }
+}
+
+fn cross_array() -> isize {
+    var a: [i32; 3] = [1, 2, 3]
+    var b: [i32; 3] = [4, 5, 6]
+    unsafe {
+        var ra: unsafe *i32 = &a[0] as unsafe *i32
+        var rb: unsafe *i32 = &b[0] as unsafe *i32
+        return ra - rb   // two different arrays
+    }
+}
+
+fn read32(p: unsafe *u32) -> u32 { return *p }
+
+fn misaligned(const buf: [u8; 16]) -> u32 {
+    unsafe {
+        var base: unsafe *u8 = &buf[0] as unsafe *u8
+        return read32((base + 1) as unsafe *u32)   // not 4-aligned
+    }
+}
+
+fn rec(n: i32) -> i32 {
+    return rec(n + 1) + n    // no stack check
+}
+```
+
+- Only the bytes 0 and 1 are valid for a `bool`. A `bool` that holds another byte, made by a cast through `unsafe *bool` or by reading a union field, can take the `true` branch of one test and the `false` branch of the next. The union read needs no `unsafe` block, because [union reads are not tracked](https://www.kairolang.org/docs/language/unions/#usage).
+- Writing a `const` through `*const T` is the error SC071E. Casting the pointer to `unsafe *T` first is accepted, and the write is undefined: a `const` global or a string literal's bytes can sit in read-only memory, where the write faults or is ignored depending on the optimization level, and a `const` local can be read back with its old value.
+- The difference and the order of two `unsafe *T` pointers are defined only when both point into one allocation. `ra - rb` above, with pointers into two arrays, is undefined.
+- Dereferencing an `unsafe *u32` that is not 4-aligned is undefined (`read32` above). Some targets tolerate it and others fault.
+- The compiler inserts no stack-overflow check. `rec` above, which recurses without a base case, ends the process with the platform's stack-overflow fault, not a [panic](https://www.kairolang.org/docs/language/panic/).
+- A Kairo `ffi "c"` function that can [panic](https://www.kairolang.org/docs/language/c-cpp-exceptions/) returns a result value, not its declared type. A C++ file that declares it as returning `int` reads the wrong bytes: the value is garbage, and clang reports only the warning C890W.
+- A C or C++ header keeps C++'s rules for the code it defines. Signed overflow inside a header function is undefined as in C++, though [Kairo's own `+`](https://www.kairolang.org/docs/language/primitives/#overflow-behavior) wraps.
+
+---
+
 ## The Safety Boundary
 
 Kairo's safety model has a clear boundary:
 
-**Inside normal code:** Tether tracks all pointer lifetimes and proves every safe dereference sound. `*T` is non-null by construction, so its dereference needs no check; a [`*T?`](https://www.kairolang.org/docs/language/nullables/#pointers-and-nullability) must be unwrapped or proven non-null. Where a proof is missing, the response depends on the clause (see the [Residual Table](https://www.kairolang.org/docs/language/tether-proof-model/#the-residual-table)): bounds and epoch residuals get a runtime check in both modes, while nullability and ownership residuals are transformed in debug (null guard, [smart pointer promotion](https://www.kairolang.org/docs/language/tether-promotion/)) and are hard errors in release. Everything else is a compile error. Memory safety is the compiler's responsibility.
+**Inside normal code:** Tether tracks all pointer lifetimes and proves every safe dereference sound. `*T` is non-null by construction, so its dereference needs no check; a [`*T?`](https://www.kairolang.org/docs/language/nullables/#pointers-and-nullability) must be unwrapped or proven non-null. Where a proof is missing, the response depends on the clause (see the [Residual Table](https://www.kairolang.org/docs/language/tether-proof-model/#the-residual-table)): bounds and epoch residuals get a runtime check in both modes, while nullability and ownership residuals are hard errors in every mode (ownership residuals carry the fix, [smart pointer promotion](https://www.kairolang.org/docs/language/tether-promotion/), which `-ftether-writes` applies in the compiled program). Everything else is a compile error. Memory safety is the compiler's responsibility.
 
 **Inside `unsafe { }` blocks:** Tether is suspended. The programmer is responsible for pointer lifetimes, null safety, and deallocation. The compiler trusts the programmer.
 

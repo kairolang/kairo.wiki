@@ -45,7 +45,7 @@ Kairo decides the clause for the arguments a declaration is used with: `T impl I
 
 ### Choosing among overloads
 
-Among overloads, one whose clause is false is not a candidate. Of the rest, a more constrained one beats a less constrained one, as in C++: a clause (or an inline bound) beats none, `requires T impl A && T impl B` beats `requires T impl A`, and `requires T impl A` beats `requires T impl A || T impl B`. Clauses that do not include one another (`T impl A`, `T impl B`), clauses Kairo cannot decide (the `sizeof` of a class), a `derives` test, and a negation written in two places are not ordered: the call is ambiguous. In a generic body the bounds decide: `fn <T impl Loud> relay(x: T) = say(x)` calls the `say` whose clause the bound makes true; candidates the bounds do not tell apart are an error at the definition (SC320E) naming the bound that selects each.
+Among overloads, one whose clause is false is not a candidate. Of the rest, a more constrained one beats a less constrained one, as in C++: a clause (or an inline bound) beats none, `requires T impl A && T impl B` beats `requires T impl A`, and `requires T impl A` beats `requires T impl A || T impl B`. A `derives` bound counts as an `impl` bound does: `requires T derives B` beats no clause, and `requires T derives B && T impl I` beats `requires T derives B`. Clauses that do not include one another (`T impl A`, `T impl B`, or `T derives A`, `T derives B` even when `A` derives `B`), clauses Kairo cannot decide (the `sizeof` of a class), and a negation written in two places are not ordered: the call is ambiguous. In a generic body the bounds decide: `fn <T impl Loud> relay(x: T) = say(x)` calls the `say` whose clause the bound makes true; candidates the bounds do not tell apart are an error at the definition (SC320E) naming the bound that selects each.
 
 ```kairo
 fn safe_index(arr: [i32], i: i32) -> i32
@@ -136,7 +136,7 @@ enum <T> Compact
 
 Type-level constraints are always `requires`. There is no runtime dispatch on type instantiation either the type is valid or it isn't.
 
-A member's `requires P impl I` gives its body `I`'s members on `P`; the member exists only on instances that meet it, and calling it on another instance is SC153E, with a note naming the conjunct that fails. A class instantiated for a type that does not meet the clause compiles as long as the bounded member is not called.
+A member's `requires P impl I` gives its body `I`'s members on `P`; the member exists only on instances that meet it, and calling it on another instance is SC153E, with a note naming the conjunct that fails. A class instantiated for a type that does not meet the clause compiles as long as the bounded member is not called. From a generic body, the caller's bounds must grant the clause (R051E or R025E).
 
 ### Partial specializations selected by `requires`
 
@@ -150,7 +150,43 @@ struct <P> Store<*P> requires sizeof P >= 8 { var wide: *P }  // Store<*i64> is 
 
 A pattern argument can be qualified: `class <P> V<const P>` is chosen for `V<const i32>` with `P = i32`, and is more specialized than `V<P>`; `V<*const P>` is more specialized than `V<*P>`.
 
-The more specialized pattern wins first (`Store<*P>` over `Store<P>`); between two equal patterns, one with a clause wins over one without, and two with clauses that both hold are ambiguous (an error). The clause is decided at compile time from literals, `sizeof` and `alignof` of builtin types, pointers and arrays of them, arithmetic and comparisons. A clause the compiler cannot decide for an instantiation (the `sizeof` of a struct, an `eval` function) is an error where that instantiation is used, and a conformance (`requires P impl I`) in a partial's clause is not supported yet.
+A pattern may end an argument list with the partial's type pack, at the top level or inside an argument: `struct <T, ...Args> Traits<Box<T>, Args...>` is chosen for `Traits<Box<i32>>` (an empty pack) and `Traits<Box<i32>, i8, i16>`, and `struct <...T> Nest<Tup<T...>>` for `Nest<Tup<i8, i16>>`. The pack is the partial's last generic parameter and its expansion ends the list; any other placement is SC116E. A pack named in a pattern without `...` (`X<*A, Rest>`) is SC203E.
+
+A type whose parameters are all a pack has an empty instance. In an expression it is written `Seq<>`, since a bare `Seq` there is the generic type itself (`Counter<>::make()` calls a static of the empty instance); in a type position `Seq` and `Seq<>` are the same type. The pack must be the last generic parameter of the type, or the declaration is SC116E.
+
+```kairo
+struct <...T> Seq { var n: i32 = 0 }
+
+class <...T> Counter {
+    var count: i32 = 0
+
+    static fn make() -> Counter<T...> {
+        return Counter<T...> { count: 7 }
+    }
+}
+
+fn main() {
+    var s = Seq<>{ n: 1 }
+    var t: Seq = s
+    var u: Seq<> = t
+    var c = Counter<>::make()
+}
+```
+
+The more specialized pattern wins first (`Store<*P>` over `Store<P>`); between two equal patterns, one with a clause wins over one without, and two with clauses that both hold are ambiguous (an error). The clause is decided at compile time from literals, `sizeof` and `alignof` of builtin types, pointers and arrays of them, arithmetic and comparisons. A clause the compiler cannot decide for an instantiation (the `sizeof` of a struct, an `eval` function) is an error where that instantiation is used.
+
+A clause may also hold a conformance of one of the partial's own type parameters, written as a bound or as a conjunct:
+
+```kairo
+interface Named { fn name(const self) -> i32 }
+
+struct <A, S> Pick { var prim: i32 }
+struct <A, S impl Named> Pick<A, S> { var part: i32 }   // chosen when S conforms
+struct <T> Conf { var prim: i32 }
+struct <P> Conf<*P> requires P impl Named { var part: i32 }
+```
+
+An argument that does not conform takes the next candidate, here the primary. A type that names a member of such an instantiation (`Pick<A, S>::Member` in a declaration) is an error (SC158E) when the argument does not conform; name the member in an expression, or select by the pattern. A `derives` bound, a conformance of anything other than an own type parameter (`P::Item impl I`), and a conformance under `!` or `||` do not select a partial (SC116E).
 
 ---
 

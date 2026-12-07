@@ -122,6 +122,10 @@ var no_capture = fn ()|| -> i32 {
 
 ---
 
+### Move-only Captures
+
+A closure that captures a move-only value holds it by move, so its `fn` value cannot be copied. Store it where it is written, or hand a local off with `std::move(f)` (`s.f = std::move(f)`, `v.push(std::move(f))`). A copy the compiler sees is [SC182E](https://www.kairolang.org/docs/language/diagnostics/); a copy it cannot see (out of a field, or inside a function given the value through `std::move`) stops the program.
+
 ## Default Parameters
 
 Closures support [default parameter values](https://www.kairolang.org/docs/language/functions-parameters/#default-parameters), matching the behavior of regular functions:
@@ -135,11 +139,16 @@ greet()          // "Hello, world!"
 greet("Alice")   // "Hello, Alice!"
 ```
 
+The defaults belong to the variable the closure is written into, while that variable can hold no other function. A call through a copy, a `fn` parameter, or a variable that is reassigned, passed as `&f` or captured by pointer must pass every argument (SC099E).
+
 ---
 
 ## Generic Closures
 
 Closures can be [generic](https://www.kairolang.org/docs/language/generics/), declaring type parameters before the parameter list:
+
+> [!NOTE]
+> Not yet: a generic closure is rejected with [SC116E](https://www.kairolang.org/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported). Use a named generic function. See [Status](https://www.kairolang.org/docs/status/).
 
 ```kairo
 var identity = fn <T>(x: T) -> T {
@@ -216,6 +225,8 @@ var nested_mixed = fn () -> fn(i32) -> i32 {
 ---
 
 ## Tether and Lifetime Safety
+
+The compiler reports this escape (SC001E) when a closure that captures a local or parameter by pointer is returned or stored past the variable.
 
 [Tether](https://www.kairolang.org/docs/language/tether/) tracks closure captures the same way it tracks any other borrow. If a closure captures a variable by pointer and the closure outlives the variable, Tether will attempt to [auto-promote](https://www.kairolang.org/docs/language/tether-promotion/) the capture to a smart pointer (shared, weak, or unique). If promotion is not possible, the compiler emits a hard error.
 

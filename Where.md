@@ -197,7 +197,7 @@ An `unsafe` function takes no part in `where` dispatch: a `where` clause on one 
 fn access(i: i32) unsafe -> i32 where i >= 0 { return i }   // error [SC228E]
 ```
 
-An unsafe function beside safe ones with the same parameter types is not supported yet: it is one function declared twice (R039E). See [Unsafe functions](https://www.kairolang.org/docs/language/unsafe/#unsafe-functions).
+An unsafe function beside a `where` group with the same parameter types is a separate overload: a call without the prefix goes through the guards, and `unsafe f(x)` reaches the unsafe one, which never joins the `where` dispatch. See [Unsafe functions](https://www.kairolang.org/docs/language/unsafe/#unsafe-functions).
 
 ---
 

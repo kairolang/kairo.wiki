@@ -37,7 +37,7 @@ var x = if condition => 10 else => 20
 var z = if a == b => 2 else if b > 2 => 1 else => 0
 ```
 
-The form is `if cond => value else if cond => value else => value`. Every arm is one expression, and the final `else` is mandatory. All arms must produce the same type.
+The form is `if cond => value else if cond => value else => value`. Every arm is one expression, and the final `else` is mandatory. All arms must produce the same type. Arms that are all untyped literals take the wider of their defaults: `if c => 1.0 else => 1e400` is not an error.
 
 When the arms have a [move-only](https://www.kairolang.org/docs/language/ownership/#move-types) type, an arm that names a local or a by-value parameter moves it into the value. An arm that names a field, an element, a `const` parameter or a pointer's target is [SC182E](https://www.kairolang.org/docs/language/diagnostics/#sc182e-a-value-that-cannot-be-copied-or-moved-out): copy it or borrow it instead.
 
@@ -166,7 +166,7 @@ Over a generator (a call of a `-> yield T` function, or a `Yield<T>` value) a mo
 
 An [imported C++ class](https://www.kairolang.org/docs/language/c-cpp-calling/) iterates the way a C++ range-based `for` does: through its member `begin()` and `end()`, or else through free `begin()` and `end()` functions found by argument-dependent lookup.
 
-The header expression is evaluated once. The temporaries a call in it creates live until the loop ends: the object a method is called on, a value passed to a `const` parameter, and what those are built from. `for line in read_file(path).lines()` and `for part in text.split(';')` are safe, because the generator reads its receiver and its pattern on every step. Each is destroyed once, after the last iteration, however the loop is left. A temporary created inside an `if`, `&&`, `||` or `??` arm of the header, or as an element of an array literal header, ends before the loop starts; bind it to a variable first.
+The header expression is evaluated once. The temporaries a call in it creates live until the loop ends: the object a method is called on, a value passed to a `const` parameter, and what those are built from. `for line in read_file(path).lines()` and `for part in text.split(';')` are safe, because the generator reads its receiver and its pattern on every step. Each is destroyed once, after the last iteration, however the loop is left. A temporary created inside an `if`, `&&` or `||` arm of the header lives until the loop ends too, and is destroyed after the last iteration only if its arm ran. The elements of an array literal in the header are temporaries of the header as well.
 
 ### Multi-variable iteration
 
@@ -325,6 +325,8 @@ var g = try f() catch e: ParseError => v // only ParseError
 
 A bare name after `catch` is a binding, not a type: `catch ParseError => v` binds a variable named `ParseError`. Filter by type with `catch e: T`. At least one arm is required, and a default arm must be last. All arms must produce the same type. `finally` is not permitted in expression form.
 
+Catch arms that are all untyped number literals take the wider of their defaults, as the arms of an `if` do.
+
 Each `catch` may start a new line:
 
 ```kairo
@@ -362,7 +364,7 @@ fn work() {
 }
 ```
 
-A `finally` directly after a `try`/`catch` is a [warning](https://www.kairolang.org/docs/language/diagnostics/#sc001w-finally-runs-when-the-enclosing-block-exits-like-any-finally-not-when-the-try-before-it-finishes) for that reason. To clean up as soon as the `try` is done, on every way out of it, register the `finally` first, in a block of its own: `{ finally { release_resource() } try { ... } catch { ... } }`.
+A `finally` directly after a `try`/`catch` is a [warning](https://www.kairolang.org/docs/language/diagnostics/#sc211w-finally-runs-when-the-enclosing-block-exits-like-any-finally-not-when-the-try-before-it-finishes) for that reason. To clean up as soon as the `try` is done, on every way out of it, register the `finally` first, in a block of its own: `{ finally { release_resource() } try { ... } catch { ... } }`.
 
 ### Standalone `finally` (scope exit)
 
@@ -402,6 +404,8 @@ fn copy_all(paths: [string]) {
 }
 ```
 
+A `finally` body is checked against every exit where it runs. Whatever the rest of the block does after the `finally` may already have happened when the body runs, so a nullable checked before the `finally` is non-null in the body only if nothing after the `finally` in that block can make it maybe null. A write in the body takes effect where the body runs: the statements after the `finally` do not see it, and the code after the block does. See [`finally` bodies](https://www.kairolang.org/docs/language/nullables/#finally-bodies).
+
 This differs from Go's `defer`, which always waits for the function to return.
 
 ---
@@ -423,6 +427,8 @@ What an assert does depends on the build:
 | Release | Asserts are removed. The condition is not evaluated |
 
 Because a release build drops the condition entirely, don't put side effects the program depends on inside an `assert`.
+
+The message is evaluated once, only when the condition is false, and printed after the source location and the condition. It must be a `string` (SC028E otherwise).
 
 The `-fassert-mode` compiler flag replaces the default failure behavior:
 
@@ -720,4 +726,4 @@ For C++ developers the following C++ constructs have no equivalent in Kairo:
 - [Variables](https://www.kairolang.org/docs/language/variables/#scope-and-lifetime)
 - [Attributes](https://www.kairolang.org/docs/language/attributes-builtin/#branch-hints)
 
-Over a type's own `op in`, including the builtin containers, what `op in` yields decides the binders: `for *x` needs an `op in` that yields `*T`, and over a const container it is `for const *x` (SC298E otherwise). Over a map, `for (k, v) in m` copies each key and value, and `for (k, *v) in m` binds a pointer to the stored value, so `*v = x` changes the map; a key is never writable through a loop. Each plain binder in a binder list is a copy of its part, and a part that cannot be copied is SC182E at that binder; over a pointer part the fix-it inserts `const *` before the name. `for (const *k, const *v) in m` reads every entry with no copy. Over a generator value the tuple is given up at each step, and its parts are moved into the binders. Over a generator value, `for *x` binds a pointer to const unless a mutable place is yielded (SC071E for a write through it). See [Iteration: `op in` and loop binders](https://www.kairolang.org/docs/language/operator-overloading/#iteration-op-in-and-loop-binders).
+`const` on a pointer binder stops reseating it (`x = &y` is an error); whether `*x` may be written follows what the iterable yields: over a call of a `-> yield *T` generator, a mutable fixed array or a mutable slice it may, over a type's `op in` the binder selects `op in (const self)`. Over a type's own `op in`, including the builtin containers, what `op in` yields decides the binders: `for *x` needs an `op in` that yields `*T`, and over a const container it is `for const *x` (SC298E otherwise). Over a map, `for (k, v) in m` binds each key and value by the rule below, and `for (k, *v) in m` binds a pointer to the stored value, so `*v = x` changes the map; a key is never writable through a loop. Each plain binder in a binder list copies its part when the part's type can be copied, and otherwise borrows it read-only; a `const` binder always borrows. `for (const *k, const *v) in m` reads every entry with no copy. Over a generator value the tuple is given up at each step, and its parts are moved into the binders. Over a call of a generator, `for *x` binds a pointer to const unless every `yield` names a mutable place (SC071E for a write through it). Over a generator value held in a variable or returned as a `Yield<T>`, the loop cannot see the yields: the binder is written `for const *x` (an error with a fix-it otherwise). See [Iteration: `op in` and loop binders](https://www.kairolang.org/docs/language/operator-overloading/#iteration-op-in-and-loop-binders).

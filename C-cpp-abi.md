@@ -3,41 +3,24 @@
 
 ## Link-time ABI Verification
 
-Flag translation only sees a single invocation. Objects compiled at different times, by different people, with different flags, and linked later are outside its reach. **[`kld`](https://www.kairolang.org/docs/toolchain/kld/)** closes that gap.
+Flag translation only sees a single invocation. Objects compiled at different times, by different people, with different flags, and linked later are outside its reach. **[`kld`](https://www.kairolang.org/docs/toolchain/kld/)** checks two things across them, and each object produced by `kairo` or `kcc` carries a small ABI note section for it:
 
-Every object produced by `kairo` or `kcc` carries an ABI note section recording:
+- the calling conventions the object defines or calls (`@preserve_most`, `@preserve_all`, `@preserve_none`), and the LLVM major that generated it. LLVM does not keep these conventions stable across releases, so `kld` rejects a link in which two objects that use them were built by different LLVM majors (see [Calling conventions](https://www.kairolang.org/docs/language/functions-declarations/#calling-conventions)). An object that uses none of them has no such record and never takes part in this check. Objects compiled to bitcode for link-time optimisation (`-flto`, `kcc -c -emit-llvm`) carry the note and are checked like native objects.
+- whether the object sets the [global allocator](https://www.kairolang.org/docs/language/allocators/#global-allocator), or was compiled without `__KAIRO_GLOBAL_ALLOCATOR_SET` so that its allocations go to the system allocator. `kld` rejects a link in which one object sets the global allocator and another was compiled without the macro, since the second would allocate around the program's allocator.
 
-- the set of ABI-affecting settings that were in effect, canonicalized and sorted
-- a hash of that set, for fast comparison
-- a format version
-- the calling conventions the object defines or calls (`@preserve_most`, `@preserve_all`, `@preserve_none`), and, when it uses any, the LLVM major that generated it. LLVM does not keep these conventions stable across releases, so `kld` rejects a link in which two objects that use them were built by different LLVM majors (see [Calling conventions](https://www.kairolang.org/docs/language/functions-declarations/#calling-conventions)). Objects that use none of them never take part in this check.
-
-At link time, `kld` compares hashes. A mismatch is a clean link error naming the specific flag:
+A mismatch is a link error naming the objects:
 
 ```
-error: ABI mismatch between input objects
-  a.o was compiled with -fno-rtti
-  b.o was compiled with -frtti
-  note: these settings change type layout and cannot be mixed in one binary
+error: '@preserve_most' is used by a.o (LLVM 22) and b.o (LLVM 23); this calling convention is not stable across LLVM versions; rebuild both
 ```
 
-The raw setting list is kept alongside the hash precisely so this message is possible. A hash alone can only say *that* something mismatched, not *what*.
-
-> [!NOTE]
-> The hash covers the semantic set of resolved settings, not the command-line string. Flag order and alternate spellings of the same setting produce the same hash.
+```
+error: b.o sets the global allocator, but a.o was compiled without __KAIRO_GLOBAL_ALLOCATOR_SET, so its allocations go to System and bypass it; rebuild a.o with --global-allocator-set
+```
 
 ### Objects not built with the Kairo toolchain
 
-`kld` links ordinary C++ objects, including prebuilt system libraries. Those have no ABI note, so nothing can be verified about them. `kld` reports what it could not check:
-
-```
-warning: 3 object(s) were not built with kcc or kairo; ABI compatibility unchecked
-  libfoo.a(bar.o), libfoo.a(baz.o), /usr/lib/qux.o
-```
-
-If one of those objects was built with mismatched settings, the result is a runtime crash with no diagnostic. That is unavoidable (the information was never recorded), but the boundary of the guarantee is made visible rather than left implicit. Suppress with `-Wno-unverified-abi`.
-
-**This is the reason to use `kcc` rather than the system `clang++`.** Every object that goes through the Kairo toolchain is covered.
+`kld` links ordinary C++ objects, including prebuilt system libraries. Those have no ABI note and take no part in either check; `kld` does not warn about them. Settings that change type layout, such as `-fno-rtti` against `-frtti`, are not recorded and not compared, so objects built with mismatched settings link and can fail at run time.
 
 ## Name mangling
 
@@ -59,7 +42,7 @@ Name mangling, vtable layout, RTTI, and struct layout all follow the platform co
 Two Kairo-specific guarantees strengthen the baseline:
 
 - **Kairo never throws.** See [above](https://www.kairolang.org/docs/language/c-cpp-exceptions/#kairo-to-c-kairo-never-throws).
-- **ABI settings are recorded in the object and verified at link.** See [Link-time ABI verification](#link-time-abi-verification).
+- **Calling conventions and the global allocator are recorded in the object and verified at link.** See [Link-time ABI verification](#link-time-abi-verification).
 
 ### ABI stability across compiler stages
 
@@ -80,7 +63,7 @@ C++ requires a type to be complete before it is used by value. Kairo does not im
 
 1. Forward declarations for every user type, in any order. This satisfies every pointer and reference edge.
 2. Function and method declarations, in any order.
-3. Type definitions, in dependency order over **by-value** edges only: value members, bases, fixed-array elements, and template arguments that land by value.
+3. Type definitions, in dependency order over **by-value** edges only: value members, bases, enum payload fields, fixed-array elements, the value of a nullable, and template arguments that land by value.
 
 A cycle in the phase-3 graph is a genuine error: a type whose definition requires its own layout has no finite size. It is diagnosed on the Kairo side with the full cycle path:
 
@@ -92,6 +75,8 @@ error: recursive type definition requires infinite size
 ```
 
 Pointer and reference members do not create this edge, which is why `struct B { *A a; }` is legal alongside `struct A { B b; }`.
+
+Modules that import each other get headers that include each other. Each such header defines the records of the cycle its own definitions hold by value, each under a guard of its own, so a C++ file may include them in any order.
 
 ---
 

@@ -7,7 +7,13 @@ How type parameters of [generic classes](https://www.kairolang.org/docs/language
 
 A generic body may use only what its bounds grant. The body is checked once, where it is defined, against its bounds, never per instantiation. Calling a method no bound declares, copying a `T` without a copy bound, or declaring `var x: T` without a constructor bound is a compile error in the generic itself. So is an operator or a conversion on a `T` (`a == b`, `a + b`, `a as string`) that no bound declares, a null test on a `T` (only a `T?` can be null), and a `match` pattern other than a binding or `_` on a `T`. So is passing a `T` (or forwarding a pack) to a generic whose bound it does not carry: in `fn <T> fwd(x: T) = one(x)` with `fn <T impl Named> one(x: T)`, `fwd`'s `T` must be bounded by `Named` or by an interface that derives it (R051E when `T` has no bound, with a fix-it adding it; R025E when its bounds do not include one). The callee's own `requires` clause is what is checked, so the rule holds for a function or constructor from an imported module too (a library's `string` constructor that takes an `impl ByteRange`, `std::copy`), and for `a as R` or `R(a)` with `a: T`, which names a generic constructor of `R` only when `T`'s bounds grant that constructor's bound; otherwise the error is the unmet bound (R051E or R025E). A bound that declares the operator (`fn op ==(const self, other: Self) -> bool`) makes it a call through the bound, and a `derives` bound whose base declares it makes it a call of the base's operator. See [Generic Bodies](https://www.kairolang.org/docs/language/interfaces/#generic-bodies).
 
-An f-string is the exception: a hole on a value whose type only the instantiation knows (a `T`, or a member reached through one) is formatted per instance, with the same rules as a concrete value (builtin types, strings, pointers, plain enums, `repr()`, an `op as` to `string`). An instance whose type has no way to format is an error at that instance. A format spec on such a hole (`f"{x:>4}"`) is not supported yet.
+A generic slice parameter deduces its element from an array, slice or vector argument.
+
+Deduction matches a parameter's type as written: `fn <T> f(p: *T?)` deduces nothing from a `*B` argument, though a `*B` converts to `*B?`; write `f<B>(pb)` or pass a nullable.
+
+`T` keeps the `const` of what it is deduced from: `[T;]` from a `[const u64;]` and `*T` from a `*const i64` make `T` `const u64` / `const i64`. A function that only reads its `T` takes such an argument. One that writes a `T` place (assigns it, `++`/`--`, `&s[i]` on a slice, passes it `@inout`) is an error at that argument (SC071E), with a note at the write. Pass a mutable view or pointer, or declare the parameter `[const T;]` / `*const T` and only read it.
+
+An f-string is the exception: a hole on a value whose type only the instantiation knows (a `T`, or a member reached through one) is formatted per instance, with the same rules as a concrete value (builtin types, strings, pointers, plain enums, `repr()`, an `op as` to `string`, declared in the type's body or in an `extend` block). An instance whose type has no way to format is an error at that instance. So is a `const` value whose `repr()` or `op as` takes a mutable `self`, as in a concrete hole. A value printed as its address names the instance's type (`Plain @ 0x...`). A format spec on such a hole (`f"{x:>4}"`) is not supported yet.
 
 ```kairo
 fn <T> show(x: T) -> string { return f"value: {x}" }   // formatted per instance
@@ -17,7 +23,7 @@ show("hi")      // "value: hi"
 
 A generic type at a dependent argument is not opaque: a `match` on a `Rep<T>` names `Rep`'s variants, and `==` on two `Rep<T>` compares their variants, as for any [ADT](https://www.kairolang.org/docs/language/enums-adt/).
 
-**Implicit capabilities.** Every type parameter may be destroyed and moved without saying so. Instantiating with a type whose `op finally` is `= delete`, or whose category is NON_TRANSFER, is an error at the instantiation site. It names the generic's implicit requirement, not a line inside its body. (Opt-out syntax: TBD.)
+**Implicit capabilities.** Every type parameter may be destroyed and moved without saying so. An instance whose argument cannot be destroyed is an error at its use when the body holds a `T` by value (a local, a by-value parameter, a return or a temporary), or when `@create` builds a record whose `T` field is one. A type of NON_TRANSFER category is an error at the instantiation site. The error names the generic's implicit requirement, not a line inside its body. (Opt-out syntax: TBD.)
 
 Two kinds of bounds exist:
 
@@ -51,6 +57,8 @@ fn <T impl Copy> store(item: T) -> T { ... }
 
 
 Two type parameters or associated types are distinct types in the body, and converting one to the other is an error there (SC028E). `requires __builtin_is_same<A, B>()` makes them one type; see [Unifying types](https://www.kairolang.org/docs/language/requires/#unifying-types-__builtin_is_same).
+
+A concrete value does not convert into a type parameter either: no bound converts a value to the parameter, so `return b` with `b: i32` in `fn <A> f(b: i32) -> A`, a literal passed where another argument already bound a checked `U` (`add(u, 2)` with `u: U`), and `self.put(5)` where `put` takes the receiver's `T` are each SC028E at the definition, with a note at the parameter. Construct the value through a bound's constructor requirement, `A(b)`.
 
 See [Requires Clauses](https://www.kairolang.org/docs/language/requires/) for the full constraint system.
 
@@ -94,6 +102,8 @@ fn <eval N: usize> scaled() -> usize { return N * 2 }
 var r = Ring<CAPACITY, i32>()     // the same type as Ring<16, i32>
 var s = scaled<4>()               // 8
 ```
+
+A class's `eval` constant is a value argument through its path, `Ring<Grid::W, i32>`, and so is a C or C++ `constexpr` member or enumerator, `Buf<S::K>`.
 
 A function's value parameter is given explicitly (`scaled<4>()`) or deduced from an array argument's length (`fn <eval N: usize> sum(const a: [i32; N])` called with a `[i32; 3]`). A `const` binding is not evaluable at compile time, so it cannot be a value argument; `const N: T` is not a parameter spelling either (write `eval N: T`).
 
@@ -156,6 +166,10 @@ width<u8>()    // 1
 width<i32>()   // 4
 ```
 
+The primary can be declared without a body, `fn <T> width() -> i32`. Then only the specialized arguments can be used, and any other is an error at the call (SC001E).
+
+Two specializations whose arguments differ only in pointer kind (`pick<*P>`, `pick<unsafe *P>`) are one specialization to the backend and an error (R052E); so is a class specialization pair `class <> V<*P>` / `class <> V<unsafe *P>`.
+
 Its signature is the primary's with the arguments substituted: the same parameter types and modes, the same return type and the same qualifiers (SC330E otherwise). It may be written in another module than its primary: `import lib::*`, then `fn <> pick<u8>() -> i32 { ... }`. Every part of the program that calls `pick<u8>()` runs it, including modules that do not import the one that defines it. Code compiled separately from that module, such as a prebuilt library or a C++ file that includes only the primary's header, does not see it. A class specialization stays in its primary's module (R042E otherwise); extend the class instead. A call always names the primary; for those arguments the specialization's body runs, in Kairo and in C++ callers. A specialization that more than one primary matches is SC330E.
 
 ### Specializing a method of a generic class
@@ -170,7 +184,7 @@ extend G<u8>    { fn <U> m(self) -> i32 = 3 }       // every m on G<u8>
 extend G<u8>    { fn <> m<i32>(self) -> i32 = 4 }   // m<i32> on G<u8> only
 ```
 
-The second form declares the method with its own name and signature and replaces it on that instance; it is not a second overload. A call always names the class's method, and the specialization's body runs, from Kairo and from C++. Where a specialization for every instance and one for an instance both apply, write the combination too (SC333E otherwise). Constructors, virtual methods and methods under `requires` cannot be specialized yet.
+The second form declares the method with its own name and signature and replaces it on that instance; it is not a second overload. A method of a class that is not generic is specialized the same way, from `extend C { fn <> m<i32>(self) -> i32 = 2 }`, and the method itself may have no body. A call always names the class's method, and the specialization's body runs, from Kairo and from C++. Where a specialization for every instance and one for an instance both apply, write the combination too (SC333E otherwise). Constructors, virtual methods and methods under `requires` cannot be specialized yet.
 
 ---
 

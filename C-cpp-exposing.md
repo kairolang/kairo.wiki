@@ -116,6 +116,8 @@ Every module can emit a C++ header, the files given on the command line included
 
 A header contains the module's [`pub` declarations](https://www.kairolang.org/docs/language/modules/#visibility-on-top-level-declarations) in their canonical namespaces (a header has no including file to check, so it never carries `prot` ones), declarations only: class layouts, function signatures, enum definitions. Function bodies are in the module's object file; you compile the module with Kairo and link the result. A header `#include`s the headers of modules its layouts depend on and forward-declares everything else, so including one module does not drag in the tree.
 
+The members of a record are declared in the order the compiler stores them, which for most records is the order that leaves the least padding, not the written one (a record that is `ffi "c"`, `@packed`, `@align` or `@layout(declared)` keeps its written order). Use members by name: a positional brace-init from C++ follows the stored order.
+
 A module that defines nothing (only comments, or only [`pub import` re-exports](https://www.kairolang.org/docs/language/imports/#re-export-pattern)) produces no object file and no header. C++ code that would include the header of a re-export-only module includes the headers of the modules it re-exports instead.
 
 ### What a Kairo declaration looks like in C++
@@ -140,6 +142,10 @@ A module that defines nothing (only comments, or only [`pub import` re-exports](
 | `ffi "c" fn apply(f: fn(i32) -> i32, x: i32) -> i32` | `extern "C" std::int32_t apply(std::int32_t (*f)(std::int32_t), std::int32_t x)` |
 
 An `ffi "c"` function's `fn` parameters and result are raw function pointers whether or not they are written `unsafe fn`, because C passes and expects a plain function pointer. A Kairo caller can pass a named function or a closure that captures nothing; passing a capturing closure is a compile error.
+
+### C names: `@export`
+
+A Kairo function defined with `ffi "c"` has its own name as its C symbol. To give an ordinary Kairo function a C name as well, write [`@export("name")`](https://www.kairolang.org/docs/language/attributes-builtin/#export) on it: the function keeps its namespace and mangled symbol, and the C function `name` is added beside it, so a C caller declares `int name(int);` and links against the module's object. The function's signature must be a C one (C types, passed by value). On WebAssembly the C name is also the module export.
 
 Extension methods are not C++ member functions. Kairo keeps a class's C++ definition identical everywhere it appears, so a method added by [`extend`](https://www.kairolang.org/docs/language/extends/), even in the same file, is a static function of a companion struct emitted beside the type, taking the receiver as its first parameter: `geo::vec::__kairo_ext_Vec2::len(&v)`. When the `extend` is in the type's own file, the type befriends the companion, so extension members reach `priv` members in C++ as they do in Kairo. An `extend` in another file puts its companion in that file's namespace, and the type does not befriend it. An operator added by `extend` is also a free C++ operator that forwards to the companion, so C++ code writes `a + b`.
 

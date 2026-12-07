@@ -16,6 +16,8 @@ fn main() {
 }
 ```
 
+A library can hand a header's names to its users: `pub ffi "c++" import "my_code.hh"` re-exports them through the module ([Visibility on Imports](https://www.kairolang.org/docs/language/imports/#visibility-on-imports)).
+
 Given this C++ header:
 
 ```cpp
@@ -53,7 +55,7 @@ Hello from C++! x = 42
 
 Kairo, not clang, decides which declaration a call means. Overload ranking, argument-dependent lookup, template specialization selection and `requires` / SFINAE constraints on imported declarations are all resolved by Kairo's own semantic analysis, with C++'s rules (so a Kairo and a C++ caller of the same overload set get the same answer). Clang is asked for exactly two things: to complete the instance of an imported class template (`cxx::std::vector<i32>` gets its members from clang's instantiation), and to deduce the template arguments of an imported function-template candidate. Everything it is asked is an answer about one declaration, never a choice between several.
 
-An imported function's default arguments are applied by C++, which can only leave out trailing arguments. Naming a later parameter while an earlier defaulted one is omitted is an error (SC107E); pass the earlier ones explicitly. See [Functions](https://www.kairolang.org/docs/language/functions-parameters/#defaults-on-imported-c-functions).
+An imported function's trailing defaults are left out of the call and applied by C++. A named argument after an omitted defaulted parameter passes that parameter its default's value, when the header's default is a constant: an integer, an enumerator, a `bool`, a `float` or `double`, a null pointer, or a `constexpr` read. A default that is not a constant (a call, a string, one that depends on a template parameter) has no value to pass, and naming a later parameter is an error (SC107E) with a note showing the default; pass the earlier ones explicitly. See [Functions](https://www.kairolang.org/docs/language/functions-parameters/#defaults-on-imported-c-functions).
 
 ### Operators on C++ types
 
@@ -63,11 +65,16 @@ Using an operator on C++ types follows C++ lookup:
 - **Free operators:** found by argument-dependent lookup in the operands' namespaces, across every header that reopens that namespace.
 - **Hidden friends** (`friend bool operator==(...)` defined inside a class): found through either operand's class.
 - **Operator templates:** chosen by C++'s partial ordering.
+- **Member and free operators together:** ranked as C++ ranks them: `ss << f.rdbuf()` calls `operator<<(basic_streambuf*)`, and `oss << n` with `n: usize` calls the member `operator<<(unsigned long)`.
 - **C++20 rewrites:** when an operand is a C++ type and no `!=` takes the operands, `a != b` is `!(a == b)`; `<` and the other relational operators fall back to `<=>` the same way. Kairo types keep Kairo's own rule: `!=` is derived from `op ==` only when the type declares no `op !=`. See [Derived comparisons](https://www.kairolang.org/docs/language/operator-overloading/#derived-comparisons).
+
+An imported C++ comparison operator keeps the result type it declares. `a == b` on a class whose `operator==` returns `int` has type `i32`, and one that returns a proxy class has that class as its type; neither is converted to `bool`, and a result that is not `bool` does not convert to `bool` implicitly. The rule that a comparison returns `bool` applies to operators declared in Kairo.
 
 Unary `*` on an imported C++ class calls its `operator*`, which is how C++ iterators and smart pointers are read.
 
 ### Argument conversions
+
+Declare a C function with the types its header uses: `ffi "c" { fn labs(x: ctypes::long) -> ctypes::long }`, with `import std::ctypes`. The declaration is then the C library's own on every target. A value declared as `ctypes::longlong` calls `f(long long)` over `f(long)`, also on targets where both are `i64`.
 
 C and C++ signatures are judged by Kairo's conversion rules, with one addition: a fixed-width integer argument widens into a `size_t`, `ptrdiff_t`, `uintptr_t` or `intptr_t` parameter, and a `usize`/`isize` argument widens into a fixed-width one, whenever that is lossless on every 32- and 64-bit target. `n: u32` passes to a `size_t` directly on 32- and 64-bit targets; `n: u64` needs `as usize`. See the [Conversion Lattice section 4.1](https://www.kairolang.org/docs/language/conversion-lattice/#41-the-cc-boundary).
 
@@ -101,7 +108,11 @@ fn now(tv: unsafe *timeval, tz: unsafe *timezone) -> i32 {   // the struct
 
 In a type, `timezone` is then the struct; in an expression, it is still the variable. `class` and `union` work the same way. Without a matching struct in the imported headers, `ffi "c" struct T` is an ordinary forward declaration.
 
+A function or variable that a header defines without `inline` belongs to the files that import the header: each one defines it, as each C++ file that includes it does, and a file that uses it through another module does not. If two files import such a header, the link reports a duplicate symbol. Mark the definition `inline`, or import the header from one file.
+
 `typedef struct X X` is one type, not two names. Two different variables or typedefs under one name, which C++ only allows through inline namespaces, are an error where the name is used, not at the import: `ambiguous import: '{name}' names more than one non-function symbol` (R016E), with a note at each candidate.
+
+A typedef of a C++ type Kairo cannot represent (`typedef int S::*MP`) is one type with that type however it is reached: a value of `MP` passes where a header or a template instance expects `int S::*`, and the reverse. Diagnostics name the typedef the header wrote.
 
 ---
 
@@ -131,6 +142,48 @@ Name mangling is covered in [ABI Contract & Verification](https://www.kairolang.
 
 ---
 
+## Macro constants
+
+```c
+// limits.h
+#pragma once
+#define BUF_SIZE 4096
+#define FLAGS (FLAG_A | FLAG_B)
+#define FLAG_A 0x1
+#define FLAG_B 0x4
+#define TIMEOUT_MS (30 * 1000L)
+```
+
+```kairo
+ffi "c" import "limits.h"
+
+var buf: [u8; BUF_SIZE!]
+var flags = FLAGS!              // 5, an i32: the type C gives the macro
+var timeout: i64 = TIMEOUT_MS!  // converts as an unsuffixed literal does
+
+eval if BUF_SIZE! >= 1024 {
+    fn big_buffers() -> bool { return true }
+}
+```
+
+`NAME!` reads an object-like C macro as an integer constant, in a file that imports a header with `ffi`. The value is the one C computes for the macro on the target: literal suffixes and radixes, integer promotions, unsigned wraparound, casts to integer types, enumerators and `?:` all follow C, and a `long` is 32 bits on Windows. A name the macro's body uses may be defined later in the header.
+
+A macro constant has the C macro's type (`int` is `i32`, `unsigned long` on Linux is `u64`). Where the context names a type, it converts as an unsuffixed literal does and must fit. It works anywhere a constant does: an `eval` constant, an array length, a generic value argument, a `match` pattern and an `eval if` condition.
+
+A file reads only the macros its own `ffi` imports define, with the headers they include. The last `#define` or `#undef` of the name in those headers decides, as it does for C code that includes them. The target's predefined macros and `-D` macros are not read; test them with [`defined!`](https://www.kairolang.org/docs/language/macros-builtin/#conditional).
+
+A macro that is not an integer constant is an error at the use, with a note at its `#define` and the reason: a function-like macro, a floating or string value, an empty body, or arithmetic C rejects in a constant, such as a division by zero or a signed overflow. A use in an `eval if` branch that is not taken reports nothing.
+
+A Kairo macro whose body writes `NAME!` reads the C macro where it is used, from the using file's headers. To give other modules a C macro's value, declare it as an `eval` constant:
+
+```kairo
+ffi "c" import "limits.h"
+
+pub eval BUFFER_SIZE: usize = BUF_SIZE!
+```
+
+---
+
 ## Namespace Mapping
 
 `std` means different things on the two sides of the boundary. The mapping is fixed:
@@ -155,6 +208,29 @@ fn example() {
 Kairo's standard library lands inside `namespace kairo`, which is why a C++ translation unit sees Kairo's library under `kairo::` and its own under the unqualified `std::` it already uses. Nothing is renamed on the C++ side. Your own code lands in its module's namespace, the files you compile included, or, for a file outside every search directory, in a namespace named after the file's stem. See [Modules](https://www.kairolang.org/docs/language/modules/#module-paths-are-c-namespaces).
 
 
+### Defining a function a header declares
+
+A C++ header can declare a function in a namespace and leave its body to the Kairo file. Write the definition at file scope with the qualified name, the same form as an [out-of-line method](https://www.kairolang.org/docs/language/classes-out-of-line/):
+
+```cpp
+// x.h
+#pragma once
+namespace lib {
+struct Item { int v; };
+namespace detail { int twice(const Item& it); }
+}
+```
+
+```kairo
+ffi "c++" import "x.h"
+
+fn lib::detail::twice(const it: lib::Item) -> i32 {
+    return it.v * 2
+}
+```
+
+The object file exports `lib::detail::twice(lib::Item const&)`, and a C++ file that includes `x.h` links against it. The parameter and return types must match the declaration: a different return type is R037E, and a qualified name that matches no declaration is R031E. Types from the header are named with their namespace (`lib::Item`). A `module lib { module detail { ... } }` block does not reopen the C++ namespace: inside it `lib::Item` is R025E. A file inside a search directory at `lib/detail.k` has the module path `lib::detail`, so its functions land in that namespace. The qualified form defines the header's function there too. A plain `fn twice(const it: lib::Item) -> i32` in that file has the C++ signature of the header's declaration without being its definition, which is R001E, with the qualified name as the fix-it. The C++ parameter types decide the match: a `const` parameter of a class type is `const T&`, and a plain one of a `pub` function is `T` (see [How `x: T` is passed](https://www.kairolang.org/docs/language/functions-parameter-modes/#how-x-t-is-passed)). So `pub fn twice(it: lib::Item)` is `twice(lib::Item)`, a Kairo overload beside the header's `twice(const lib::Item&)`, and R001E against a header that declares `twice(lib::Item)`. See [Modules](https://www.kairolang.org/docs/language/modules/#module-paths-are-c-namespaces). A C++ global function (no namespace) cannot be defined from Kairo.
+
 ### Moves out of a `T&` or `T*`
 
 A C++ `T&` or `T*` parameter borrows its argument. C++ can still move out of one with nothing in the signature showing it, so the compiler reads the callee's body when the header you import by name contains it: if the body binds the argument to a `T&&`, directly or through a function it passes the argument on to, the argument is moved-from after the call.
@@ -168,6 +244,8 @@ h.id                         // compile error: h is used after being moved
 ```
 
 A body the compiler cannot read (defined in a `.cpp` file, a virtual call, a call through a pointer) is taken at its worst: the argument is moved-from after the call, and the error's note names the call and why it could not be read. This is `-fstrict-cxx-moves`, on by default. `-fno-strict-cxx-moves` assumes such a call does not move, and `--print-unchecked-assumptions` lists each assumption. A call into the C++ standard library that ships with the toolchain (libc++, and the C library), whose out-of-line functions have no visible body, is assumed not to move under either setting and is listed, so `std::getline(&f, &line)` in a loop compiles under strict too. A standard library function whose body is visible and moves the argument, such as `std::swap`, still moves it.
+
+A C++ copy constructor, move constructor or destructor that is private or protected cannot be called from Kairo: copying such a value is SC182E, and a value of a type whose destructor is not public is an error as for a deleted one. A Kairo class deriving from it may call a protected one.
 
 
 > [!NOTE]
@@ -370,6 +448,8 @@ fn main() -> i32 {
 }
 ```
 
+A C++ function template or overloaded C++ function passed to a function pointer parameter is the one the parameter's type picks, as in C++: `cout << endl`, or `apply(twice, 4)` with `template <class T> T twice(T)`.
+
 ---
 
 ## Templates and Concepts
@@ -408,6 +488,8 @@ Non-type template arguments are written as Kairo values: `cxx::std::array<i32, 4
 
 A container of Kairo pointers keeps the pointer kind you wrote: `cxx::std::vector<*Node>` hands out `*Node`, `vector<unsafe *Node>` hands out `unsafe *Node`. Both are `std::vector<Node*>` in C++.
 
+A variable passed to a single forwarding reference (`template <class S> S&& f(S&& s)`) makes `S` a reference to it, as in C++: the call is that variable (`f(x).v = 1`, `&f(x)`), and `var y = f(x)` copies.
+
 Any Kairo type with a C++ spelling may be an argument of an imported class template: builtins, pointers, records and generic records, tuples, plain enums, ADT enums (generic or not), and nullables (`vector<i32?>`, `vector<*Node?>`). The instance's members read back as the Kairo types, so `push_back(null)`, `if x? { ... }`, `v[0] ?? d`, `v[0] = null` and `match` on an element work as for any value. A written `fn(i32) -> i32` as a template argument is the C++ function type `i32(i32)`, so `function_ref<fn(i32) -> bool>(closure)` names the same instance as a C++ `function_ref<bool(int)>` parameter; a raw `unsafe fn(i32) -> i32` is the function pointer `R(*)(A)`, a different instance. Not yet: calling a function-type element (`v[0](3)` is rejected).
 
 A C++ function template with a forwarding pack (`template <class... Args> void emplace_back(Args&&... args)`) takes any number of arguments; each is passed as written and C++ deduces its reference kind. A `const Ts&...` pack takes any argument, a `Ts&...` pack only variables (lvalues).
@@ -416,7 +498,7 @@ Overloaded C++ function templates are chosen as C++ chooses them, SFINAE include
 
 A C++ method with a ref-qualifier is called only on the object it accepts: `int q() &` on a variable, `int q() &&` on a temporary (`make().q()`), and with both declared a temporary calls the `&&` one. A method without a ref-qualifier can be called on either.
 
-A template body is compiled for the arguments a Kairo call gives it only when that call is compiled, after type checking. If it does not compile (a member the type lacks, a copy it cannot make), the error is reported at the Kairo call (CL002E), with clang's message as the reason and its place in the header as a note. `--diag-cxx-chain` prints every instantiation step. C++ reports a failing instantiation once, at its first use.
+A template body is compiled for the arguments a Kairo call gives it only when that call is compiled, after type checking. If it does not compile (a member the type lacks, a copy it cannot make), the error is reported at the Kairo call (CL002E), with clang's message as the reason and its place in the header as a note. When a call such as `make_shared` or `emplace_back` cannot reach a `priv` constructor, the reason is that the constructor is private, with a note at it. When the body copies a Kairo value whose type cannot be copied, such as a `const` string passed to `push_back`, the error is SC182E at the argument, with a `.copy()` fix-it where the type has a `copy` method. `--type-check-only` does not see into the C++ body and reports neither. `--diag-cxx-chain` prints every instantiation step. C++ reports a failing instantiation once, at its first use.
 
 ## See also
 

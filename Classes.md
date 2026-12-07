@@ -145,7 +145,7 @@ C++ code that includes the file sees these levels: a `priv` member is `private:`
 
 ### Default visibility
 
-A member with no visibility written is `priv`, or `prot` when the class's file is under a `module.k`, whatever its kind: variables, methods, constructors, operators, static methods, nested types. A class meant to be used from other files marks its interface `pub`, its constructors included. (Compiler-made members, such as an implicit copy constructor or destructor, are available wherever the class is.)
+A member with no visibility written is `priv`, or `prot` when the class's file is under a `module.k`, whatever its kind: variables, methods, constructors, operators, static methods, nested types. A class meant to be used from other files marks its interface `pub`, its constructors included. The destructor, `op finally`, is the exception: it is always public, and `priv` or `prot` on it is an error. (Compiler-made members, such as an implicit copy constructor or destructor, are available wherever the class is.)
 
 ```kairo
 pub class Account {
@@ -217,7 +217,7 @@ If a `const` member has an initializer at the declaration site, it cannot be rea
 
 ### Fields without a default
 
-A field with no initializer whose type has no default value (`bool`, an [enum with payloads](https://www.kairolang.org/docs/language/enums-adt/), a class with no default constructor, or an array of any of these; see [Variables](https://www.kairolang.org/docs/language/variables/#default-initialization)) must be initialized by every constructor, like a `const` member. The constructor's first write of the whole field is its initialization; later writes are ordinary assignments:
+A field with no initializer whose type has no default value (`bool`, an [enum with payloads](https://www.kairolang.org/docs/language/enums-adt/), a class with no default constructor, or an array of any of these; see [Variables](https://www.kairolang.org/docs/language/variables/#default-initialization)) must be initialized by every constructor, like a `const` member. A class that declares no constructor cannot have such a field: it is an error at the class, and the field needs an initializer. The constructor's first write of the whole field is its initialization; later writes are ordinary assignments:
 
 ```kairo
 enum Frame {
@@ -479,7 +479,7 @@ A method may be named `test`, and a C++ method named `test` can be called; `test
 
 ```kairo
 pub class Gate {
-    pub var open: bool
+    pub var open: bool = false
     pub inline fn is_open(self) -> bool { return self.open }
 }
 ```
@@ -564,7 +564,7 @@ See [Operators](https://www.kairolang.org/docs/language/operator-overloading/) f
 
 Class layout follows the platform's C++ ABI:
 
-- **Non-polymorphic classes**: members laid out in declaration order with standard padding and alignment.
+- **Non-polymorphic classes**: members stored in the order that leaves the least padding, with standard padding and alignment; `sizeof`, `alignof` and field addresses report the stored layout, while initializers, defaults and destruction keep declared order. A class with a base or a virtual method, an `@packed` or `@align` class, and an `@layout(declared)` class keep declared order.
 - **Polymorphic classes** (at least one `virtual` method): vtable pointer at offset 0 (8 bytes on 64-bit), followed by members.
 - **Inheritance**: base class subobject precedes derived members.
 

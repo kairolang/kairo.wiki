@@ -9,7 +9,7 @@ Kairo's ownership model governs how values are created, transferred, borrowed, a
 The model has two parts: **transfer semantics** (how values move between bindings) and **pointer aliasing** (how multiple pointers to the same value interact). Transfer semantics are determined by the type's lifecycle category. Pointer aliasing is tracked by Tether at compile time.
 
 > [!NOTE]
-> This page covers *who owns a value and when it dies*. It does not cover the safety of individual pointer *accesses* (bounds, use-after-free, null, data races) those are dereference obligations discharged by Tether's proof engine, described in [Tether The Dereference Obligation](https://www.kairolang.org/docs/language/tether-proof-model/#the-dereference-obligation). The distinction matters: ownership and escape violations are resolved by *transforming the program* (debug) or a *hard error* (release), never by a runtime check. Access violations may fall back to a runtime check. When this page says a violation is "a hard error," it means specifically that no ownership transformation can rescue it see [Tether The Residual Table](https://www.kairolang.org/docs/language/tether-proof-model/#the-residual-table) for the full classification.
+> This page covers *who owns a value and when it dies*. It does not cover the safety of individual pointer *accesses* (bounds, use-after-free, null, data races) those are dereference obligations discharged by Tether's proof engine, described in [Tether The Dereference Obligation](https://www.kairolang.org/docs/language/tether-proof-model/#the-dereference-obligation). The distinction matters: ownership and escape violations are resolved by a *hard error that shows the fix*, or under `-ftether-writes` by *transforming the compiled program*, never by a runtime check. Access violations may fall back to a runtime check. When this page says a violation is "a hard error," it means specifically that no ownership transformation can rescue it see [Tether The Residual Table](https://www.kairolang.org/docs/language/tether-proof-model/#the-residual-table) for the full classification.
 
 ---
 
@@ -150,7 +150,7 @@ The first condition is stronger than "no other pointer exists." Kairo permits ar
 
 ## Pointer Aliasing
 
-Kairo allows multiple pointers to the same value. There is no Rust-style exclusivity rule (one mutable xor many immutable) **in single-threaded code**. Multiple `*T` to the same location is legal, and writing through one pointer is visible through all others:
+Kairo allows multiple pointers to the same value. There is no exclusivity rule (at most one mutable pointer, or any number of const pointers) **in single-threaded code** unless the declaration is [`@strict`](https://www.kairolang.org/docs/language/tether-threading/#exclusivity-under-strict). Multiple `*T` to the same location is legal, and writing through one pointer is visible through all others:
 
 ```kairo
 var x = 42
@@ -209,21 +209,18 @@ Tether detects this through [`.amt` summaries](https://www.kairolang.org/docs/la
 fn make() -> *i32 {
     var x = 42
     return &x
-    // debug: Tether rewrites `var x = 42` to a heap allocation and promotes the
-    //        escaping pointer (Unique)
-    // release: hard error a heap allocation in a release binary must be visible
-    //          in the source, so Tether shows the fix instead of inserting it silently
+    // error: &x escapes make(); fix: var x = @create i32(); *x = 42, returned as the promoted owner type
 }
 ```
 
-A stack escape of a heap-promotable value is **debug-transformable / release-error** Tether can lift `x` to the heap, which turns the escape into a legal ownership transfer. A stack escape with *no value to lift* (a borrow with no owner, an escape into an opaque sink where Tether cannot establish the heap-allocation pattern) is a hard error in both modes there is nothing to transform. This is the split the [Tether Stack Pointers](https://www.kairolang.org/docs/language/tether-promotion/#stack-pointers) section details in full. Either way, the fix in release is to allocate explicitly or restructure.
+A stack escape of a heap-promotable value is **an error with a mechanical fix (Tier P)**: the fix lifts `x` to the heap, which turns the escape into a legal ownership transfer. A stack escape with *no value to lift* (a borrow with no owner, an escape into an opaque sink where Tether cannot establish the heap-allocation pattern) is a hard error, with or without `-ftether-writes` there is nothing to transform. This is the split the [Tether Stack Pointers](https://www.kairolang.org/docs/language/tether-promotion/#stack-pointers) section details in full. Either way, the fix is to allocate explicitly or restructure.
 
 > [!NOTE]
 > **Data-race detection across threads** is enforced by Tether's strict threading mode. When an allocation is shared across a `spawn` boundary, Tether requires a single writer (or read-only sharing) and treats a second writer, or any unsynchronized write+read, as a hard error. The synchronization primitives that discharge these obligations depend on Kairo's concurrency runtime, which is not yet finalized the analysis shape is fixed, the runtime seam is not. See [Tether Threading](https://www.kairolang.org/docs/language/tether-threading/#threading) and [Concurrency](https://www.kairolang.org/docs/language/concurrency/).
 
 ### What Tether does not enforce
 
-Tether does not prevent multiple mutable pointers to the same value in single-threaded code. This is intentional many valid patterns require mutable aliasing (parent/child pointers, graph structures, cache-and-source patterns). The tradeoff: Kairo allows more programs than Rust at the cost of not statically preventing all aliasing bugs. Tether catches the ones that are provably wrong (dangling, invalidation, and across a thread boundary races) and lets the rest through.
+Tether does not prevent multiple mutable pointers to the same value in single-threaded code. This is intentional many valid patterns require mutable aliasing (parent/child pointers, graph structures, cache-and-source patterns). The tradeoff: Kairo allows more programs at the cost of not statically preventing all aliasing bugs; `@strict` opts a variable or type into the exclusivity check. Tether catches the ones that are provably wrong (dangling, invalidation, and across a thread boundary races) and lets the rest through.
 
 ### noalias optimization
 
@@ -233,7 +230,9 @@ When Tether proves that two pointers do not alias (point to different allocation
 
 ## Smart Pointer Promotion and Aliasing
 
-When Tether promotes a heap pointer to a [smart pointer](https://www.kairolang.org/docs/language/pointers/#smart-pointer-promotion) (in debug mode), the aliasing pattern determines which smart pointer type is chosen. In release, the same analysis produces a hard error naming the type to annotate Tether does not silently change pointer types in a release binary. See [Tether Ownership and Promotion](https://www.kairolang.org/docs/language/tether-promotion/#ownership-and-promotion).
+`std::Unique`, `std::Shared` and `std::Weak` are not in the standard library in 0.3.2 (naming one is R021E), and Tether is not in this release. The examples below show the intended design.
+
+When a heap pointer needs ownership semantics, the aliasing pattern determines which [smart pointer](https://www.kairolang.org/docs/language/pointers/#smart-pointer-promotion) type Tether names in the fix. Tether does not change the type unless `-ftether-writes` is set. See [Tether Ownership and Promotion](https://www.kairolang.org/docs/language/tether-promotion/#ownership-and-promotion).
 
 ```kairo
 // Single owner, no aliasing -> Unique
@@ -309,14 +308,13 @@ inc()
 count   // 2
 ```
 
-Tether tracks pointer captures the same way it tracks any other pointer. If the closure escapes and the captured variable is stack-allocated, the heap-promotable / non-promotable split applies exactly as it does for any stack escape (see [Stack escape](#what-tether-enforces) above): a promotable value is heap-lifted in debug and a hard error in release; a non-promotable one is a hard error in both modes:
+Tether tracks pointer captures the same way it tracks any other pointer. If the closure escapes and the captured variable is stack-allocated, the heap-promotable / non-promotable split applies exactly as it does for any stack escape (see [Stack escape](#what-tether-enforces) above): a promotable value is a hard error with the fix, and a non-promotable one is a hard error with no fix:
 
 ```kairo
 fn make_closure() -> fn() -> i32 {
     var x = 42
     return fn ()|*x| -> i32 { return *x }
-    // debug: x is heap-lifted and the capture promoted
-    // release: hard error, capture by value or heap-allocate explicitly
+    // error: x escapes through the closure; fix: capture by value or heap-allocate explicitly
 }
 ```
 
@@ -364,7 +362,7 @@ fn example() {
 // destruction order: c, b, a
 ```
 
-For smart pointers promoted by Tether:
+For smart pointers promoted by Tether (not in 0.3.2; the types do not exist in the standard library yet):
 
 - `std::Unique<T>`: the object destructor runs at the end of the owning binding's lexical scope, in reverse declaration order.
 - `std::Shared<T>`: each binding decrements the reference count at its own scope boundary in reverse declaration order; the *object* destructor and deallocation run once, when the last `Shared` reference's scope ends. The decrement order is lexical and deterministic; the object destructor fires at the final owner, which is not necessarily the last-declared binding in any single scope. See [Tether Destruction Timing](https://www.kairolang.org/docs/language/tether/#destruction-timing).
@@ -389,7 +387,7 @@ After a value is moved, the source is **moved-from**. Using it is a compile erro
 | NON_TRANSFER  | Error      | N/A          | Error                 |
 | Struct        | memcpy     | Live         | memcpy (caller keeps) |
 
-Escape and ownership violations resolve by *transforming the program* in debug (heap-lift, smart pointer promotion) and a *hard error with the fix* in release. They are never runtime checks that is reserved for access obligations like bounds. See [Tether The Residual Table](https://www.kairolang.org/docs/language/tether-proof-model/#the-residual-table).
+Escape and ownership violations are a *hard error with the fix* in every build mode; `-ftether-writes` applies the fix in the compiled program and warns instead. They are never runtime checks; that is reserved for access obligations like bounds. See [Tether The Residual Table](https://www.kairolang.org/docs/language/tether-proof-model/#the-residual-table).
 
 ```kairo
 // COPY: both sides live after transfer

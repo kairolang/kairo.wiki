@@ -6,7 +6,7 @@
 Unlike [C++ exceptions](https://www.kairolang.org/docs/language/c-cpp-exceptions/), panics use no unwinding tables and no runtime. The codegen is zero-cost: every panic site becomes a tagged return value checked with a branch.
 
 > [!NOTE]
-> Panic is compiled, in generic functions too. Not supported yet: a panic in a generator or an `async` function, a `for` loop over a panicking `op in`, a call of a panicking `op []` that returns a pointer or of a panicking `op as`, a method that implements two requirements (or overrides a method and implements a requirement) whose panic sets differ, and keeping a caught error in another variable. See [Status](https://www.kairolang.org/docs/status/#not-compiled-yet).
+> Panic is compiled, in generic functions too. A [generator may panic](#generators), and a `for` loop or `next()` steps it. Not supported yet: a panic in an `async` function, a call of a panicking `op []` that returns a pointer or of a panicking `op as`, a method that implements two requirements (or overrides a method and implements a requirement) whose panic sets differ, and keeping a caught error in another variable. See [Status](https://www.kairolang.org/docs/status/#not-compiled-yet).
 
 ---
 
@@ -210,6 +210,22 @@ fn bad() -> i32 {
 }
 ```
 
+For each error type a call can panic with, including the re-panics and declared sets described below:
+
+```mermaid
+flowchart TD
+    C["a call in f may panic with error type E"] --> T{"inside a try body?"}
+    T -- "yes" --> A{"an arm for exactly E, or a bare catch?<br>(an arm for a base class does not count)"}
+    A -- "yes" --> H["handled"]
+    H -.->|"panic e in the arm"| P
+    A -- "no" --> P
+    T -- "no" --> P{"is f marked panic?"}
+    P -- "no" --> X1["compile error naming the type,<br>with fix-its: add panic, or wrap in try"]
+    P -- "yes, with a declared set that lacks E" --> X2["compile error, with a fix-it adding E to the set"]
+    P -- "yes" --> U["E propagates to the caller of f,<br>which faces the same question"]
+    U -.->|"the caller is main"| X3["compile error: main handles every error"]
+```
+
 ### Re-panic
 
 Inside a `catch` arm, `panic e` propagates the caught error to the caller, and its type joins the function's set. The error keeps its **original source location**: the site it reports is where it was first panicked, not the re-panic.
@@ -401,7 +417,7 @@ fn update() {
 }
 ```
 
-Because that is easy to misread, a `finally` that directly follows a `try`/`catch` (on the same line as its closing brace or the next) is a [warning](https://www.kairolang.org/docs/language/diagnostics/#sc001w-finally-runs-when-the-enclosing-block-exits-like-any-finally-not-when-the-try-before-it-finishes). To clean up as soon as the `try` is done, on every way out of it, register the `finally` first, in a block of its own:
+Because that is easy to misread, a `finally` that directly follows a `try`/`catch` (on the same line as its closing brace or the next) is a [warning](https://www.kairolang.org/docs/language/diagnostics/#sc211w-finally-runs-when-the-enclosing-block-exits-like-any-finally-not-when-the-try-before-it-finishes). To clean up as soon as the `try` is done, on every way out of it, register the `finally` first, in a block of its own:
 
 ```kairo
 fn update() {
@@ -465,7 +481,7 @@ fn main() -> i32 {
 `crash!("why")` writes `why` and a newline to stderr, then aborts; `crash!()` writes nothing. The rest of the crash family ends the program the same way, each with a message the compiler builds (what failed and its `file:line:col`): `unwrap!` on null, a failed checked `as` into a closed enum, and a failed [asserting downcast](https://www.kairolang.org/docs/language/casting/#downcasting-base-to-derived) `p as *D`. The library's checks stop the program the same way, with a message that names what failed: an index or range outside a slice, vector or string (`index 3 is out of bounds for length 3`), a string index off a character boundary (`index 2 is not on a char boundary of text of length 6`) and a map lookup of a missing key (`key is not in the map`). Integer division or remainder by zero crashes the same way, with the message `kairo: division by zero`.
 
 > [!NOTE]
-> A crash runs on a program that is already broken, so it does only what a signal handler may: one `write` of an already-built message (at most 4096 bytes) to stderr, then `abort()`, with any `SIGABRT` handler the program installed reset first. No allocation, no locks, no Kairo code runs. `crash!` is a macro defined in the builtin library ([what it may do](https://www.kairolang.org/docs/language/macros-builtin/)).
+> A crash runs on a program that is already broken, so it does only what a signal handler may: one `write` of an already-built message (at most 4096 bytes) to stderr, then `abort()`, with any `SIGABRT` handler the program installed reset first. No allocation, no locks, no Kairo code runs. `crash!` is expanded by the compiler ([what it may do](https://www.kairolang.org/docs/language/macros-builtin/)).
 
 ---
 
@@ -512,7 +528,74 @@ A bad cast or a null unwrap is a programmer error, not a recoverable condition. 
 - **Global initializers.** A `panic`, a `try`, or a call to a panicking function in the initializer of a global variable is a compile error: there is no function for the error to propagate to. A [script](https://www.kairolang.org/docs/language/modules/#scripts)'s top-level variables are initialized as part of its top-level code, so they may use `try`.
 - **Constructors and destructors.** No constructor or destructor can panic, and no panic may escape one: handle it inside, or stop with `crash!()`. Construction that can fail belongs in a static factory function. See [Class Lifecycle](https://www.kairolang.org/docs/language/classes-lifecycle/#constructors-and-destructors-never-panic).
 - **`eval` functions.** `panic` in a function evaluated at compile time is an error. See [Eval](https://www.kairolang.org/docs/language/eval/).
-- **Generators and `async`.** For a [generator](https://www.kairolang.org/docs/language/functions-generators/) or an [`async`](https://www.kairolang.org/docs/language/concurrency/) function, an error surfaces where the caller resumes it: at the `next()` call (including the hidden one in a `for` loop) or the `await`, which handles or propagates it like any other panicking call. A `panic`, or a panicking call, inside a generator or `async` body is not supported yet.
+- **`async`.** For an [`async`](https://www.kairolang.org/docs/language/concurrency/) function, an error surfaces where the caller resumes it: at the `await`, which handles or propagates it like any other panicking call. A `panic`, or a panicking call, inside an `async` body is not supported yet.
+
+---
+
+## Generators
+
+A [generator](https://www.kairolang.org/docs/language/functions-generators/) may panic. It carries a panic set like any function, declared or inferred, on a free generator and on a method such as `op in`:
+
+```kairo
+struct IoError { var code: i32 }
+
+class Reader {
+    var fd: i32
+
+    fn op in (self) panic(IoError) -> yield i32 {
+        if self.fd < 0 { panic IoError { code: 9 } }
+        yield 1
+        yield 2
+    }
+}
+
+fn total(r: Reader) -> i32 {
+    var n: i32 = 0
+    try {
+        for e in r { n += e }
+    } catch e: IoError {
+        n = -e.code
+    }
+    return n
+}
+```
+
+The error surfaces where the generator is resumed: at a step. A step is a turn of the `for` loop that drives it, or a call of `next()` on the generator. The error leaves the loop, or the call of `next()`, as a panic of the function it is in, under the rules of any panicking call. A `try` around it catches it, a `panic` function passes it on, and a step that does neither is a compile error.
+
+When an error leaves a step, the generator is over: `next()` returns no value and a loop binds nothing. A generator that panicked never resumes. It is destroyed as it is when a loop ends or breaks: its locals are destroyed and its `finally` blocks run, once.
+
+### Holding a generator
+
+A generator with a declared set returns a `PanicYield<T, E...>`, a handle that carries the set. A variable or a field holds it, a function takes it or returns it, and `next()` steps it:
+
+```kairo
+fn numbers(fd: i32) panic(IoError) -> yield i32 {
+    if fd < 0 { panic IoError { code: 9 } }
+    yield 1
+    yield 2
+}
+
+fn first(fd: i32) panic(IoError) -> i32? {
+    var g = numbers(fd)
+    return g.next()
+}
+
+fn total(g: PanicYield<i32, IoError>) panic(IoError) -> i32 {
+    var n: i32 = 0
+    for x in g { n += x }
+    return n
+}
+
+fn open(fd: i32) -> PanicYield<i32, IoError> {
+    return numbers(fd)
+}
+```
+
+The call `numbers(fd)` makes the handle and cannot panic. `g.next()` and each turn of the loop over `g` may panic with the set of the handle, `IoError`. The elements of a set follow the order the compiler gives a panic result's, so a handle of two errors is written `PanicYield<T, A, B>` with `A` and `B` in that order. The handle is move-only. Dropping it destroys the generator.
+
+A generator whose set is inferred (a bare `panic`) has no handle that carries the set, so it is called in the header of a `for` loop and nowhere else. Write the set to hold the generator.
+
+Not supported yet: using a generator that may panic as a function value, a `panic` generator as an interface requirement or a `virtual` method, a panic set on a generator that names a generic parameter, and a `panic` `eval` generator.
 
 ---
 

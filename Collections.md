@@ -26,10 +26,10 @@ An array is **not a value type**. It cannot be copied, assigned, passed by value
 ```kairo
 var a = [1, 2, 3]              // [i32; 3]
 
-var b = a                      // compile error: an array is not copyable
-b = a                          // compile error: an array is not assignable
+var b = a                      // compile error SC083E: an array is not copyable
+b = a                          // compile error SC071E: an array is not assignable
 fn f(xs: [i32; 3]) { }         // compile error: takes an array by value
-fn g() -> [i32; 3] { }         // compile error: returns an array
+fn g() -> [i32; 3] { }         // compile error SC044E: returns an array
 ```
 
 - To copy, copy the elements, or view the source through a slice or a pointer.
@@ -46,6 +46,14 @@ sum(a)       // 6
 zero(&a)     // a is now [0, 0, 0]
 ```
 
+There is no repeat literal: `[0; 256]` is a syntax error (S054E). Declare the array and set every element with `fill`, or use a vector, `[i32]::filled(256, 0)`:
+
+```kairo
+var a: [i32; 256]
+a.fill(0)
+var v = [i32]::filled(256, 0)
+```
+
 Indexing an array with a range, `a[i..j]`, gives a slice over those elements:
 
 ```kairo
@@ -53,7 +61,7 @@ var a = [1, 2, 3, 4]
 var mid = a[1..3]    // [i32;] viewing a[1] and a[2]
 ```
 
-An array has the members of its slice, with the same names and results as a slice and a vector: `size()`, `is_empty()`, `get`, `at`, `first`, `last`, `contains`, `sort`, `reverse`, `fill` and the rest. `a.m(args)` means `a[0..].m(args)`, so a member that changes elements changes the array. `size()` is a compile-time constant. A member that changes the length (`push`, `insert`) does not exist on an array, and the error says the array has a fixed size. A `const` array has only the members that read. The pointer accessor is `data()` / `data_mut()`, as on a slice.
+An array has the members of its slice, with the same names and results as a slice and a vector: `size()`, `is_empty()`, `get`, `at`, `first`, `last`, `contains`, `sort`, `reverse`, `fill` and the rest. `a.m(args)` means `a[0..].m(args)`, so a member that changes elements changes the array. `size()` is a compile-time constant. A member that changes the length (`push`, `insert`) does not exist on an array, and the error says the array has a fixed size. A `const` array has only the members that read. The pointer accessor is `data()` / `data_mut()`, as on a slice. Inside a generic function `[T; 4]` has the same members and operators as a concrete array; `==`, `!=` and `in` compare elements and need `T` bounded by `Eq` (R051E without it). An array is `Eq` when its element type is: `==` and `!=` compare element by element at every depth, so arrays of arrays compare and an array meets an `impl Eq` bound. An array whose element is not `Eq` is not `Eq` either (SC162E). The members of an array are also reached through `?.` and `?->` on a nullable: `h?->items.size()` is null when `h` is.
 
 ```kairo
 var a: [i32; 3] = [3, 1, 2]
@@ -111,7 +119,9 @@ A slice never becomes a vector implicitly, because that allocates. Write the con
 
 ```kairo
 var s: [i32;] = [1, 2, 3]
-var v = [i32]::from_slice(s)   // copies the elements into a new vector
+var v = s.to_vec()             // copies the elements into a new vector
+var w = s as [i32]             // the same copy, written as a cast
+var t = s.copy()               // another view of the same elements; no allocation
 ```
 
 ## List literals
@@ -167,7 +177,7 @@ var t = S{ xs: [1, 2] }        // compile error: stored in a field
 The fix is the same in every case: use `[T]` so the elements are owned, or bind the literal to a `var` first and use that.
 
 > [!WARNING]
-> One case is not caught: passing a slice literal to a function that **stores** the slice. The literal's storage ends with the statement, and the stored slice then points at nothing. Until [Tether](https://www.kairolang.org/docs/language/tether/) checks this, it is the programmer's responsibility.
+> A slice literal or a temporary vector passed to a function that stores the slice is an error (SC001E) when the function's own body stores it, directly, through a local or through another call. A store the compiler does not follow is not caught: a call through a function value, a virtual method or a closure, a function from a precompiled library, or an element pushed into a container the callee reaches.
 
 ### Slices in fields
 
@@ -186,7 +196,8 @@ struct Packet {
 | From | To | How |
 |---|---|---|
 | list literal | `[T; N]`, `[T;]`, `[T]` | implicit, when the target asks for it |
-| slice `[T;]` | vector `[T]` | explicit only: `[T]::from_slice(s)` (allocates) |
+| slice `[T;]` or `[const T;]` | vector `[T]` | explicit only: `s.to_vec()` or `s as [T]`, for `T impl Copyable` (allocates and copies each element) |
+| array `[T; N]` | vector `[T]` | explicit only: `a.to_vec()` (allocates and copies each element); `a as [T]` is an error |
 | array `[T; N]` | slice `[T;]` | implicit, a view (no copy); a `const` array only to `[const T;]` |
 | vector `[T]` | slice `[T;]` | implicit, a view (no copy) |
 | array `[T; N]` | array `[T; N]` | never: arrays are not copyable |
@@ -198,6 +209,8 @@ A hash map from keys of type `K` to values of type `V`.
 ```kairo
 var ages: {string: i32} = {"Alice": 30, "Bob": 25}
 ages["Charlie"] = 35
+fn show(m: {string: i32}) { }
+show({"Dana": 41})             // takes the parameter's key and value types
 ```
 
 ## Sets `{T}`
@@ -206,6 +219,8 @@ A hash set of unique elements.
 
 ```kairo
 var primes: {i32} = {2, 3, 5, 7, 11}
+fn take(s: {i32}) { }
+take({2, 3})                   // takes the parameter's element type
 ```
 
 ## Tuples `(T1, T2, ...)`
@@ -216,6 +231,8 @@ A fixed-size, heterogeneous, ordered group of values. Stored contiguously with p
 var point: (f64, f64) = (1.0, 2.0)
 var record: (i32, string, bool) = (42, "Answer", true)
 ```
+
+A tuple has no `==`: comparing two tuples is an error (SC066E, ``no 'op ==' on '(i32, i32)'``). Compare the elements one by one, or use a struct that declares its own `op ==`. A tuple literal takes the tuple type its target asks for, element by element, an argument included: `f((null, 2))` with `f(t: (i32?, i32))`.
 
 ## Function Pointers `fn (T1, T2, ...) -> R`
 

@@ -26,6 +26,8 @@ var dog = Dog("Rex", "Labrador")
 var animal: *Animal = &dog   // implicit upcast
 ```
 
+Inside a generic body, a pointer to a type parameter bounded `T derives Base` upcasts to `*Base` the same way: the bound proves every argument derives `Base`.
+
 ## See also
 
 - [Casting](https://www.kairolang.org/docs/language/casting/)
