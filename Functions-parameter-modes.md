@@ -99,6 +99,8 @@ bump(&k)           // compile error: '@inout' requires a non-const lvalue
 bump(&10)          // compile error: '@inout' requires an lvalue
 ```
 
+When one overload takes `@inout x: T` and another takes `p: *T`, the argument `&a` picks the `@inout` overload, and a variable of type `*T` picks the pointer overload. `unsafe &a` never picks the `@inout` overload: it matches an overload that takes `unsafe *T`, and is an error (SC063E) when only `*T` and `@inout` overloads exist.
+
 An `@inout` slice parameter `@inout s: [T;]` also takes a mutable array `[T; N]` or vector `[T]` of the same element type, marked as usual. The call passes a view of the caller's storage. Writes to elements through `s` change the caller's array or vector. Binding `s` to another view inside the function does not change what the caller holds, and a vector's length cannot change through the view. A `const` array or vector is rejected, as is a temporary. When one overload takes the array itself (`@inout a: [T; N]`), `&arr` picks it over the slice. A generic `@inout s: [T;]` does not take an array or vector: `T` is deduced from the argument, which is not a slice.
 
 ```kairo

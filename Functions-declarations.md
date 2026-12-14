@@ -36,7 +36,7 @@ fn background() async -> Data          { /* ... */ }
 pub inline fn twice(x: i32) -> i32 { return x * 2 }
 ```
 
-Every module that can see the declaration gets the definition and compiles it, so the optimizer can inline the call there. In C++ terms it is an `inline` function: one shared definition that the linker merges across objects. It is not a request to force inlining.
+Every module that can see the declaration gets the definition and compiles it, so the optimizer can inline the call there. In C++ terms it is an `inline` function: one shared definition that the linker merges across objects. It makes inlining possible and leaves the choice to the optimizer. To require it, add [`@always_inline`](https://www.kairolang.org/docs/language/attributes-builtin/#always_inline): every call is then inlined, and a call that cannot be is a compile error.
 
 - An `inline` function must have a body, in the same file as its declaration (an in-class declaration may be defined out of line in that file). An `inline` declaration with no body is an error.
 - Every declaration of the function must agree on `inline`.
@@ -56,7 +56,7 @@ Because the optimizer acts on the promise without looking, the compiler checks i
 
 - reading or writing a global or `static` variable, a `static` field of a class or struct included (an [`eval`](https://www.kairolang.org/docs/language/eval/) constant is a compile-time value, not memory, and is allowed);
 - dereferencing a pointer: `*p`, `p->field`, or indexing a pointer with `p[i]`;
-- reading a parameter passed by reference: `@inout`, `@move`, a `const` parameter of a class or struct type, or a fixed array (`const xs: [T; N]` is the caller's array). A by-value parameter is a copy and may be read, fields included;
+- reading a parameter passed by reference: `@inout`, `@move`, a `const` parameter of a class or struct type, or a fixed array (`const xs: [T; N]` is the caller's array). A by-value parameter is a copy and may be read, fields included, and so is a `const` pack (`const ...xs: T`), which is passed by value;
 - reading a field that is a C++ reference (an `int&` member of an imported record): it reads the object the reference refers to;
 - calling a function that is not itself const, an `eval fn` or a side-effect-free compiler intrinsic (a hint such as `__builtin_expect` or `__builtin_unpredictable`, or a bit intrinsic: `__builtin_ctz`, `__builtin_clz`, `__builtin_popcount`, `__builtin_bswap`, `__builtin_rotl`, `__builtin_rotr`; not `__builtin_trap` or the memory and atomic intrinsics). A user operator is a call too, including the two you do not write as one: the `@implicit op as` an implicit conversion runs, and the `op ==` a `match` pattern runs when it compares a value against a constant. A call through a function value or an interface requirement is always an error;
 - making a value that owns memory: a `string` (a string literal or an f-string included), a vector or a map, a local of such a type, or a by-value copy of one passed to another function;
@@ -207,7 +207,7 @@ When a definition follows a forward declaration, the two must match exactly:
 
 Parameter names may differ; the definition's names are used in the body. So may the names of generic parameters: `fn <T impl Graph> g(x: T) -> i32` and a later `fn <U impl Graph> g(x: U) -> i32 { ... }` are one function. Their bounds may not: a declaration and its definition must name the same bounds for each generic parameter. (Two generic functions that both have bodies and differ only in their bounds are two overloads.) Defaults are not part of the match: each parameter's default may be written on any one declaration, and it applies to every call (see [Defaults apply to the whole function](https://www.kairolang.org/docs/language/functions-parameters/#defaults-apply-to-the-whole-function)).
 
-A declaration whose parameter types differ from the definition's declares another overload; a mismatch in any other element is a compile error. When a declaration without a body has no definition in its file, and a function of the same name defined there differs from it only in pointer nullability or `const` (`p: *T` against `p: *T?`), the compiler warns at the declaration (SC001W): a call that picks the declaration has no definition to link to. `@no_warn(SC001W)` keeps a pair that is meant to be two overloads.
+A declaration whose parameter types differ from the definition's declares another overload; a mismatch in any other element is a compile error. When a declaration without a body has no definition in its file, and a function of the same name defined there differs from it only in pointer nullability or `const` (`p: *T` against `p: *T?`), the compiler warns at the declaration (SC488W): a call that picks the declaration has no definition to link to. `@no_warn(SC488W)` keeps a pair that is meant to be two overloads.
 
 An `eval` function and a member template need their body wherever they are used. A use of one that no file of the program defines is an error at the use, with a note at the declaration.
 

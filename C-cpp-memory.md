@@ -88,9 +88,9 @@ This will be the unusual case, not the default. A global allocator that does exi
 ### Ownership annotations in generated headers
 
 > [!NOTE]
-> The headers of 0.3.2 carry none of the attributes in this section. No emitted declaration has `ownership_returns`, `ownership_takes`, `[[clang::lifetimebound]]` or the `[[gsl::Owner]]` / `[[gsl::Pointer]]` pair, and no header declares `kairo_alloc` or `kairo_free`.
+> The headers of 0.3.3 carry none of the attributes in this section. No emitted declaration has `ownership_returns`, `ownership_takes`, `[[clang::lifetimebound]]` or the `[[gsl::Owner]]` / `[[gsl::Pointer]]` pair, and no header declares `kairo_alloc` or `kairo_free`.
 
-The planned shape tags declarations emitted for the C++ side with Clang's ownership attributes, keyed to the Kairo allocator identity:
+The specified shape, which arrives with Tether, tags declarations emitted for the C++ side with Clang's ownership attributes, keyed to the Kairo allocator identity:
 
 ```cpp
 void *kairo_alloc(size_t) __attribute__((ownership_returns(kairo_global)));

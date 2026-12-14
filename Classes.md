@@ -217,7 +217,7 @@ If a `const` member has an initializer at the declaration site, it cannot be rea
 
 ### Fields without a default
 
-A field with no initializer whose type has no default value (`bool`, an [enum with payloads](https://www.kairolang.org/docs/language/enums-adt/), a class with no default constructor, or an array of any of these; see [Variables](https://www.kairolang.org/docs/language/variables/#default-initialization)) must be initialized by every constructor, like a `const` member. A class that declares no constructor cannot have such a field: it is an error at the class, and the field needs an initializer. The constructor's first write of the whole field is its initialization; later writes are ordinary assignments:
+A field with no initializer whose type has no default value (`bool`, a mask, a safe pointer `*T`, an [enum with payloads](https://www.kairolang.org/docs/language/enums-adt/), a class with no default constructor, or an array of any of these; see [Variables](https://www.kairolang.org/docs/language/variables/#default-initialization)) must be initialized by every constructor, like a `const` member. In a class that declares no constructor, a `bool`, mask or safe pointer field with no initializer stays unset until it is set, and reading it before that is an error at the read (see [Variables](https://www.kairolang.org/docs/language/variables/#fields-left-unset)); a field of an enum with payloads or of a class with no default constructor is an error at the class, and needs an initializer. The constructor's first write of the whole field is its initialization; later writes are ordinary assignments:
 
 ```kairo
 enum Frame {
@@ -564,7 +564,7 @@ See [Operators](https://www.kairolang.org/docs/language/operator-overloading/) f
 
 Class layout follows the platform's C++ ABI:
 
-- **Non-polymorphic classes**: members stored in the order that leaves the least padding, with standard padding and alignment; `sizeof`, `alignof` and field addresses report the stored layout, while initializers, defaults and destruction keep declared order. A class with a base or a virtual method, an `@packed` or `@align` class, and an `@layout(declared)` class keep declared order.
+- **Non-polymorphic classes**: members stored in the order that leaves the least padding, with standard padding and alignment; `sizeof`, `alignof` and field addresses report the stored layout, while initializers, defaults and destruction keep declared order. A class with a base or a virtual method, an `@packed`, `@align` or `@pack(N)` class, a class with a `@bitfield` field, and an `@layout(declared)` class keep declared order.
 - **Polymorphic classes** (at least one `virtual` method): vtable pointer at offset 0 (8 bytes on 64-bit), followed by members.
 - **Inheritance**: base class subobject precedes derived members.
 
@@ -607,10 +607,11 @@ Structs and classes are distinct types:
 |---|---|---|
 | Member default visibility | `priv` (`prot` under a `module.k`) | `pub` for all members |
 | Methods in body | Yes | No (use [extends](https://www.kairolang.org/docs/language/extends/)) |
-| Aggregate initialization | Only if the class declares no constructor | Yes (`Foo { field: value }`) |
-| Inheritance | `derives` | Not supported |
-| Virtual dispatch | Yes | No |
-| Lifecycle categories | Yes | N/A (no transfer constructors; copyable whenever every field is) |
+| Brace initialization | Only if the class declares no constructor | Always, field by field (`Foo { field: value }`); no constructor runs |
+| Inheritance, `final` | `derives`, `final` | Not supported (S111E, S113E) |
+| Virtual dispatch | Yes | No (S112E) |
+| Lifecycle | `@copy`, `@move`, `op finally`; categories | None of its own (S110E): memberwise from the fields |
+| `impl Eq`, `Hash`, `Ord` | Write the operators | Memberwise from the fields when none is written |
 
 See [Structures](https://www.kairolang.org/docs/language/structures/).
 
@@ -689,7 +690,7 @@ final class Immutable {
 
 ---
 
-A class or struct whose only constructor is `@copy` or `@move` cannot be built with braces (SC088E).
+A class whose only constructor is `@copy` or `@move` cannot be built with braces (SC088E), and neither can a class that declares any constructor. A struct is always built from braces, field by field, whatever constructors it declares: no constructor runs.
 
 ## See also
 

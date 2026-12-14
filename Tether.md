@@ -12,13 +12,9 @@ The answer to that question and only the answer determines what code is generate
 Tether operates on [safe pointers](https://www.kairolang.org/docs/language/pointers/#safe-pointers-t) (`*T`) only. [Raw pointers](https://www.kairolang.org/docs/language/pointers/#raw-pointers-unsafe-t) (`unsafe *T`) carry no obligations and are never analyzed. The programmer owns their correctness.
 
 > [!WARNING]
-> Tether is not yet implemented. The current compiler is **Stage 1**; Tether development begins at **Stage 2**. The roadmap:
+> Tether's design and implementation are specified. It is implemented after the compiler stabilizes, and 0.5.0 is the target. Until then the compiler has no lifetime analysis, and move checking is already in place.
 >
-> - **Stage 0** (retired): the original compiler, written in C++. It was used only to bootstrap Stage 1.
-> - **Stage 1** (current): the compiler written in Kairo, which builds itself. No lifetime analysis.
-> - **Stage 2**: compiler rewritten using Kairo's extended feature set. **Tether work begins here.**
->
-> This page describes the intended design and target semantics. The analysis is the target, not the current state. A separate formal paper will carry the full proofs; this page states the model and the obligations precisely enough to implement against, but is not itself the proof.
+> This page describes the specified design and its target semantics. A separate formal paper will carry the full proofs; this page states the model and the obligations precisely enough to implement against, but is not itself the proof.
 
 ## In this section
 

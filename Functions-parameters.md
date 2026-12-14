@@ -93,6 +93,24 @@ blit2(4, scale: 2)           // compile error (SC107E): y's default is a call
 
 Pass the earlier argument explicitly when its default is not a constant.
 
+## Void parameters
+
+A parameter of type `void` takes no register or stack slot: a call passes nothing for it, but the argument expression is still evaluated, in order. A value of any zero-sized type, such as an empty struct, can be passed for a `void` parameter; it is evaluated and discarded. A runtime-sized array is never zero-sized, so it is not accepted there.
+
+```kairo
+import std::io
+
+struct Marker { }
+
+fn log(a: void, x: i32) -> i32 { return x }
+
+fn main() {
+    std::io::println(f"{log((), 3)} {log(Marker {}, 3)}")
+}
+```
+
+A `void` parameter can have a default, `()`. The default runs once for each call that leaves the argument out. As for any parameter, a `void` parameter with a default that comes before a required one is skipped by naming the later argument: `fn h(a: void = (), x: i32)` is called as `h(x: 4)`, and `h(4)` is SC021E because positional arguments bind in the written signature. A zero-sized value other than `()` is not a default for a `void` parameter (SC028E).
+
 ## Named arguments
 
 Arguments can be passed by name at the call site. Positional arguments must come before named arguments, matching C++ conventions:

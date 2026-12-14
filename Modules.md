@@ -108,7 +108,7 @@ import geo::shapes      // vendor/geometry/shapes.k
 
 Every file under the directory is `geo::<directories>::<file>`, whether it is imported, compiled on its own (from any directory, including the library's own or one inside it), or included from C++: the compiler finds a file's library by walking up from the file to the nearest `module.k` that names one, past the working directory and any `-I` directory. So `kcc -c inner/x.k` run in `vendor/geometry`, `kcc -c x.k` run in `vendor/geometry/inner`, and an importer anywhere all agree that the file is `geo::inner::x`. A name can have several segments (`module acme::tools`).
 
-The standard library's name comes from the compiler, which registers `Lib/std` as `kairo::std` and lets source write `std` to reach it. `Lib/std/module.k` says `module kairo::std` as well, and the compiler checks that the two agree. The `os` library, the host's own interfaces, is registered the same way: `Lib/os` is `kairo::os`, source writes `os`, and `--os-dir` names another copy. No prelude brings it in, and `--no-stdlib` leaves it available. An `import os::...` in a build with no `os` directory is an error that names the library and its flag.
+The standard library's name comes from the compiler, which registers `Lib/std` as `kairo::std` and lets source write `std` to reach it. `Lib/std/module.k` says `module kairo::std` as well, and the compiler checks that the two agree. The `os` library, the host's own interfaces, is registered the same way: `Lib/os` is `kairo::os`, source writes `os`, and `--os-dir` names another copy. No prelude brings it in. `--no-stdlib` and `--no-syslib` leave it available; `--no-oslib`, given with `--no-syslib --no-stdlib`, takes it out. os is built on the builtin library alone, so a program with std and sys taken out can still import it. An `import os::...` in a build with no `os` directory is an error that names the library and its flag.
 
 Inside `os`, a name is `os::<family>::<area>::<name>`. The family is the platform (`posix`, `linux`, `darwin`, `freebsd`, `netbsd`, `windows`, `windows_crt`, `wasi`), and the area is usually named after the C header that defines the name, as in `import os::linux::fcntl::AT_EMPTY_PATH`. A family module declares nothing itself: `import os::linux` brings in no names, and `linux::fcntl` is not reachable through it, so import the area. Each family directory has an `api.txt` that lists the C functions, macros and, for Linux, system calls of its headers, with the ones `os` binds marked `+`.
 
@@ -288,13 +288,13 @@ import std::io::println
 println("hello")
 ```
 
-[**Core language primitives**](https://www.kairolang.org/docs/language/primitives/) (`i32`, `string`, `bool`, `[T]`, etc.) and **built-in syntax** (`if`, `for`, `match`, etc.) are always available without any import. Only **standard library functions and types** (`std::io::println`, `std::mem::destroy`, etc.) require an explicit import.
+[**Core language primitives**](https://www.kairolang.org/docs/language/primitives/) (`i32`, `string`, `bool`, `[T]`, etc.) and **built-in syntax** (`if`, `for`, `match`, etc.) are always available without any import. A **standard library** name (`std::io::println`, `std::mem::destroy`, etc.) needs an import to be used on its own; written as a full path (`std::io::println("hi")`) it needs none.
 
 See [Imports](https://www.kairolang.org/docs/language/imports/) for import syntax and the `pub import` pattern for re-exporting.
 
 ## Circular Dependencies
 
-Modules may import each other in a cycle: `a` imports `b` and `b` imports `a`, a longer chain, or a file that imports itself. A cycle compiles: every file on it sees the others' declarations and macros, functions may call each other across it, and a `pub import` on a cycle re-exports through it. The compiler warns on each cycle ([R058W](https://www.kairolang.org/docs/language/diagnostics/#r058w-import-cycle)), because a cycle hinders maintainability: no module on it can be read, built or tested without the others.
+Modules may import each other in a cycle: `a` imports `b` and `b` imports `a`, a longer chain, or a file that imports itself. A cycle compiles: every file on it sees the others' declarations and macros, functions may call each other across it, and a `pub import` on a cycle re-exports through it. The compiler warns on each cycle ([R058W](https://www.kairolang.org/docs/language/diagnostics/#r058w-import-cycle)), because a cycle hinders maintainability: no module on it can be read, built or tested without the others. Files that import each other in several ways get one warning for each import that no reported cycle already passes through.
 
 ```kairo
 // a.k

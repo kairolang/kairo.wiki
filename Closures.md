@@ -226,16 +226,16 @@ var nested_mixed = fn () -> fn(i32) -> i32 {
 
 ## Tether and Lifetime Safety
 
-The compiler reports this escape (SC001E) when a closure that captures a local or parameter by pointer is returned or stored past the variable.
+The compiler reports this escape (SC484E) when a closure that captures a local or parameter by pointer is returned or stored past the variable.
 
-[Tether](https://www.kairolang.org/docs/language/tether/) tracks closure captures the same way it tracks any other borrow. If a closure captures a variable by pointer and the closure outlives the variable, Tether will attempt to [auto-promote](https://www.kairolang.org/docs/language/tether-promotion/) the capture to a smart pointer (shared, weak, or unique). If promotion is not possible, the compiler emits a hard error.
+[Tether](https://www.kairolang.org/docs/language/tether/) tracks closure captures the same way it tracks any other borrow. If a closure captures a variable by pointer and the closure outlives the variable, Tether reports a hard error that names the fix: [promoting](https://www.kairolang.org/docs/language/tether-promotion/) the capture to a smart pointer (shared, weak, or unique). Tether applies that change only when [`-ftether-writes`](https://www.kairolang.org/docs/language/tether-proof-model/#-ftether-writes) is given, and reports a warning in place of the error.
 
 ```kairo
 fn make_closure() -> fn() -> i32 {
     var x = 42
     return fn ()|*x| -> i32 { return *x }
-    // Tether error: x is a stack local, closure would outlive it,
-    //   and there is no safe promotion path for a stack variable
+    // Tether error: x is a stack local and the closure would outlive it;
+    //   the error shows the fix (lift x to the heap, or capture by copy)
 }
 ```
 

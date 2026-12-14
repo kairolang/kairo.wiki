@@ -183,7 +183,7 @@ extend LogLevel impl Log {
 }
 ```
 
-The `extend` block and the enum definition must be in the same file. See [Extends](https://www.kairolang.org/docs/language/extends/) for the full `extend` system and [Interfaces](https://www.kairolang.org/docs/language/interfaces/) for interface declarations.
+See [Extends](https://www.kairolang.org/docs/language/extends/) for the full `extend` system and [Interfaces](https://www.kairolang.org/docs/language/interfaces/) for interface declarations.
 
 ---
 

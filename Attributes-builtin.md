@@ -9,7 +9,11 @@ A built-in attribute is one the compiler handles itself, with no `macro @name` d
 |---|---|---|---|
 | [`@packed`](#packed-and-align) | class, struct, union | none | Remove padding between members |
 | [`@align(N)`](#packed-and-align) | class, struct, union, field, variable | `N`: a power of two | Raise the minimum alignment to `N` bytes |
+| [`@pack(N)`](#packn) | class, struct, union | `N`: a power of two | Cap every member's alignment at `N` bytes |
+| [`@bitfield(N)`](#bitfieldn) | field of an integer, bool or plain enum type | `N`: 1 to the type's width in bits | Store the field in `N` bits |
+| [`@overlap`](#overlap) | field | none | Mark a zero-sized field that shares storage with the next field |
 | [`@layout(declared)`](#layoutdeclared) | class, struct, enum with payloads | `declared` | Keep the fields in declared order |
+| [`@layout(c)`](#layoutc) | struct | `c` | Keep the fields in declared order; every field must be plain data |
 | [`@relocatable`](#relocatable) | class, struct, union | none | Pass and return the record in registers where its layout allows |
 | [`@likely`](#likely-unlikely-and-unpredictable) | `if`, or the `else` after a branch | none | The branch is expected to run |
 | [`@unlikely`](#likely-unlikely-and-unpredictable) | `if`, or the `else` after a branch | none | The branch is expected not to run |
@@ -18,12 +22,15 @@ A built-in attribute is one the compiler handles itself, with no `macro @name` d
 | [`@unreachable`](#unreachable) | a branch | none | Reserved: rejected with SC116E |
 | [`@deprecated`](#deprecated) | any declaration | none, or one string | A warning at every use |
 | [`@no_warn(CODE, ...)`](#no_warn) | any declaration | one or more warning codes | Drop those warnings inside the declaration |
+| [`@unavailable`](#unavailable) | function, method, eval constant, enum variant, field | one string | Every use is an error |
 | [`@unwind`](#unwind-and-no_unwind) | function, method | none | Let a C++ exception pass through |
 | [`@no_unwind`](#unwind-and-no_unwind) | function, method | none | Keep the function non-unwinding, even under `-funwind` |
 | [`@hot_path`](#hot_path-and-cold_path) | function, method | none | Optimize for speed |
 | [`@cold_path`](#hot_path-and-cold_path) | function, method | none | Optimize for size, keep out of the way |
 | [`@pure`](#pure) | function, method | none | The result depends only on inputs and readable memory |
 | [`@no_inline`](#no_inline) | function, method | none | Never inline |
+| [`@always_inline`](#always_inline) | function, method | none | Inline every call; a call that cannot be inlined is an error |
+| [`@target("...")`](#target-and-set_file_target) | free function, method, static method with a body | one string of CPU feature names | Build the function with extra CPU features |
 | [`@preserve_most`](#calling-conventions) | `priv` function, method | none | The callee saves nearly every general-purpose register |
 | [`@preserve_all`](#calling-conventions) | `priv` function, method | none | As `@preserve_most`, plus floating-point and vector registers |
 | [`@preserve_none`](#calling-conventions) | `priv` function, method | none | The callee saves nothing |
@@ -39,9 +46,14 @@ A built-in attribute is one the compiler handles itself, with no `macro @name` d
 | [`@set_scoped_allocator(A)`](#set_scoped_allocator) | function, block, class, struct | `A`: an allocator type | Allocations in the body (or the object) come from `A` |
 | [`@cxx::new`, `@cxx::delete`](#cxxnew-and-cxxdelete) | expression | none | C++'s own `new` and `delete` |
 | [`@export("name")`](#export) | free function | one string: a C identifier | Also define the function as the C function `name`; on WebAssembly, export it under `name` |
-| [`@strict`](#strict-and-relaxed) | any declaration | none | Not implemented: rejected as an unknown attribute (SC145E). Planned: Tether analyzes it in strict mode and borrow-checks the variable or type |
-| [`@relaxed`](#strict-and-relaxed) | any declaration | none | Not implemented: rejected as an unknown attribute (SC145E). Planned: Tether analyzes it at the default level (all epoch checks, proven-safe mutable aliasing) |
+| [`@strict`](#strict-and-relaxed) | any declaration | none | Rejected as an unknown attribute (SC145E) until Tether is implemented (0.5.0). Specified: Tether analyzes it in strict mode and borrow-checks the variable or type |
+| [`@relaxed`](#strict-and-relaxed) | any declaration | none | Rejected as an unknown attribute (SC145E) until Tether is implemented (0.5.0). Specified: Tether analyzes it at the default level (all epoch checks, proven-safe mutable aliasing) |
 | [`@set_global_allocator(A)`](#set_global_allocator) | a line of its own at file scope | `A`: an allocator type | The program's global allocator is `A` |
+| [`@set_file_target("...")`](#target-and-set_file_target) | a line of its own, the first item of a file | one string of CPU feature names | Build every function of the file with extra CPU features |
+| [`@init_priority(N)`](#init_priority) | variable at file or module scope | `N`: an integer literal, 401 to 65534 | Initializes the global ahead of those with a larger `N` or none |
+| [`@oom_handler`](#program-handlers) | free function | none | Runs when an allocation gets no memory; `-> bool` asks for another try |
+| [`@crash_handler`](#program-handlers) | free function | none | Runs in place of the default when the program crashes |
+| [`@signal_handler`](#program-handlers) | free function | none | Runs in place of raising a signal the program raises itself |
 
 An attribute written where it does not apply is an error that says where it does, with a fix-it that removes it. An attribute that takes no arguments rejects one (SC144E).
 
@@ -70,7 +82,45 @@ The layout the compiler computes for `sizeof` and `alignof` in a declaration-sco
 
 See [Classes](https://www.kairolang.org/docs/language/classes/#memory-layout-and-allocation) and [Structures](https://www.kairolang.org/docs/language/structures/#memory-layout) for layout details.
 
-`@packed` and `@align` keep the declared field order.
+`@packed`, `@align`, `@pack(N)` and `@bitfield(N)` keep the declared field order.
+
+### `@pack(N)`
+
+`@pack(N)` caps every member's alignment at `N` bytes, as `#pragma pack(N)` does. `N` is a power-of-two literal up to 2<sup>28</sup>; any other argument is SC144E. `@pack(1)` is `@packed`, so `@pack(1) @align(N)` means the same as `@packed @align(N)`. A field's own `@align` raises its alignment above the cap. The cap applies to zero-sized fields too. `@packed` and `@pack(N)` on one record are SC476E, because they are two caps.
+
+```kairo
+@pack(2) struct P2 { var a: u8; var b: u32; var c: u8; var d: u64 }   // b at 2, d at 8; sizeof 16, alignof 2
+@pack(4) struct P4 { var a: u8; var b: u64; var c: u16; var d: u32 }   // sizeof 20, alignof 4
+@pack(2) @align(4) struct PA { var a: u8; var b: u32 }                  // sizeof 8, alignof 4
+```
+
+`@pack(N)` above 1 is SC477E on a generic record, a class with a base or a virtual method, and a record with a field whose alignment the compiler does not know. The record keeps its declared field order.
+
+### `@bitfield(N)`
+
+`@bitfield(N)` stores a field in `N` bits. The field's type is an integer, `bool` or a plain enum (SC474E), and `N` runs from 1 to the type's width in bits, which is 1 for `bool` (SC144E). It applies only to a per-object field of a class, struct or union: not a `static`, `const` or `eval` field (SC143E), and not with `@align` (SC476E). A store keeps the low `N` bits of the value; reads and compound assignment (`s.f += 1`) work as on any field.
+
+A bit-field has no address. `&s.f`, `const &s.f`, `unsafe &s.f`, `offsetof` of it, and passing it as an `@inout` argument are SC475E; copy the value into a local first.
+
+The layout follows the target's C++ ABI. On Itanium targets (Linux, macOS, the BSDs, MinGW, WebAssembly) a bit-field starts at the next free bit unless it would cross a storage unit of its type's alignment, and in a `@packed` record it never moves. On MSVC a bit-field shares the open unit only when its type has the same size and there is room; otherwise it starts a new unit of its type's size, at the type's alignment. `sizeof`, `alignof` and `offsetof` report the target's layout:
+
+```kairo
+struct S { @bitfield(4) var a: u8; @bitfield(4) var b: u16; var c: u8 }   // sizeof 2 on Itanium, 6 on MSVC
+```
+
+A bit-field in a generic or derived record, in a record that also holds a zero-sized field, or in a `@pack(N)` record when its type is aligned above `N`, is SC477E. The record keeps its declared field order.
+
+### `@overlap`
+
+`@overlap` marks a zero-sized field that shares storage with the next field.
+
+```kairo
+struct Marker { }
+struct Tagged { @overlap var m: Marker; var x: u8 }   // sizeof 1: 'm' takes no byte
+struct Same { var m: Marker; var x: u8 }              // the same layout: every zero-sized field overlaps
+```
+
+A zero-sized field takes no byte whether or not it carries the attribute, so on such a field `@overlap` states what the layout does and changes nothing. It never moves a field that takes bytes: on a field with a size, or a field of a generic record that is zero-sized only in some instances, it is [SC443E](https://www.kairolang.org/docs/language/diagnostics/#sc443e-overlap-on-a-field-that-is-not-zero-sized). It applies to a field that each object stores, of a record that is not `ffi`; on a static field, a field of an `ffi` record or anything that is not a field it is SC143E. It takes no arguments (SC144E).
 
 ### `@layout(declared)`
 
@@ -80,7 +130,18 @@ The compiler stores the fields of a struct, a class and an enum variant's payloa
 @layout(declared) struct Wire { var kind: u8; var len: u64; var crc: u8 }   // stored kind, len, crc
 ```
 
-It applies to a class, a struct and an enum with payloads (it keeps every variant's payload in declared order). On a union, a plain enum or anything that is no record it is SC143E; any argument but the word `declared` is SC144E. On a record with `ffi` linkage, which keeps declared order already, it changes nothing and is warned (SC001W). OPT003W still reports a pinned record whose declared order wastes padding.
+It applies to a class, a struct and an enum with payloads (it keeps every variant's payload in declared order). On a union, a plain enum or anything that is no record it is SC143E; any argument but the word `declared` or `c` is SC144E. On a record with `ffi` linkage, which keeps declared order already, it changes nothing and is warned (SC495W). OPT003W still reports a pinned record whose declared order wastes padding.
+
+### `@layout(c)`
+
+`@layout(c)` marks a struct as plain data laid out the way a C header declares it. The fields stay in the order written, as with `@layout(declared)`, and every field must be trivial: copied and destroyed as its bytes, with no code run.
+
+```kairo
+@layout(c) struct Timespec { var sec: i64; var nsec: i64 }   // ok
+@layout(c) struct Named { var id: u32; var name: string }    // SC397E: 'name' is not trivial
+```
+
+A field of a `string`, a `[T]`, a map, a class with `op finally`, or a struct, enum, array or nullable holding one of these is SC397E. So is a field that holds by value a struct or class the compiler stores in another order than declared (put `@layout(declared)` or `@layout(c)` on it; the fix-it does), and a field whose type is a generic parameter, since the attribute asserts plain data where it is written, before any instance is known. A pointer field is plain data. A `@layout(c)` struct may be passed to an `ffi "c"` function by value or through a pointer. On a class, an enum or a union it is SC143E.
 
 ### `@relocatable`
 
@@ -230,6 +291,21 @@ fn g() -> i32 { var y: i32 = 1 as i32; return y }   // warning: redundant cast
 
 `@no_warn` also covers warnings the parser reports inside the declaration, such as S055W. Lexer and preprocessor warnings, such as S025W, are not covered.
 
+### `@unavailable`
+
+`@unavailable("reason")` makes every use of a function, a method, an `eval` constant, an enum variant or a field a compile error (SC396E) that names the declaration and the reason, with a note at the attribute. A use is a call, a function value of it, a reference to the constant, a variant named in an expression or a `match` pattern, or a read or write of the field. A function may be a signature with no body, and it is never compiled. A marked variant or field stays in its type's layout. A use inside another `@unavailable` declaration is not reported, so declarations that depend on each other can be marked together. The argument is exactly one string literal (SC144E otherwise). On anything else, and on a virtual method or an override, the attribute is SC143E. An `@unavailable` member does not meet an interface requirement.
+
+```kairo
+eval if defined!(HAS_DUP) {
+    fn dup(fd: i32) -> i32 { return fd + 1 }
+} else {
+    @unavailable("this target has no dup")
+    fn dup(fd: i32) -> i32
+}
+
+fn main() -> i32 { return dup(1) }   // error without HAS_DUP: 'dup' is unavailable: this target has no dup
+```
+
 ## Unwinding
 
 ### `@unwind` and `@no_unwind`
@@ -319,6 +395,99 @@ A named predicate the compiler proves has no effect, cannot stop the program, ha
 ```kairo
 @no_inline fn k(a: i32, b: i32) -> i32 { return a + b }
 ```
+
+### `@always_inline`
+
+| Attribute | Description | LLVM IR | Applies to |
+|---|---|---|---|
+| `@always_inline` | Inline every call of the function, whatever the optimizer's cost model says, at every optimization level | `alwaysinline` | Functions, methods |
+
+```kairo
+@always_inline
+pub inline fn mix(h: u64, x: u64) -> u64 { return (h ^ x) * 0x100000001b3 }
+```
+
+A call that cannot be inlined is a compile error naming the reason (SC401E), never a call left out of line:
+
+- the function has no body: an `ffi` declaration, a declaration with no definition, an interface requirement;
+- it is `virtual` or an `override`: a call through the base runs whichever override the object has;
+- it is a generator or an `async` function: a call makes its frame, and the body runs when the frame is resumed, not in the caller;
+- another file can call it and it is not `inline`: that file sees only the declaration. A `priv` function needs no `inline`, since every caller is in its file, and a generic function's body reaches its callers already. `@always_inline` does not make a function `inline`; the fix-it writes the word;
+- it calls itself, directly or through other functions;
+- it is used as a value: passed as an argument, stored, or its address taken. A call through the value is an indirect call. Wrap it in a closure that calls it if a value is needed.
+
+Every declaration of the function carries `@always_inline` or none does, as with `inline` (R039E). `@always_inline` and `@no_inline` on one function, on one declaration or on two, is SC400E. An attribute that applies only to a function, written before an expression other than a closure (`var y = @always_inline f(1)`), is SC143E; the fix-it removes it.
+
+## Target features
+
+### `@target` and `@set_file_target`
+
+`@target("avx2,fma")` builds one function with CPU features the build's level does not have. The string is a comma-separated list of the target architecture's CPU feature names, with no spaces and no `+`. Inside the function the [lane vector](https://www.kairolang.org/docs/language/lane-vectors/) operators and `__builtin_simd_` forms use the instructions of those features, and the imported intrinsics that need them can be called. Every width of lane vector still compiles in every function; the attribute only changes which instructions the function gets.
+
+```kairo
+import std::io
+
+type f32x8 = __builtin_f32x8
+
+@target("avx2,fma")
+fn axpy8(a: *f32x8, x: *f32x8, y: *f32x8) {
+    unsafe { *y = *a * *x + *y }
+}
+
+fn main() -> i32 {
+    var a = __builtin_simd_splat<f32x8>(2.0)
+    var x = __builtin_simd_splat<f32x8>(3.0)
+    var y = __builtin_simd_splat<f32x8>(1.0)
+    unsafe { axpy8(&a, &x, &y) }              // the caller is not built with avx2 or fma
+    io::println(f"{y}")                       // [7, 7, 7, 7, 7, 7, 7, 7]
+    return 0
+}
+```
+
+A feature the target architecture does not have is an error (SC144E): guard the function with `eval if defined!(__x86_64__)`. `@target` only adds features. A name with a `no-` prefix, `cpu=`, `tune=`, an empty string or element, a name given twice, and a second `arch=` are errors.
+
+One element may be `arch=<level>`, which stands for the features of a named level of the architecture and what they imply: `x86-64`, `x86-64-v2`, `x86-64-v3` and `x86-64-v4` on x86; `armv8-a` to `armv9.7-a` on AArch64; the RISC-V profiles such as `rva22u64`; `mvp` and `lime1` on WebAssembly; `la64v1.0` and `la64v1.1` on LoongArch; `arch8` to `arch15` on s390x. A level at or below the build's own adds nothing. A CPU name (`arch=haswell`) is not a level, and 32-bit ARM, PowerPC and MIPS have no levels: name the features. An unknown level is SC144E, and the note lists the ones that exist.
+
+```text
+error [SC144E]: unknown arch level 'x86-64-v5' for x86-64
+  note: the levels are x86-64, x86-64-v2, x86-64-v3 and x86-64-v4
+```
+
+**Where it goes.** A free function, a method or static method with a body, an `inline` function, a generic function (every instance carries it), and the bodiless prototype of an imported function (it states how that function was built). It is an error (SC143E) on `main`, an `eval fn`, an `async` function or a generator, a virtual method or override, a method that implements an interface requirement, a `@crash_handler`, `@oom_handler` or `@signal_handler` function, and anything that is not a function: each of those is entered with no call that could check the CPU. Every declaration of a function states the same `@target` (SC462E otherwise), and two functions that differ only in `@target` are a redefinition. There is no automatic choice between versions: a program picks one by its own check.
+
+**Calling it.** A call from a function without all of the callee's features is allowed only in an `unsafe` context: the programmer states that the CPU was checked, and running it on a CPU without them is an illegal instruction. Outside one it is an error with an `unsafe` fix-it. An imported function that is always inlined (the vendor intrinsics) needs its features in the caller and cannot be called without them even in `unsafe`. Operator syntax, constructors, destructors, copies and moves are calls with no place to write `unsafe`, so reaching one that needs features the caller lacks is an error. Taking a `@target` function as a value (a function pointer or closure) drops its features and needs `unsafe`. A closure inside a `@target` function does not carry the attribute.
+
+Detecting the CPU is the program's job: `std::sys::cpu` reports only the features the operating system or the start code enabled. On WebAssembly there is no run-time detection and a module that holds an instruction the engine lacks does not load at all, so every feature a `@target` names there must already be in the build's level (`--mcpu`); the attribute then states what the build has.
+
+`defined!(__AVX2__)` inside a `@target("avx2")` function is decided by the file's level, not the function's: code that uses the features does not test for them.
+
+A 256-bit or 512-bit lane vector passed by value between two functions with different features is an error; pass a pointer, or give both the same `@target`. See [Passing a vector by value](https://www.kairolang.org/docs/language/lane-vectors/#passing-a-vector-by-value).
+
+`@set_file_target("avx2,fma")` does the same for a whole file. It is not an attribute of the declaration after it: it stands on a line of its own and is the first item of the file, with only comments and blank lines before it, as `@set_global_allocator` stands at file scope. The string has the grammar of `@target`, `arch=` included. One per file; inside a `module` block or a function, or after another item, is S116E, and a second time is S115E.
+
+```kairo
+@set_file_target("avx2,fma")
+
+type f32x8 = __builtin_f32x8
+
+pub fn scale(p: *f32x8, k: f32) {
+    unsafe { *p = *p * __builtin_simd_splat<f32x8>(k) }
+}
+
+pub fn level() -> i32 {
+    eval if defined!(__AVX2__) {
+        return 2
+    } else {
+        return 1
+    }
+}
+```
+
+Every function the file declares is built with the features, and `defined!` in the file follows the line: `defined!(__AVX2__)` is true above. A file that imports it sees the line as part of its interface, so a call into it from a file built without the features needs `unsafe`, as for a `@target` function. Build every file of a program with one `--mcpu`; the per-level differences are in the source. The file cannot declare `main`, a virtual method or override, a method that implements an interface requirement, an `async` function or generator, a handler, or a global or static whose initializer runs code; each is SC431E with a note at the line. A function in the file may add its own `@target`.
+
+An `inline` function of the file whose body names a header function or variable that only the file's level declares (one behind `#ifdef __AVX2__`) is built once, in the file's own object, and other files call that copy. A generic function that names one, or an `inline` one that takes or returns a lane vector by value in a form the build's level passes differently, is an error (SC473E). Taking the address of such a header function is SC471E, and importing a header that runs code when the program loads is SC472E.
+
+The multiply-and-add fusion of lane and scalar code is decided per function by the function's features: under the default `--fp-contract`, a function with `fma` fuses `a * b + c` even in a build whose level has none. See [Compliance](https://www.kairolang.org/docs/compilence/#floating-point-ieee-754-2019).
 
 ## Calling conventions
 
@@ -647,7 +816,7 @@ The exported function must have a C signature:
 |---|---|
 | SC143E | on anything but a free function (a method, a static member, a variable), on a function with no body, on `main` |
 | SC144E | `name` is not one plain string literal, is not a C identifier (the fix-it offers one), or begins with `__kairo_`; or a second `@export` on one function |
-| SC369E | the function is generic, `eval` or `async`, can panic, or has a parameter or result that is not a C type |
+| SC369E | the function is generic, `eval` or `async`, can panic, or has a parameter or result that is not a C type or is zero-sized |
 | SC370E | another `@export` in the same file has the same name, or an `ffi "c"` function the file defines already has it |
 
 An `ffi "c"` function the file defines already has its own name as its C symbol; `@export` with that same name only adds the WebAssembly export. The same name exported from two files is a duplicate-symbol error at the link.
@@ -659,7 +828,7 @@ See [Using Kairo in C++](https://www.kairolang.org/docs/language/c-cpp-exposing/
 ### `@strict` and `@relaxed`
 
 > [!WARNING]
-> Tether is not yet implemented. The current compiler is **Stage 1**; Tether development begins at **Stage 2**. These attributes describe the intended design.
+> Tether's design and implementation are specified. It is implemented after the compiler stabilizes, targeted for 0.5.0. These attributes describe that design.
 
 Neither attribute is implemented: the compiler rejects `@strict` and `@relaxed` as unknown attributes (SC145E), with a fix-it that removes them. The table below is the planned meaning.
 
@@ -699,6 +868,48 @@ fn main() -> i32 {
 ```
 
 See [Global allocator](https://www.kairolang.org/docs/language/allocators/#global-allocator) for the allocator interface and the one-per-program rule.
+
+### `@init_priority`
+
+```kairo
+fn load() -> i32 { return 7 }
+
+@init_priority(450)
+var table = load()      // initialized before every global without the attribute
+var plain = load()
+```
+
+`@init_priority(N)` stands on a variable at file or module scope that is not `thread` or `eval`, and takes one integer literal. Globals with a lower `N` initialize first; globals without the attribute initialize after all that have it, in the [order the files and imports give](https://www.kairolang.org/docs/language/variables/#initialization-order). A program's `N` is from 401 to 65534. Values below belong to the libraries, which initialize before any of the program's globals; another `N` is [SC395E](https://www.kairolang.org/docs/language/diagnostics/#sc395e-init-priority-out-of-range), and the fix-it writes the nearest value in range. On a local, a field or a function the attribute is SC143E; an argument that is not an integer literal is SC144E.
+
+## Program handlers
+
+```kairo
+fn release_cache() -> bool { return false }   // the program's own helpers
+fn halt() -> ! { while true {} }
+
+@oom_handler
+fn on_oom(size: usize, align: usize) -> bool {
+    return release_cache()      // true: the allocation is tried again
+}
+
+@crash_handler
+fn on_crash(msg: *const u8, len: usize, code: i32) -> ! {
+    halt()
+}
+
+@signal_handler
+fn on_signal(msg: *const u8, len: usize, signal: i32) -> ! {
+    halt()
+}
+```
+
+A program has at most one of each (a second is SC390E). The signatures are fixed; another one is SC389E. `@oom_handler` may also be declared `-> !`. Without an `@oom_handler` a failed allocation crashes as before, and the optimizer still removes unused allocations; with one, a failed allocation retries.
+
+A handler must not recurse or allocate, and neither may any Kairo function it calls; the compiler reports either as SC391E. A call to a C function, a function value or a virtual function cannot be checked and is SC391W, which `@no_warn(SC391W)` on the handler turns off.
+
+On a target with no operating system and no runtime, a program must define a `@crash_handler`, and one that can run out of memory an `@oom_handler` (SC392E; the fix-it adds a stub), unless the target supplies the handler. UEFI and x86 with no operating system supply one, `--freestanding` included: a crash writes its message to the firmware console or the serial port (COM1 and port `0xE9`), linked only when the program uses it. On x86 a program whose `main` can crash, raise a signal or run out of memory without defining the handler gets a warning that the default runs (SC392W); a UEFI application enters at `efi_main`, which the check does not read. A handler the program defines replaces the default. `--no-oslib` takes the default away. A thread's stack overflow on these targets (a canary hit or a guard page) reaches the program's `@signal_handler` with SIGSEGV, or its `@crash_handler`, with the message `kairo: stack overflow on thread <id>`, as a CPU fault does. Under `--freestanding` CPU faults are not routed to a `@signal_handler`, since no start code installs the vectors. Other targets with no operating system (aarch64, riscv and Arm bare metal) and a hosted triple under `--freestanding` have no default and need the handler (SC392E). A UEFI application built with `--freestanding` for an architecture other than x86 has no start code and no system table, so a crash stops the processor without a message. Hosted targets need no handler; there a program with a `@signal_handler` also gets the fatal signals the system raises (SIGSEGV, SIGBUS, SIGFPE, SIGILL, a stack overflow included).
+
+A program compiled in parts states that a handler exists with `-D__KAIRO_OOM_HANDLER_SET__`, `-D__KAIRO_CRASH_HANDLER_SET__` or `-D__KAIRO_SIGNAL_HANDLER_SET__` on every part, and C++ code sees the handlers as the C functions `kairo_oom_handler`, `kairo_crash_handler` and `kairo_signal_handler`.
 
 ## See also
 

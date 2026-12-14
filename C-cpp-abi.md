@@ -6,7 +6,7 @@
 Flag translation only sees a single invocation. Objects compiled at different times, by different people, with different flags, and linked later are outside its reach. **[`kld`](https://www.kairolang.org/docs/toolchain/kld/)** checks two things across them, and each object produced by `kairo` or `kcc` carries a small ABI note section for it:
 
 - the calling conventions the object defines or calls (`@preserve_most`, `@preserve_all`, `@preserve_none`), and the LLVM major that generated it. LLVM does not keep these conventions stable across releases, so `kld` rejects a link in which two objects that use them were built by different LLVM majors (see [Calling conventions](https://www.kairolang.org/docs/language/functions-declarations/#calling-conventions)). An object that uses none of them has no such record and never takes part in this check. Objects compiled to bitcode for link-time optimisation (`-flto`, `kcc -c -emit-llvm`) carry the note and are checked like native objects.
-- whether the object sets the [global allocator](https://www.kairolang.org/docs/language/allocators/#global-allocator), or was compiled without `__KAIRO_GLOBAL_ALLOCATOR_SET` so that its allocations go to the system allocator. `kld` rejects a link in which one object sets the global allocator and another was compiled without the macro, since the second would allocate around the program's allocator.
+- whether the object sets the [global allocator](https://www.kairolang.org/docs/language/allocators/#global-allocator), or was compiled without `__KAIRO_GLOBAL_ALLOCATOR_SET__` so that its allocations go to the system allocator. The spelling without the trailing underscores, `__KAIRO_GLOBAL_ALLOCATOR_SET`, is still accepted through 0.3.x and is removed in 0.4.0. `kld` rejects a link in which one object sets the global allocator and another was compiled without the macro, since the second would allocate around the program's allocator.
 
 A mismatch is a link error naming the objects:
 
@@ -15,7 +15,7 @@ error: '@preserve_most' is used by a.o (LLVM 22) and b.o (LLVM 23); this calling
 ```
 
 ```
-error: b.o sets the global allocator, but a.o was compiled without __KAIRO_GLOBAL_ALLOCATOR_SET, so its allocations go to System and bypass it; rebuild a.o with --global-allocator-set
+error: b.o sets the global allocator, but a.o was compiled without __KAIRO_GLOBAL_ALLOCATOR_SET__, so its allocations go to System and bypass it; rebuild a.o with --global-allocator-set
 ```
 
 ### Objects not built with the Kairo toolchain
@@ -46,14 +46,14 @@ Two Kairo-specific guarantees strengthen the baseline:
 
 ### ABI stability across compiler stages
 
-Later compiler stages emit *more* information, not different information, so the ABI does not change:
+Tether adds information to what the compiler emits and changes none of it, so the ABI does not change:
 
-| Stage | Emits |
+| Compiler | Emits |
 |---|---|
-| Stage 1 (the current, self-hosted compiler) | Object code with mangled symbols, and `--emit-headers` headers. |
-| Stage 2 (planned) | The same, plus lifetime, aliasing, and ownership attributes derived from Tether analysis. |
+| Without Tether (the current, self-hosted compiler) | Object code with mangled symbols, and `--emit-headers` headers. |
+| With Tether (targeted for 0.5.0) | The same, plus lifetime, aliasing, and ownership attributes derived from Tether analysis. |
 
-Objects from either stage are ABI-compatible. Stage 2's additions give the C++ side more static checking, not a different layout.
+Objects from either compiler are ABI-compatible. Tether's additions give the C++ side more static checking, not a different layout.
 
 ---
 

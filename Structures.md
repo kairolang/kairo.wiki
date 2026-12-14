@@ -1,7 +1,7 @@
 
 # Structures
 
-Structs are plain data types, trivially copyable via `memcpy`. They exist for cases where you want a named bag of fields with aggregate initialization and no lifecycle management. A struct body may declare constructors and operator overloads; methods are added with [extends](https://www.kairolang.org/docs/language/extends/). If you need destructors, inheritance, or virtual dispatch, use a [class](https://www.kairolang.org/docs/language/classes/).
+A struct is its fields. Copying, moving and destroying a struct copies, moves and destroys each field in turn and runs no code of the struct's own, so a struct of numbers copies as its bytes and a struct holding a `string` moves like one. A struct is built with braces, field by field, and has `pub` members. Its body may declare constructors and operator overloads; methods are added with [extends](https://www.kairolang.org/docs/language/extends/). A type that needs a destructor, a copy or move constructor of its own, inheritance or virtual dispatch is a [class](https://www.kairolang.org/docs/language/classes/).
 
 ---
 
@@ -23,7 +23,7 @@ The body contains field declarations (`var`, `const`, `eval`, `static`), nested 
 
 ## Aggregate Initialization
 
-Structs are constructed with brace-delimited field assignment. All fields must be provided unless they have a default value at the declaration site. A field whose type has no default value (`bool`, an [enum with payloads](https://www.kairolang.org/docs/language/enums-adt/), a record without a default constructor, or an array of these) must have an initializer at its declaration; the struct is an error otherwise. A brace initializer may still replace that value:
+Structs are constructed with brace-delimited field assignment. A field left out of the brace initializer takes the default value written at its declaration, or else its type's default (an omitted `i32` field is `0`). A field whose type has no default value (`bool`, an [enum with payloads](https://www.kairolang.org/docs/language/enums-adt/), a record without a default constructor, or an array of these) must have an initializer at its declaration; the struct is an error otherwise. A brace initializer may still replace that value:
 
 ```kairo
 struct Color {
@@ -41,9 +41,9 @@ A field's default may read fields declared before it, and no others. Defaults ru
 
 Field names are required in the initializer positional initialization is not supported. The order of fields in the initializer does not need to match the declaration order. Each field is named at most once: a second `a: ...` is an error. The fields run in the order written.
 
-When a field whose type can be neither copied nor moved is written after a field declared ahead of it, the value is built in place, field by field: for a variable's initializer (array variables and C-style `for` variables included) and for a value only lent to a call (a `const` argument, a method's receiver, a record a field is read from). Temporaries the field values make live to the end of the declaration or statement. A global is built in place the same way a local is: its fields run in the order written. Anywhere else (a value returned, passed by value, stored in a nullable, or made in a range `for` header) write the fields in declaration order; the compiler reports SC001E. A `thread` global, an array global, a global with an attribute such as `@align`, and a record's `static` field still report SC001E.
+When a field whose type can be neither copied nor moved is written after a field declared ahead of it, the value is built in place, field by field: for a variable's initializer (array variables and C-style `for` variables included) and for a value only lent to a call (a `const` argument, a method's receiver, a record a field is read from). Temporaries the field values make live to the end of the declaration or statement. A global is built in place the same way a local is: its fields run in the order written. Anywhere else (a value returned, passed by value, stored in a nullable, or made in a range `for` header) write the fields in declaration order; the compiler reports SC480E. A `thread` global, an array global, a global with an attribute such as `@align`, and a record's `static` field still report SC480E.
 
-A struct may declare constructors in its body. A struct that declares one is built through it, and a brace initializer for it is an error (SC088E):
+A struct may declare constructors in its body. A constructor is called by name; braces still build the struct field by field, and no constructor runs:
 
 ```kairo
 struct Celsius {
@@ -51,10 +51,13 @@ struct Celsius {
     fn Celsius(self, fahrenheit: f64) { self.deg = (fahrenheit - 32.0) * 5.0 / 9.0 }
 }
 
-var boiling = Celsius(212.0)   // boiling.deg is 100.0
+var boiling = Celsius(212.0)      // boiling.deg is 100.0
+var raw = Celsius { deg: 21.5 }   // the constructor does not run
 ```
 
-To keep brace initialization and still offer construction logic, extend a factory function onto the struct:
+A field the braces leave out takes its default; one of type `bool`, a mask or a safe pointer stays unset until it is set, and one with no default otherwise is SC371E at the braces. Braces on a [class](https://www.kairolang.org/docs/language/classes/) that declares a constructor are an error (SC088E).
+
+A factory function extended onto the struct is a way to offer construction logic beside the braces:
 
 ```kairo
 extend Color {
@@ -74,16 +77,14 @@ var teal = Color::from_hex(0x008080)
 
 ## Visibility
 
-All struct members default to `pub`. You can explicitly mark a member `priv` or `prot`, but the compiler emits a warning if you need access control on fields, a [class](https://www.kairolang.org/docs/language/classes/) is the better fit. Kairo enforces a `priv` field in its own checks, but a struct's fields stay public in its layout: a struct is a plain aggregate with the C layout, and a private field would change how C and MSVC pass it.
+Every member of a struct is `pub` unless it says otherwise, wherever the struct is declared. `priv` or `prot` on a member of a struct in a program is a warning (S114W): a type that hides its members is a [class](https://www.kairolang.org/docs/language/classes/). Extended functions can be `pub`, `prot`, or `priv` without warning.
 
 ```kairo
 struct Packet {
     var header: u32        // pub by default
-    priv var checksum: u32 // legal but warned: consider using a class
+    priv var checksum: u32 // warning S114W: use a class to hide a field
 }
 ```
-
-Extended functions can be `pub`, `prot`, or `priv` without warning.
 
 ---
 
@@ -119,18 +120,25 @@ See [Classes](https://www.kairolang.org/docs/language/classes/#mutable-members) 
 
 ---
 
-## Copy Semantics
+## Copy, Move and Destruction
 
-Structs are always trivially copyable. Assignment and parameter passing use `memcpy`: there are no copy or move constructors, and `=` is not an overloadable operator on any type (SC055E):
+A struct has no copy constructor, move constructor or destructor of its own. Copying one copies each field, moving one moves each field, and destroying one destroys each field in declared order, so what a struct does follows what its fields do. `=` is not an overloadable operator on any type (SC055E):
 
 ```kairo
+struct Point { var x: f64; var y: f64 }
+struct Name { var s: string }
+
 var a = Point { x: 1.0, y: 2.0 }
-var b = a   // memcpy, a and b are independent copies
+var b = a      // a copy: a and b are independent
 b.x = 9.0
-a.x   // still 1.0
+a.x            // still 1.0
+
+var n = Name { s: "ada" }
+var m = n      // a move: a string moves, so 'n' is used up
+// n.s         // error SC052E: 'n' is used after being moved
 ```
 
-This is a hard guarantee. Extending a destructor (`fn op finally`), copy assignment (`fn op =`), or move assignment onto a struct is a compile error. If you need custom lifecycle management, use a [class](https://www.kairolang.org/docs/language/classes-lifecycle/#the-rule-of-three).
+`@copy`, `@move` and `fn op finally` in the body of a struct or a union are an error (S110E), inside a visibility group too, and so is `fn op finally` in an `extend` of a struct, whose note names the class as the place to declare it. Use a [class](https://www.kairolang.org/docs/language/classes-lifecycle/#the-rule-of-three) for a type that needs lifecycle code.
 
 ---
 
@@ -167,7 +175,7 @@ v.length()   // 5.0
 | Allowed | Not allowed |
 |---|---|
 | Methods | Constructors |
-| Static functions | Destructors (`fn op finally`) |
+| Static functions | Destructors (`fn op finally`, S110E) |
 | Arithmetic / comparison operators | Copy / move assignment (`fn op =`) |
 | `fn op as` (type conversion) | |
 | `fn op in` (iteration) | |
@@ -188,7 +196,43 @@ extend Vec2 impl Draw {
 }
 ```
 
-The `extend` block and the struct definition must be in the same file the same restriction as Rust's `impl` blocks. See [Extends](https://www.kairolang.org/docs/language/extends/) for the full `extend` system and [Interfaces](https://www.kairolang.org/docs/language/interfaces/) for interface declarations.
+See [Extends](https://www.kairolang.org/docs/language/extends/) for where an `extend` block may be written and for the full `extend` system and [Interfaces](https://www.kairolang.org/docs/language/interfaces/) for interface declarations.
+
+---
+
+## Comparing and Hashing
+
+A struct that lists `impl Eq`, `impl Hash` or `impl Ord` in its head and writes no member for it gets one written from its fields, in declared order. `==` is true when every field is equal, `hash` feeds every field to the hasher, and `<=>` compares field by field until one differs, which also gives `<`, `<=`, `>`, `>=` and `!=`:
+
+```kairo
+struct Name impl Eq, Hash { var first: string; var last: string }
+
+var ages: {Name: i32} = {}
+ages.insert(Name { first: "Ada", last: "Lovelace" }, 36)
+
+struct Version impl Ord { var major: i32; var minor: i32 }
+
+var vs: [Version] = [Version { major: 2, minor: 0 }, Version { major: 1, minor: 9 }]
+vs.sort()   // 1.9, then 2.0
+```
+
+Every field's type must implement the same interface: a field that does not is SC398E at the field, with a note at the `impl`. A pointer field is not hashed this way, so it is SC398E under `impl Hash` too. `impl Hash` alone also gives `==`, since `Hash` includes `Eq`.
+
+A member you write replaces the one the compiler would write: `op ==` or `op <=>` in the body, `hash` in an `extend`. When you write `op ==` or `op <=>` and the compiler would still write a `hash` or `<=>` from every field, that member disagrees with yours, since two values that are `==` must hash alike. That is SC399E at the `impl`, with a note at your member: write the other members from the same fields. A class gets none of these members.
+
+---
+
+## Printing
+
+An f-string hole holding a struct with no `repr()` and no `op as` to `string` prints its fields as the struct is written, each as its own `{field:?}` hole would print it:
+
+```kairo
+struct P { var x: i32; var y: i32 }
+
+println(f"{P { x: 1, y: -2 }}")   // P { x: 1, y: -2 }
+```
+
+A string or `char` field is quoted and escaped, a nested struct prints its own fields, a `T?` field prints its value or `null`, and a fixed array prints its elements in brackets. `{p}` and `{p:?}` print the same text. Width, fill and alignment pad the whole text; a precision, sign, zero-pad or type letter is SC036E. A struct with its own `repr()` or `op as` prints through it. A class, a union, a tuple, an `ffi` struct and a struct with a field that has no formatter print their address.
 
 ---
 
@@ -255,7 +299,7 @@ Nested types are accessed via `StructName::NestedType`. Interfaces cannot be nes
 
 ## No Inheritance
 
-Structs do not support `derives`. If you need field inheritance, embed the struct:
+A struct has no base and no derived type: `derives` is S111E, `final` is S113E, and `virtual` or `override` on the struct or on a member is S112E (the fix-it removes the keyword). A struct with a virtual member would hold a hidden table pointer, and a struct is its fields. To reuse another struct's fields, embed it:
 
 ```kairo
 struct Base {
@@ -271,7 +315,7 @@ var c = Composed { base: Base { x: 10 }, y: 20 }
 c.base.x   // 10
 ```
 
-This keeps aggregate initialization unambiguous and avoids layout questions that inheritance introduces. If you need polymorphism or a type hierarchy, use [classes](https://www.kairolang.org/docs/language/classes-inheritance/#inheritance).
+If you need polymorphism or a type hierarchy, use [classes](https://www.kairolang.org/docs/language/classes-inheritance/#inheritance).
 
 ---
 
@@ -299,7 +343,7 @@ Tuples can be destructured; see [Variables](https://www.kairolang.org/docs/langu
 
 ## Memory Layout
 
-Struct layout follows the platform's C++ ABI padding and alignment rules. The compiler stores the fields in the order that leaves the least padding (by alignment, then size, widest first; fields that tie keep their declared order), so `sizeof`, `alignof` and field addresses report the stored layout, not the written one. Initializers, defaults, patterns and destruction keep declared order. A struct keeps its declared order when it is `ffi`, `@packed`, `@align`, holds a field with a constructor or a destructor, or is `@layout(declared)`. Control layout with [attributes](https://www.kairolang.org/docs/language/attributes-builtin/#layout):
+Struct layout follows the platform's C++ ABI padding and alignment rules. The compiler stores the fields in the order that leaves the least padding (by alignment, then size, widest first; fields that tie keep their declared order), so `sizeof`, `alignof` and field addresses report the stored layout, not the written one. Initializers, defaults, patterns and destruction keep declared order. A struct keeps its declared order when it is `ffi`, `@packed`, `@align`, `@pack(N)`, has a `@bitfield` field, holds a field with a constructor or a destructor, or is `@layout(declared)` or `@layout(c)`. Control layout with [attributes](https://www.kairolang.org/docs/language/attributes-builtin/#layout):
 
 ```kairo
 @packed
@@ -314,6 +358,16 @@ struct Aligned {
 }
 ```
 
+A struct passed to an `ffi "c"` function, by value or through a pointer, must keep its declared order: C reads the fields in the order a header lists them. A struct stored in another order is SC394E, with a fix-it that adds `@layout(declared)`; a struct that holds one by value, at any depth, is refused the same way, with the note at the inner struct. `@layout(c)` keeps the declared order and also asserts that every field is plain data:
+
+```kairo
+@layout(c) struct Timespec { var sec: i64; var nsec: i64 }   // ok
+
+ffi "c" fn nanosleep(req: *Timespec, rem: *Timespec) -> i32
+```
+
+A field of a `@layout(c)` struct that owns memory or has a destructor (a `string`, a `[T]`, a map, a class with `op finally`, or a struct, enum, array or nullable holding one) is SC397E, and so is a field whose type is a generic parameter. See [`@layout(c)`](https://www.kairolang.org/docs/language/attributes-builtin/#layoutc).
+
 Structs are always value types. A plain `var` declaration allocates on the stack. Heap allocation uses `@create T()`:
 
 ```kairo
@@ -324,6 +378,17 @@ var *heap = @create Point{ x: 1.0, y: 2.0 }    // heap
 See [Pointers](https://www.kairolang.org/docs/language/pointers/) and [Tether](https://www.kairolang.org/docs/language/tether/) for allocation and pointer semantics.
 
 ---
+
+### Zero-sized structs
+
+A struct or class with no fields, and one whose fields are all zero-sized, takes no storage: `sizeof` is 0, a field of such a type adds nothing to its record, and an array of them is 0 bytes too. The same holds for a union with no fields and for `void`. Two zero-sized variables may share an address, so comparing their addresses is unspecified ([SC405W](https://www.kairolang.org/docs/language/diagnostics/#sc405w-an-address-comparison-of-two-zero-sized-objects)), and the address of a zero-sized field is its record's address plus its `offsetof`. `p + n` and `p[i]` over zero-sized elements stay where they are, and `p - q` is an error ([SC404E](https://www.kairolang.org/docs/language/diagnostics/#sc404e-a-pointer-difference-over-a-zero-sized-type)). A zero-sized type does not cross into C: a parameter, result or field of that type in an `@export` or `ffi "c"` function is SC369E.
+
+`offsetof` of a zero-sized field in a class with a base or a virtual method is [SC441E](https://www.kairolang.org/docs/language/diagnostics/#sc441e-offset-of-a-zero-sized-field-in-a-record-the-compiler-cannot-lay-out). A field after a field that is zero-sized and aligned above 1 in only some instances of a generic record is [SC442E](https://www.kairolang.org/docs/language/diagnostics/#sc442e-field-after-a-parameter-typed-field-zero-sized-and-over-aligned-in-this-instance).
+
+```kairo
+struct Marker { }
+struct Tagged { @overlap var m: Marker; var x: u8 }   // sizeof 1: 'm' takes no byte
+```
 
 ## Forward Declarations
 
@@ -345,7 +410,7 @@ struct Node {
 
 A forward declaration and its definition are one type, wherever each sits in the scope (the definition may even come first), and they must use the same keyword: `struct Node` followed by `class Node { ... }` is an error, with a fix-it to the definition's keyword. A type that is only forward-declared and never defined can be used through a pointer only: a field, base or variable holding it by value is an error, since its size is unknown.
 
-A generic type may be declared without a body and given bodies only by partial specializations (`struct <T, V> F`, then `struct <T, V> F<*T, V> { ... }`). An instance a partial serves is complete. Every generic parameter of a partial specialization must appear in its pattern: `struct <P, U> Store<*P>` is an error (SC001E), because no use of `Store` can say what `U` is. A pattern may hold any type form, tuples and `[T]` included, at any depth. One no partial serves has no body and, like any forward-declared type, is usable through a pointer only.
+A generic type may be declared without a body and given bodies only by partial specializations (`struct <T, V> F`, then `struct <T, V> F<*T, V> { ... }`). An instance a partial serves is complete. Every generic parameter of a partial specialization must appear in its pattern: `struct <P, U> Store<*P>` is an error (SC466E), because no use of `Store` can say what `U` is. A pattern may hold any type form, tuples and `[T]` included, at any depth. One no partial serves has no body and, like any forward-declared type, is usable through a pointer only.
 
 Forward declarations also work inside a class body, with or without a trailing `;`:
 
@@ -365,14 +430,15 @@ class Queue {
 |---|---|---|
 | Member default visibility | `pub` | `priv` for variables |
 | Methods in body | No (use [extends](https://www.kairolang.org/docs/language/extends/)) | Yes |
-| Constructors | No (aggregate init only) | Yes |
-| Destructors | No | Yes |
-| Copy semantics | `memcpy` (trivial) | Rule of Three |
-| Inheritance | No | `derives` |
-| Virtual dispatch | No | Yes |
-| Aggregate initialization | Yes | No |
+| Constructors | Yes; braces build the fields and run none | Yes; braces are an error when one is declared |
+| Destructors, `@copy`, `@move` | No (S110E) | Yes |
+| Copy, move, destruction | Memberwise, from the fields | Rule of Three |
+| `==`, `hash`, `<=>` from `impl Eq`, `Hash`, `Ord` | Memberwise | Written by hand |
+| Inheritance, `virtual`, `final` | No | Yes |
+| Brace initialization | Yes, always | Only with no declared constructor |
+| Printed in an f-string | Its fields | Its address |
 
-Use structs for plain data configuration records, protocol headers, math vectors, tuple-like types. Use classes when you need lifecycle control, inheritance, or encapsulation.
+Use structs for data that is its fields: configuration records, protocol headers, math vectors, tuple-like types. Use classes when you need lifecycle control, inheritance, or encapsulation.
 
 ---
 

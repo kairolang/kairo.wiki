@@ -266,6 +266,17 @@ maybe_greet(n)           // error: string? is not an exact match
 
 Without [`@implicit`](https://www.kairolang.org/docs/language/attributes-builtin/#conversions), `op as` only runs on an explicit `as`.
 
+A pointer that an `@implicit op as` makes from a temporary whose type has a destructor points into an object that is destroyed at the end of the statement. Storing it is an error: a variable's initializer, an assignment (a field store too), a `return`, a field value and a field default. Passing it as an argument is allowed, and so is the pointer of a named value or of a temporary whose type has no destructor. Bind the temporary to a variable first; where the statement starts its line, the fix-it inserts `var tmp = <operand>` above it and converts `tmp`.
+
+```kairo
+var p: unsafe *const c_char = CStr("hi")   // error: the temporary CStr is destroyed at the end of the statement
+var s = CStr("hi")
+var q: unsafe *const c_char = s            // fine: s lives on
+use(CStr("hi"))                            // fine: an argument
+```
+
+A borrowed view made by an `@implicit op as` (a slice, `cxx::std::string_view`, `cxx::std::span`) follows the pointer rule: made from a temporary with a destructor it may be passed as an argument but not stored; bind the temporary to a `var` first.
+
 An `op as` may also be declared in an [extension](https://www.kairolang.org/docs/language/extends/#what-extends-can-add). Declaring the same conversion in the type's body and in an extension the file sees is an error at the use (SC340E).
 
 #### Member lookup through one conversion
@@ -385,6 +396,8 @@ When a type declares `op []=`, each use of `b[i]` calls the form that matches wh
 - **`var t = b[i..j]`** on a mutable `b` binds the place form, so `t` is a view you can write through. `const t = b[i..j]` binds the read form. If `t` is never written through, SC281W suggests `const`.
 - **Every other use reads** and calls `op []`.
 
+An explicit call is the operator itself: `b.op[](i)` is the `*T` the operator declares, binding it, dereferencing it or passing it compiles, and `b[i]` is the element.
+
 The forms do not stand in for each other. A read through a type that declares only `op []=` is SC279E.
 
 For one index type, the two forms describe one element: `op []` returns `*const T` (or a value) where `op []=` returns `*T`. `op []` beside an `op []=` cannot return `*T`, and `op []=` takes `self` and returns `*T` or a mutable view `[T;]` (SC280E).
@@ -412,7 +425,7 @@ C++ sees the forms as `__kairo_op_get` and `__kairo_op_set`, and the class gets 
 
 ## Unsafe operators
 
-An operator declared `unsafe` is never called by operator syntax, in any scope, and declaring one warns (SC001W). It is called through the explicit form: `unsafe a.op+(b)`, or `a.op+(b)` inside an unsafe context. Where a safe operator with the same parameters exists, `a + b` calls the safe one. See [Unsafe operators](https://www.kairolang.org/docs/language/unsafe/#unsafe-operators).
+An operator declared `unsafe` is never called by operator syntax, in any scope, and declaring one warns (SC487W). A subscript is the exception: `unsafe v[i]` calls an unsafe `op []` or `op []=`, and declaring one does not warn. It is called through the explicit form: `unsafe a.op+(b)`, or `a.op+(b)` inside an unsafe context. Where a safe operator with the same parameters exists, `a + b` calls the safe one. See [Unsafe operators](https://www.kairolang.org/docs/language/unsafe/#unsafe-operators).
 
 ## Finally Operator
 

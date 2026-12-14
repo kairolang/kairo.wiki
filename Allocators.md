@@ -69,6 +69,14 @@ The object carries two hidden fields (16 bytes) and is move-only unless it write
 
 A scoped-allocator variant for embedded and bare-metal targets, conforming through `static` functions only no indirection, no vtable. The compiler replaces `@create T()` with a direct static call plus placement construction. Tether treats freestanding allocators identically to scoped allocators for lifetime tracking; the difference is a codegen concern.
 
+`StaticHeap` is the allocator the library supplies for a program with no operating system. Blocks are freed in any order, a freed block joins its free neighbours, and `resize` grows a block in place when the block after it is free.
+
+```kairo
+@set_global_allocator(StaticHeap)
+```
+
+The heap starts with a static buffer of `-DKAIRO_STATIC_HEAP=<bytes>` bytes (64 KiB by default; under eight words, no static pool). `StaticHeap::add_region(ptr, len)` gives it more memory. `StaticHeap::set_grow(hook)` installs a function of type `unsafe fn(usize) -> (unsafe *u8, usize)` that the heap calls with the bytes it needs when a request fits nowhere; it returns a region or `(&null, 0)`. When the hook has nothing, the allocation returns `&null` and `create` runs the out-of-memory handler. `StaticHeap` is single-threaded.
+
 ---
 
 ## The Allocator Interface

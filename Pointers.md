@@ -28,6 +28,8 @@ var p: *i32 = &x      // ok: p is guaranteed valid
 *p = 100              // no null check needed
 ```
 
+Comparing a `*T` with `&null` has a fixed answer, so the compiler warns ([SC403W](https://www.kairolang.org/docs/language/diagnostics/#sc403w-a-safe-pointer-compared-with-null)) and offers to make the declaration `*T?`. A `*T` has no default value: declare it with a value, assign it before reading it, or set the field in every constructor.
+
 If you need a pointer that might be absent, use `*T?`, a nullable pointer (see [Pointers and Nullable Types](#pointers-and-nullable-types)):
 
 ```kairo
@@ -141,6 +143,8 @@ See [Variables](https://www.kairolang.org/docs/language/variables/#the-const-bin
 
 `const &x` is the address of `x` as a `*const T`, whatever `x`'s own mutability. `unsafe const &x` is an `unsafe *const T`: the words come in the order of the type, and `const unsafe &x` is an error with a fix-it (S096E). It works wherever `&x` does.
 
+`offsetof p->f` is `unsafe &p->f`: the same address, as a raw pointer. See [Type inspection](https://www.kairolang.org/docs/language/operators/#type-inspection).
+
 ```kairo
 var x = 5
 var *p = const &x     // *const i32
@@ -178,7 +182,7 @@ for var *it = first; it != last; ++it { sum += *it }   // 6
 
 A pointer to `void` has no element size and cannot be stepped. A nullable pointer (`*T?`) must be checked first.
 
-A safe pointer must always stay within its allocation or exactly one past its end. Forming one outside that range (`&arr[0] - 1`, `&arr[0] + 5`) is a compile error when Tether can see it statically, and a runtime check at the arithmetic when the offset is runtime data. Both checks are planned with Tether; today the arithmetic compiles unchecked, and a predicate that does it is never run on elements ahead of a scan. See [Forming versus dereferencing](https://www.kairolang.org/docs/language/tether-bounds/#forming-versus-dereferencing-and-one-past-the-end).
+A safe pointer must always stay within its allocation or exactly one past its end. Forming one outside that range (`&arr[0] - 1`, `&arr[0] + 5`) is a compile error (SC363E, below) when the offset is a constant. A runtime offset is unchecked: the runtime check comes with Tether (targeted for 0.5.0), and a predicate that does it is never run on elements ahead of a scan. See [Forming versus dereferencing](https://www.kairolang.org/docs/language/tether-bounds/#forming-versus-dereferencing-and-one-past-the-end).
 
 Pointer-to-pointer arithmetic (`p1 - p2`) is not permitted on safe pointers use `unsafe *T` for that.
 
@@ -189,8 +193,8 @@ A constant offset from the address of a fixed-array element that lands before th
 
 ```kairo
 var a: [i32; 4] = [1, 2, 3, 4]
-var p = &a[1]
-var q = p + 5     // error SC363E: offset 6 is outside 0..4
+var *p = &a[1]
+var *q = p + 5    // error SC363E: offset 6 is outside 0..4
 ```
 
 ### On raw pointers (`unsafe *T`)
@@ -205,6 +209,8 @@ var distance = q - p              // 10 (pointer difference in units of sizeof i
 ```
 
 Out-of-bounds access through raw pointer arithmetic is undefined behavior.
+
+The difference of two pointers to a zero-sized type, such as `void` or a record with no fields, is an error ([SC404E](https://www.kairolang.org/docs/language/diagnostics/#sc404e-a-pointer-difference-over-a-zero-sized-type)): every element sits at one address, so no count can be read from two. `p + n` and `p[i]` stay legal.
 
 ---
 
@@ -224,7 +230,7 @@ Bounds checking follows the same rules as pointer arithmetic Tether checks when 
 
 ## Void Pointers
 
-`*void` and `unsafe *void` are opaque pointers that hold an address without type information. They cannot be dereferenced cast to a typed pointer first:
+`*void` and `unsafe *void` are opaque pointers that hold an address without type information. They cannot be dereferenced or indexed; cast to a typed pointer first:
 
 ```kairo
 var handle: unsafe *void = get_opaque_handle()
@@ -263,7 +269,7 @@ const pp: *const *i32 = &p
 
 ## Smart Pointer Promotion
 
-Smart pointer promotion is part of [Tether](https://www.kairolang.org/docs/language/tether/), which is not in 0.3.2. The types below are not in the standard library yet: naming `std::Unique`, `std::Shared` or `std::Weak` is R021E (unknown type name), and `-ftether-writes` is rejected as an unknown flag. A pointer that escapes with an owner is not diagnosed; ownership is written with a class that owns its allocation and frees it in its destructor. See [Status](https://www.kairolang.org/docs/status/).
+Smart pointer promotion is part of [Tether](https://www.kairolang.org/docs/language/tether/), which is not in 0.3.3. The types below are not in the standard library yet: naming `std::Unique`, `std::Shared` or `std::Weak` is R021E (unknown type name), and `-ftether-writes` is rejected as an unknown flag. A pointer that escapes with an owner is not diagnosed; ownership is written with a class that owns its allocation and frees it in its destructor. See [Status](https://www.kairolang.org/docs/status/).
 
 The design is that Tether analyzes pointer usage and determines when a safe pointer needs smart pointer ownership semantics. That situation is a hard error naming the type to annotate, in every build mode, and under `-ftether-writes` Tether performs the promotion in the compiled program and warns. The smart pointer types are exposed through the standard library:
 
@@ -318,7 +324,7 @@ See [Tether](https://www.kairolang.org/docs/language/tether/) for how allocation
 |---|---|
 | `==` | Compares addresses do both pointers point to the same location? |
 | `!=` | Negation of `==` |
-| `<` `<=` `>` `>=` | Address order. On safe pointers, both operands must point into the same allocation (one-past included); otherwise it is a compile error (planned with Tether; not diagnosed today) |
+| `<` `<=` `>` `>=` | Address order. On safe pointers, both operands must point into the same allocation (one-past included); otherwise it is a compile error (diagnosed with Tether, targeted for 0.5.0; not diagnosed in 0.3.3) |
 | `===` | Null-aware equality on nullable pointers (`*T?`): true when both are non-null and the values they point to are equal (one level: on `(**T)?` it compares the `*T` addresses) |
 
 ```kairo
@@ -335,6 +341,8 @@ p == r    // true: same address
 ```
 
 `===` needs at least one nullable operand; on two `*T` it is an error. To compare what two `*T` point to, dereference them: `*x == *y`. For raw pointers (`unsafe *T`), use `==` for address comparison and dereference manually after a null check.
+
+Two zero-sized variables may share an address, so `&a == &b` for two of them is unspecified and warns ([SC405W](https://www.kairolang.org/docs/language/diagnostics/#sc405w-an-address-comparison-of-two-zero-sized-objects)). Two fields of one record, and two elements of one array, are not reported.
 
 See [Operators](https://www.kairolang.org/docs/language/operators/#comparison) for the full comparison model.
 

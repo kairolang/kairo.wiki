@@ -86,7 +86,7 @@ The rules differ by type:
 | `fn op in` (iteration) | Member-only operators (`[]`, `->`) |
 | `fn op as` (type conversion) | |
 
-Structs are trivially copyable. Extending lifecycle operations (destructors, copy/move) would break that guarantee. See [Structures](https://www.kairolang.org/docs/language/structures/#copy-semantics).
+A struct's copy, move and destruction are memberwise and run no struct code, so extending lifecycle operations (`fn op finally`, copy or move assignment) onto a struct is an error (S110E). See [Structures](https://www.kairolang.org/docs/language/structures/#copy-move-and-destruction).
 
 ### Enums
 
@@ -106,7 +106,7 @@ Structs are trivially copyable. Extending lifecycle operations (destructors, cop
 | Operators other than the member-only ones | Copy / move assignment |
 | | Member-only operators (`[]`, `->`, `finally`) |
 
-Classes already support methods and operators in their body. `extend` on a class is useful for separating interface conformance or adding functionality in a different section of the codebase (within the same file).
+Classes already support methods and operators in their body. `extend` on a class is useful for separating interface conformance or adding functionality in a different section of the codebase.
 
 > [!NOTE]
 > Constructors, destructors, and copy/move assignment cannot be added via `extend` on any type. Neither can the member-only operators `[]`, `->`, and `finally`; declare them in the type's own body. If you need construction logic on a struct, extend a static factory function instead. If you need a destructor, use a [class](https://www.kairolang.org/docs/language/classes/).
@@ -200,6 +200,10 @@ extend <T impl Ord> Pair<T> {
 ```
 
 This `max` method is only available on `Pair<T>` when `T` satisfies `Ord`. Calling `pair_of_noncomparable.max()` (or `Pair<SomeNonComparable>::max(p)`) is SC162E at the call, with a note on the bound the argument does not meet. An extension's bounds, in its parameter list or its `requires` clause, are checked at every use of one of its members, an operator included (`s |= o` through the extension's `op |=`).
+
+### Explicit specializations
+
+An explicit full specialization (`class <> Box<bool>`) is a declaration of its own and takes no generic extension of its primary: neither the extension's methods nor its `impl`. Calling one on it is R025E, and a bound that only the extension's `impl` meets is SC162E, each with a note at the extension. Declare the method, or `impl`, on the specialization itself. A partial specialization (`class <T> Box<*T>`) still takes the primary's extensions.
 
 ### Const elements
 
@@ -340,51 +344,35 @@ extend <T> Pair<T> {
 
 ---
 
-## Same-File Restriction
+## Where an Extend Can Appear
 
-A plain `extend` block must be in the same file as the type definition:
+An `extend` block can be written in any file where the type is visible, a file of another module included. Where it is decides what its members can read (see [Visibility](#visibility)): the type's own file reaches `priv` members, another file of the type's module reaches `prot` members, and any other file only `pub` ones. Which files see the members it adds is covered in [Which files see an extension](#which-files-see-an-extension).
 
 ```kairo
 // point.k
-struct Point { var x: f64; var y: f64 }
-
-extend Point {
-    fn length(const self) -> f64 { ... }   // ok: same file as Point
-}
+pub struct Point { pub var x: f64 = 1.0  pub var y: f64 = 2.0 }
 ```
 
 ```kairo
 // other.k
 import self::point::Point
 
-// extend Point { ... }   // compile error: Point is defined in a different file
-```
-
-For `extend ... impl` blocks (interface conformance), the rule is looser: either the type or the interface must be defined in the same file as the `extend` block:
-
-```kairo
-// drawable.k
-import self::point::Point
-
-interface Draw {
-    fn draw(const self) -> string
-}
-
-// This is legal even though Point is defined in point.k,
-// because Draw is defined here:
-extend Point impl Draw {
-    fn draw(const self) -> string {
-        return f"({self.x}, {self.y})"
-    }
+extend Point {
+    pub fn sum(const self) -> f64 { return self.x + self.y }
 }
 ```
-
-This prevents conflicts between extensions in different files while still allowing interface conformance to be declared where the interface is defined.
-
-> [!NOTE]
-> The current compiler does not reject an `extend` in the wrong file yet. See [Implementation Status](https://www.kairolang.org/docs/status/#not-diagnosed).
 
 ---
+
+## Final extends
+
+A `final extend` closes the type it extends. Any other `extend` of that type, plain or `impl`, before or after the final block, is an error ([SC393E](https://www.kairolang.org/docs/language/diagnostics/#sc393e-an-extend-of-a-type-a-final-extend-closes)) in every file that sees the final block (see [Which files see an extension](#which-files-see-an-extension)). A final block written beside its type closes the type wherever the type is visible. One written in a library closes it for the files that import the library. A generic `final extend <T> Box<T>` closes every block whose target its pattern matches; `final extend Box<i32>` closes `Box<i32>` alone. `final` on a class still means only that the class cannot be derived from.
+
+```kairo
+struct Point { var x: i32 = 0 }
+final extend Point { pub fn len(const self) -> i32 { return self.x } }
+extend Point { pub fn twice(const self) -> i32 { return self.x * 2 } }   // error SC393E
+```
 
 ## Multiple Extend Blocks
 

@@ -208,6 +208,97 @@ fn example() {
 Kairo's standard library lands inside `namespace kairo`, which is why a C++ translation unit sees Kairo's library under `kairo::` and its own under the unqualified `std::` it already uses. Nothing is renamed on the C++ side. Your own code lands in its module's namespace, the files you compile included, or, for a file outside every search directory, in a namespace named after the file's stem. See [Modules](https://www.kairolang.org/docs/language/modules/#module-paths-are-c-namespaces).
 
 
+### Subclassing a C++ class in Kairo
+
+A Kairo class derives a C++ class with `derives` and overrides its virtual methods with `override`. C++ code that receives the object by base reference or pointer calls the Kairo override through the class's vtable. An abstract C++ class works as a base: the Kairo class overrides each pure virtual method.
+
+```cpp
+// shape.hh
+#pragma once
+class Shape {
+public:
+    virtual ~Shape() = default;
+    virtual double area() const = 0;
+    virtual int sides() const { return 0; }
+};
+double report(const Shape& s);
+```
+
+```cpp
+// report.cpp
+#include "shape.hh"
+double report(const Shape& s) { return s.area() + s.sides(); }
+```
+
+```kairo
+// main.k
+import std::io::println
+ffi "c++" import "shape.hh"
+
+class Square derives Shape {
+    var side: f64
+
+    fn Square(self, side: f64) {
+        self.side = side
+    }
+
+    override fn area(const self) -> f64 = self.side * self.side
+    override fn sides(const self) -> i32 = 4
+}
+
+fn main() {
+    var s = Square(3.0)
+    println(f"{report(s)}")
+}
+```
+
+```sh
+kairo main.k report.cpp -o app
+./app                      # 13
+```
+
+`report` is defined in C++ and calls `area` and `sides` on a Kairo object; the output is 9 plus 4. The reverse direction, a C++ class that derives a Kairo class, is in [Subclassing a Kairo class in C++](https://www.kairolang.org/docs/language/c-cpp-exposing/#subclassing-a-kairo-class-in-c).
+
+### A class a header only declares
+
+A header can declare a class and leave its definition to a C++ file. Kairo sees an incomplete class: it holds it through a pointer and passes it to the functions the header declares for it, and the linked C++ file defines the class.
+
+```cpp
+// counter.hh
+#pragma once
+class Counter;
+Counter* make_counter();
+int bump(Counter* c);
+void free_counter(Counter* c);
+```
+
+```cpp
+// counter.cpp
+#include "counter.hh"
+class Counter { public: int n = 0; };
+Counter* make_counter() { return new Counter(); }
+int bump(Counter* c) { return ++c->n; }
+void free_counter(Counter* c) { delete c; }
+```
+
+```kairo
+// main.k
+import std::io::println
+ffi "c++" import "counter.hh"
+
+fn main() {
+    var unsafe *c = make_counter()
+    unsafe bump(c)
+    println(f"{unsafe bump(c)}")
+    unsafe free_counter(c)
+}
+```
+
+```sh
+kairo main.k counter.cpp -o app
+./app                      # 2
+```
+
 ### Defining a function a header declares
 
 A C++ header can declare a function in a namespace and leave its body to the Kairo file. Write the definition at file scope with the qualified name, the same form as an [out-of-line method](https://www.kairolang.org/docs/language/classes-out-of-line/):
@@ -229,7 +320,7 @@ fn lib::detail::twice(const it: lib::Item) -> i32 {
 }
 ```
 
-The object file exports `lib::detail::twice(lib::Item const&)`, and a C++ file that includes `x.h` links against it. The parameter and return types must match the declaration: a different return type is R037E, and a qualified name that matches no declaration is R031E. Types from the header are named with their namespace (`lib::Item`). A `module lib { module detail { ... } }` block does not reopen the C++ namespace: inside it `lib::Item` is R025E. A file inside a search directory at `lib/detail.k` has the module path `lib::detail`, so its functions land in that namespace. The qualified form defines the header's function there too. A plain `fn twice(const it: lib::Item) -> i32` in that file has the C++ signature of the header's declaration without being its definition, which is R001E, with the qualified name as the fix-it. The C++ parameter types decide the match: a `const` parameter of a class type is `const T&`, and a plain one of a `pub` function is `T` (see [How `x: T` is passed](https://www.kairolang.org/docs/language/functions-parameter-modes/#how-x-t-is-passed)). So `pub fn twice(it: lib::Item)` is `twice(lib::Item)`, a Kairo overload beside the header's `twice(const lib::Item&)`, and R001E against a header that declares `twice(lib::Item)`. See [Modules](https://www.kairolang.org/docs/language/modules/#module-paths-are-c-namespaces). A C++ global function (no namespace) cannot be defined from Kairo.
+The object file exports `lib::detail::twice(lib::Item const&)`, and a C++ file that includes `x.h` links against it. The parameter and return types must match the declaration: a different return type is R037E, and a qualified name that matches no declaration is R031E. Types from the header are named with their namespace (`lib::Item`). A `module lib { module detail { ... } }` block does not reopen the C++ namespace: inside it `lib::Item` is R025E. A file inside a search directory at `lib/detail.k` has the module path `lib::detail`, so its functions land in that namespace. The qualified form defines the header's function there too. A plain `fn twice(const it: lib::Item) -> i32` in that file has the C++ signature of the header's declaration without being its definition, which is R091E, with the qualified name as the fix-it. The C++ parameter types decide the match: a `const` parameter of a class type is `const T&`, and a plain one of a `pub` function is `T` (see [How `x: T` is passed](https://www.kairolang.org/docs/language/functions-parameter-modes/#how-x-t-is-passed)). So `pub fn twice(it: lib::Item)` is `twice(lib::Item)`, a Kairo overload beside the header's `twice(const lib::Item&)`, and R091E against a header that declares `twice(lib::Item)`. See [Modules](https://www.kairolang.org/docs/language/modules/#module-paths-are-c-namespaces). A C++ global function (no namespace) cannot be defined from Kairo.
 
 ### Moves out of a `T&` or `T*`
 

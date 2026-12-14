@@ -228,15 +228,23 @@ See [Functions](https://www.kairolang.org/docs/language/functions/#no-return-) f
 
 `void` represents the absence of a value. It is the default return type for functions with no explicit return type.
 
-`void` can be used as a type parameter, but can not be used as a variable type:
+`void` is a complete type. A local, a parameter, a function value's parameter list and a pointee can be `void`. `()` is its one value, and it is written only in expression position: `()` is not a type. `void` is not a field, an array element, a tuple member, a vector element, a map value or the type of a nullable, and a generic that stores or passes a `T` takes `void` for it only if the instance has no such use; each of these fails in code generation in 0.3.3 (see [Status](https://www.kairolang.org/docs/status/)).
 
 ```kairo
-var handle: unsafe *void = get_opaque_handle()
-var safe_handle:   *void = get_tracked_handle()
+fn nothing() {}
+fn takes(v: void) {}
 
-var y: Foo<void>  // valid - ok
-var x: void       // compile error
+fn main() {
+    var a: void = ()             // the one value of void
+    var b = nothing()            // a void local
+    takes(())
+    takes(nothing())
+    var f: fn(void) -> void = takes
+    var handle: unsafe *void = &null
+}
 ```
+
+A pointer to `void` is an opaque address: it cannot be dereferenced or indexed.
 
 See [Primitives](https://www.kairolang.org/docs/language/primitives/#void) for details.
 
@@ -281,7 +289,7 @@ Single-element tuples do not exist. `(T)` is just `T` the parentheses are groupi
 var x: (i32) = 42   // same as var x: i32 = 42
 ```
 
-There is no unit type or empty tuple `()`. Functions that return nothing use `void`.
+There is no empty tuple type: `()` is the value of `void`, and writing it as a type is an error that suggests `void`. Functions that return nothing use `void`.
 
 See [Primitives](https://www.kairolang.org/docs/language/collections/#tuples-t1-t2-) for tuple syntax and [Variables](https://www.kairolang.org/docs/language/variables/#destructuring) for tuple destructuring.
 

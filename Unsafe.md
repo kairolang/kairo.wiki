@@ -38,7 +38,7 @@ unsafe {
 
 ### `unsafe` as an expression
 
-In expression position, `unsafe` followed by an expression makes that expression an unsafe context, as an `unsafe` block does for its statements. Written directly before a call, `unsafe f(x)` also selects the unsafe overload of `f` ([Unsafe functions](#unsafe-functions)). It does not change the type of any argument.
+In expression position, `unsafe` followed by an expression makes that expression an unsafe context, as an `unsafe` block does for its statements. Written directly before a call or a subscript, `unsafe f(x)` or `unsafe v[i]` also selects the unsafe overload ([Unsafe functions](#unsafe-functions)). It does not change the type of any argument.
 
 The prefix binds like a unary operator. It covers one operand together with its calls, member accesses and indexing, so `unsafe f(x)` covers the call and its arguments. A cast or a binary operator needs parentheses, `unsafe (e)`:
 
@@ -95,7 +95,7 @@ Calling a C/C++ function does not by itself require an `unsafe` block, whatever 
 | `std::weak_ptr<T>` | No |
 | Raw pointers (`T*`, `void*`) | No: `unsafe &x` makes the argument anywhere; a cast such as `p as unsafe *T` needs an unsafe context |
 
-C++ smart pointers are imported class templates (`cxx::std::unique_ptr<i32>` is the C++ type itself), and `.get()` returns an `unsafe *T`. They are not mapped to Kairo pointer types: that mapping is part of [Tether](https://www.kairolang.org/docs/language/tether-internals/#cc-interop), which is not in this release (see the [coverage matrix](https://www.kairolang.org/docs/language/c-cpp/#coverage-matrix)).
+C++ smart pointers are imported class templates (`cxx::std::unique_ptr<i32>` is the C++ type itself), and `.get()` returns an `unsafe *T`. They are not mapped to Kairo pointer types: that mapping is part of [Tether](https://www.kairolang.org/docs/language/tether-internals/#cc-interop), which is implemented after the compiler stabilizes, targeted for 0.5.0 (see the [coverage matrix](https://www.kairolang.org/docs/language/c-cpp/#coverage-matrix)).
 
 See [C/C++ Interop](https://www.kairolang.org/docs/language/c-cpp/) for the full FFI model.
 
@@ -184,13 +184,13 @@ fn main() {
 }
 ```
 
-A call without the prefix never selects an unsafe overload. Outside an unsafe context, a call whose only matching overloads are unsafe is an error (SC001E), with a fix-it that adds the prefix:
+A call without the prefix never selects an unsafe overload. Outside an unsafe context, a call whose only matching overloads are unsafe is an error (SC467E), with a fix-it that adds the prefix:
 
 ```kairo
-var unsafe *r = as_raw(&x)        // error [SC001E]: 'as_raw' is declared 'unsafe': the call must be prefixed with 'unsafe'
+var unsafe *r = as_raw(&x)        // error [SC467E]: 'as_raw' is declared 'unsafe': the call must be prefixed with 'unsafe'
 ```
 
-Inside an unsafe context (an `unsafe { }` block, `unsafe (e)`, the body of an unsafe function), a call without the prefix reaches a function whose only matching overloads are unsafe. When a safe and an unsafe overload both match, the call without the prefix selects the safe one and warns (SC001W), with a fix-it to `unsafe f(x)`: with two candidates the choice is written at the call.
+Inside an unsafe context (an `unsafe { }` block, `unsafe (e)`, the body of an unsafe function), a call without the prefix reaches a function whose only matching overloads are unsafe. When a safe and an unsafe overload both match, the call without the prefix selects the safe one and warns (SC469W), with a fix-it to `unsafe f(x)`: with two candidates the choice is written at the call.
 
 | Call | Only an unsafe overload matches | A safe and an unsafe overload match |
 |---|---|---|
@@ -214,27 +214,37 @@ This holds for free functions, for methods and for virtual methods; an override 
 
 Functions imported from C or C++ are never unsafe overloads: calling one needs no prefix ([When unsafe blocks are NOT required](#when-unsafe-blocks-are-not-required)).
 
+A subscript follows the same rule. `unsafe v[i]` selects the unsafe `op []`, and `unsafe v[i] = x` or `unsafe v[i] += x` the unsafe `op []=`. A type that declares both `op []` and `op []=` may declare an unsafe one of each. The prefix is written on the subscript itself: `(unsafe v[i]).f = x`, `(unsafe v[i]).m()`, `(unsafe v[i])++`. `unsafe (v[i])` selects nothing, and is not assignable.
+
+| Subscript | Only an unsafe form matches | A safe and an unsafe form match |
+|---|---|---|
+| `v[i]` outside an unsafe context | Error | The safe one |
+| `v[i]` inside an unsafe context | The unsafe one | The safe one, with a warning |
+| `unsafe v[i]` | The unsafe one | The unsafe one |
+
+When the place form of a split subscript exists only as an unsafe overload and the use is soft (`&v[i]`, a receiver, a store through a setter that has a safe read form), the error is SC467E with a note at the declaration and no fix-it, since the call may be a mistake. On a builtin array or through an unsafe pointer, `unsafe p[i] = x`, `unsafe p[i] += x` and `&unsafe p[i]` compile.
+
 ### Unsafe operators
 
-Operator syntax never calls an unsafe operator, in any scope: `a + b`, `unsafe { a + b }` and `unsafe (a + b)` select a safe `op +` or are an error (SC001E). An unsafe operator is called through its explicit form, `unsafe a.op+(b)`, or `a.op+(b)` inside an unsafe context. Declaring an unsafe operator warns (SC001W) that operator syntax does not reach it.
+Apart from a subscript ([Unsafe functions](#unsafe-functions)), operator syntax never calls an unsafe operator, in any scope: `a + b`, `unsafe { a + b }` and `unsafe (a + b)` select a safe `op +` or are an error (SC468E). An unsafe operator is called through its explicit form, `unsafe a.op+(b)`, or `a.op+(b)` inside an unsafe context. Declaring an unsafe operator warns (SC487W) that operator syntax does not reach it.
 
 ```kairo
 struct V { var x: i32 }
 
 extend V {
-    fn op +(self, o: V) unsafe -> V { return V{x: self.x + o.x} }   // warning [SC001W]
+    fn op +(self, o: V) unsafe -> V { return V{x: self.x + o.x} }   // warning [SC487W]
 }
 
 fn main() {
     var a = V{x: 1}
     var b = unsafe a.op+(a)           // the unsafe operator
     unsafe { var c = a.op+(a) }       // also fine
-    var d = a + a                     // error [SC001E]: operator syntax never calls it
+    var d = a + a                     // error [SC468E]: operator syntax never calls it
 }
 ```
 
 > [!NOTE]
-> **Not yet:** a safe and an unsafe constructor with the same parameter types are one signature (R052E), as are a split subscript (`op []` beside `op []=`) and its unsafe twin, and two members of one type declared in different `extend` blocks. `unsafe v[i]` selects the safe `op []`, and `unsafe v[i] = x` is SC071E, since `unsafe e` is not a place.
+> **Not yet:** a safe and an unsafe constructor with the same parameter types are one signature (R052E), as are two members of one type declared in different `extend` blocks.
 
 ### Modifier restrictions
 
@@ -250,6 +260,8 @@ fn main() {
 | `unsafe` + `volatile` | Yes |
 
 See [Functions](https://www.kairolang.org/docs/language/functions-declarations/#modifier-compatibility) for the full modifier compatibility table.
+
+A call to a function built with CPU features the caller lacks (`@target`, `@set_file_target`) is allowed only inside `unsafe`: the programmer states that the CPU was checked. See [Target features](https://www.kairolang.org/docs/language/attributes-builtin/#target-and-set_file_target).
 
 ---
 

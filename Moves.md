@@ -485,7 +485,7 @@ Over a generator, a move-only element is moved into the binder: the generator gi
 
 ### Values that cannot be moved (SC051E)
 
-A NON_TRANSFER value passed where it would be moved, for example to a `@move` parameter, is SC051E; so is a return by the name of a local or by-value parameter of such a type, and an `if` or `match` arm naming one. A returned `const` parameter or global, or a field arm, is SC182E; a temporary is built where it is kept. The message says why the type cannot be moved.
+A NON_TRANSFER value passed where it would be moved, for example to a `@move` parameter, is SC051E; so is a return by the name of a local or by-value parameter of such a type, and an `if` or `match` arm naming one. A returned `const` parameter or global, or a field arm, is SC182E; a temporary is built where it is kept. The message says why the type cannot be moved. The same holds for an instance of a generic function that takes or returns its `T` by value where `T` is NON_TRANSFER: SC051E at the call, naming the generic's implicit move.
 
 ```kairo
 class Lock {
@@ -673,7 +673,7 @@ Every other move leaves a moved-from object that is still destroyed at the end o
 - an argument to a `@move` parameter, `std::move(x)` included: the parameter refers to the caller's object, which the caller still destroys;
 - `std::move(...)` of a value reached through a pointer;
 - a value moved out of a closure's capture, a global, a static, a field of `self` or a pointer's target;
-- a local of an `async` function or of a closure, a local of a constructor body or of an `eval` function, and a local whose type is a generic parameter;
+- a local of an `async` function, a local of a constructor body or of an `eval` function, and a local whose type is a generic parameter;
 - a local returned on one path when another local is returned on another;
 - a temporary assigned over a live value (`a = Res(2)` while `a` holds a value): the emptied temporary is destroyed;
 - a field moved on some paths only, out of a value whose class has a destructor of its own, or inside a method, a closure or a generic function;

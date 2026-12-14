@@ -3,6 +3,8 @@
 
 `panic` is Kairo's error signaling mechanism. A function marked with the `panic` specifier can produce an error instead of its declared return type. Callers must handle the error via `try`/`catch` or propagate it by marking themselves `panic`. The compiler statically verifies that all error types are accounted for: unhandled error types are a compile error.
 
+A panic never ends a program: every error is handled in `main` or below it, and the compiler checks that. Ending the program is the job of the [crash family](#main-and-crash): `crash!`, `todo!`, `unreachable!`, `unwrap!` on null and the library's bounds checks.
+
 Unlike [C++ exceptions](https://www.kairolang.org/docs/language/c-cpp-exceptions/), panics use no unwinding tables and no runtime. The codegen is zero-cost: every panic site becomes a tagged return value checked with a branch.
 
 > [!NOTE]
@@ -401,7 +403,7 @@ See [Control Flow](https://www.kairolang.org/docs/language/control-flow/#trycatc
 
 ## Finally
 
-There is one `finally`: a scope-exit block. It runs when control leaves the block it is written in, however it leaves (normal exit, `return`, `break`, `continue`, or a panic), and only if execution reached it. There is no `try`/`finally` clause as in Java, C# or Python: a `finally` written after a `try`/`catch` is the same standalone `finally`, so it does **not** run when the `try` finishes, and a `return`, `break` or uncaught panic leaving the `try` never reaches it.
+`finally` has two forms. Written directly after a `try`/`catch` (on the closing brace's line or a later one), it belongs to the `try`: it runs when the `try` statement is done, on every way out of it, and before the statement after it. Anywhere else it is a scope-exit block: it runs when control leaves the block it is written in, however it leaves (normal exit, `return`, `break`, `continue`, or a panic), and only if execution reached it.
 
 ```kairo
 fn update() {
@@ -410,29 +412,14 @@ fn update() {
         do_work()
     } catch e: IOError {
         handle_error(e)
-    } finally {         // warning: runs when update() returns, not after the try
+    } finally {         // runs when the try is done
         release_lock()
     }
-    log("done")         // runs before release_lock()
+    log("done")         // runs after release_lock()
 }
 ```
 
-Because that is easy to misread, a `finally` that directly follows a `try`/`catch` (on the same line as its closing brace or the next) is a [warning](https://www.kairolang.org/docs/language/diagnostics/#sc211w-finally-runs-when-the-enclosing-block-exits-like-any-finally-not-when-the-try-before-it-finishes). To clean up as soon as the `try` is done, on every way out of it, register the `finally` first, in a block of its own:
-
-```kairo
-fn update() {
-    {
-        finally { release_lock() }   // runs at this block's closing brace
-        try {
-            acquire_lock()
-            do_work()
-        } catch e: IOError {
-            handle_error(e)
-        }
-    }
-    log("done")                      // runs after release_lock()
-}
-```
+The form reads as a block that registers the `finally` first and then runs the `try`, so the `finally` is the last thing the `try` statement does.
 
 ### Standalone `finally` (scope exit)
 
@@ -630,7 +617,7 @@ This means:
 
 The result of a panicking function is returned in registers only while it is at most 16 bytes (on x86-64): an 8-byte header holding the tag and the source location, plus the largest of the return type and the error types in its set. When every payload is at most 8 bytes, the result travels in two registers.
 
-One large error type in a set changes that for every function whose result has that set: they all return through memory. That is correct, only slower. The compiler emits a remark when a result type exceeds 16 bytes, naming the payload that pushed it over. To keep a large error cheap, store its bulky part behind a pointer, or give the detailed context its own error type that only cold paths produce.
+One large error type in a set changes that for every function whose result has that set: they all return through memory. That is correct, only slower. The compiler emits a remark when a result type exceeds 16 bytes, naming the payload that pushed it over. To keep a large error cheap, store its bulky part behind a pointer, or give the detailed context its own error type that only cold paths produce. Each error type over 8 bytes also gets a warning where the set is formed.
 
 ---
 

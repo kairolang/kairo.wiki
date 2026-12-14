@@ -295,6 +295,34 @@ ffi "c++" {
 
 Declarations inside an `ffi` block are parsed normally but stamped with C/C++ linkage. See [C/C++ Interop](https://www.kairolang.org/docs/language/c-cpp-calling/#constraints-and-safety) for details on FFI constraints and capabilities.
 
+## Full paths without an import
+
+A path that starts with a library's name or `self::` reaches its module without an `import`: `std::io::println("hi")`, `self::util::trim(s)`. The longest leading part that names a module is the module, as for an import. Up to three uses of one module in a file are fine; the fourth is warning R079W, with a fix-it that adds the import and shortens the uses.
+
+```kairo
+fn main() -> i32 {
+    std::io::println("no import needed")
+    return 0
+}
+```
+
+## Imports in a block
+
+An `import` inside a function body or another block brings its names into that block, from the import to the block's closing `}`, nested blocks included; the rest of the file does not see them. Inside the block they shadow the file's declarations and imports of the same names. `eval if` branches and `module` blocks are not blocks in this sense. Since nothing outside can see it, `pub` or `prot` on an import inside a function or block is error R080E, with a fix-it that removes the visibility: such an import is seen only in its block, so nothing can re-export it.
+
+```kairo
+fn first() {
+    import std::io::println
+    println("in the block")
+}
+
+fn main() -> i32 {
+    first()
+    println("outside")    // error R020E: use of undeclared identifier 'println'
+    return 0
+}
+```
+
 ## Import Cycles
 
 Imports may form a cycle: `a` imports `b` while `b` imports `a`, a longer chain, or a file that imports itself. An import never needs to come "first", so the order of `import` lines and of files does not matter. Every module on a cycle sees the others' public declarations, so functions can call each other across it, a type can name a type from the other side, and a `pub import` re-exports through it:
@@ -313,6 +341,10 @@ import tree::*          // Node arrives too, through tree's pub import
 ```
 
 A cycle compiles with a warning, [R058W](https://www.kairolang.org/docs/language/diagnostics/#r058w-import-cycle), on the import that closes it. The warning names the cycle and suggests moving the shared declarations into a third module. A file that imports itself gets the same warning, with a fix-it removing the import, since a file always sees its own declarations. `-fno-import-cycles` turns every cycle into the error R058E. See [Circular Dependencies](https://www.kairolang.org/docs/language/modules/#circular-dependencies).
+
+Every import that lies on a cycle is on at least one reported cycle: an import no earlier report passes through gets a report of its own, at that import, along the shortest cycle through it.
+
+Macros cross a cycle the same way declarations do: a macro that a file of the cycle defines, or re-exports with `pub import`, is known to every file of the cycle and to its importers, at any thread count.
 
 ## Import Reference
 

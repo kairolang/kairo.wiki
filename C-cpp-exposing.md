@@ -116,7 +116,7 @@ Every module can emit a C++ header, the files given on the command line included
 
 A header contains the module's [`pub` declarations](https://www.kairolang.org/docs/language/modules/#visibility-on-top-level-declarations) in their canonical namespaces (a header has no including file to check, so it never carries `prot` ones), declarations only: class layouts, function signatures, enum definitions. Function bodies are in the module's object file; you compile the module with Kairo and link the result. A header `#include`s the headers of modules its layouts depend on and forward-declares everything else, so including one module does not drag in the tree.
 
-The members of a record are declared in the order the compiler stores them, which for most records is the order that leaves the least padding, not the written one (a record that is `ffi "c"`, `@packed`, `@align` or `@layout(declared)` keeps its written order). Use members by name: a positional brace-init from C++ follows the stored order.
+The members of a record are declared in the order the compiler stores them, which for most records is the order that leaves the least padding, not the written one (a record that is `ffi "c"`, `@packed`, `@align`, `@pack(N)`, `@layout(declared)` or has a `@bitfield` field keeps its written order). Use members by name: a positional brace-init from C++ follows the stored order.
 
 A module that defines nothing (only comments, or only [`pub import` re-exports](https://www.kairolang.org/docs/language/imports/#re-export-pattern)) produces no object file and no header. C++ code that would include the header of a re-export-only module includes the headers of the modules it re-exports instead.
 
@@ -133,6 +133,7 @@ A module that defines nothing (only comments, or only [`pub import` re-exports](
 | `x: i32`, `x: f64`, `x: usize` | `std::int32_t`, `double`, `std::size_t` |
 | `p: *T` | `T*` |
 | `x: T?` | `::builtin::Null<T>` (see [Nullables Across the Boundary](#nullables-across-the-boundary)) |
+| `[i32; 2]` as a template argument or pointee (`Box<[i32; 2]>`, `*[i32; 2]`) | `::__kairo_arr<std::int32_t, 2>`: a record that holds `std::int32_t v[2]`, has the array's size, alignment and layout, converts implicitly from `std::int32_t[2]`, binds to `const std::int32_t (&)[2]`, decays to `std::int32_t*` and indexes. A top-level local, field or parameter is a raw `std::int32_t[2]`; an imported C++ template's argument stays the raw array |
 | `null` | `::builtin::null` |
 | `@inout x: T`, `@move x: T` | `T&`, `T&&` |
 | `type Name = T` inside a class | `using Name = T;` member, under the same access level |
@@ -142,6 +143,10 @@ A module that defines nothing (only comments, or only [`pub import` re-exports](
 | `ffi "c" fn apply(f: fn(i32) -> i32, x: i32) -> i32` | `extern "C" std::int32_t apply(std::int32_t (*f)(std::int32_t), std::int32_t x)` |
 
 An `ffi "c"` function's `fn` parameters and result are raw function pointers whether or not they are written `unsafe fn`, because C passes and expects a plain function pointer. A Kairo caller can pass a named function or a closure that captures nothing; passing a capturing closure is a compile error.
+
+A default argument is a default argument in C++ as well, except that a `void` parameter and every parameter before it take no default there. `fn g(x: i32 = 1, a: void = (), y: i32 = 2)` is `g(signed int x, ::__kairo_unit a, signed int y = ...)`: a C++ caller passes the `void` parameter and every parameter before it, and a parameter after the last `void` one keeps its default. A Kairo caller gets every default.
+
+A struct or class that declares no constructor and has a field that may stay unset (a `bool`, a mask, a safe pointer `*T`, or a record or an array of these) has no default constructor in C++. Build it with the constructor that takes each such field, a base that may stay unset first and whole. A generic record whose argument alone leaves a field unset, and a C-linkage struct, keep the default constructor.
 
 ### C names: `@export`
 
@@ -156,6 +161,100 @@ Names beginning `__kairo_` are reserved. A rendered class may expose public `__k
 ### Allocation from C++
 
 Every Kairo class, struct and ADT enum in C++-facing output carries class-scope `operator new` / `operator delete` (and the array, aligned, `nothrow` and placement forms) that use Kairo's allocator. `new MyKairoType()` and `delete p` in C++ therefore pair correctly with `@create` and `@destroy` on the Kairo side, and a C++ global `operator new` override never reaches a Kairo object. See [Allocators & Ownership](https://www.kairolang.org/docs/language/c-cpp-memory/#class-specific-operator-new-and-operator-delete).
+
+### Subclassing a Kairo class in C++
+
+A C++ class derives a Kairo class declared in an included `.k` file. A Kairo method declared `virtual fn` with no body is pure virtual, and the header spells it `= 0`; the C++ class completes it. A C++ override is `noexcept`, as every Kairo method is. A Kairo function that takes the base by pointer calls the C++ override through the vtable.
+
+```kairo
+// shape.k
+pub class Shape {
+    pub virtual fn area(const self) -> f64
+    pub virtual fn sides(const self) -> i32 { return 0 }
+}
+
+pub fn describe(s: *const Shape) -> f64 {
+    return s->area() + s->sides()
+}
+```
+
+```cpp
+// main.cpp
+#include "shape.k"
+#include <iostream>
+
+struct Rect : shape::Shape {
+    double w, h;
+    Rect(double w, double h) : w(w), h(h) {}
+    double area() const noexcept override { return w * h; }
+};
+
+int main() {
+    Rect r(2.0, 3.0);
+    std::cout << shape::describe(&r) << "\n";
+}
+```
+
+```sh
+kcc main.cpp -o app
+./app                      # 6
+```
+
+The reverse direction, a Kairo class that derives a C++ class, is in [Subclassing a C++ class in Kairo](https://www.kairolang.org/docs/language/c-cpp-calling/#subclassing-a-c-class-in-kairo).
+
+### C++ defines what Kairo declares
+
+A Kairo function declared with no body is defined by C++ code. An `ffi "c"` declaration is defined with C linkage:
+
+```kairo
+// main.k
+import std::io::println
+
+ffi "c" fn c_twice(x: i32) -> i32
+
+fn main() {
+    println(f"{c_twice(21)}")
+}
+```
+
+```cpp
+// impl.cpp
+extern "C" int c_twice(int x) { return x * 2; }
+```
+
+```sh
+kairo main.k impl.cpp -o app
+./app                      # 42
+```
+
+A `pub ffi "c++"` declaration is the C++ function of its module's namespace, so the definition goes in the namespace that names the file: `calc.k` is `namespace calc`.
+
+```kairo
+// calc.k
+pub ffi "c++" fn cxx_twice(x: i32) -> i32
+```
+
+```kairo
+// main.k
+import std::io::println
+import self::calc
+
+fn main() {
+    println(f"{calc::cxx_twice(21)}")
+}
+```
+
+```cpp
+// impl.cpp
+namespace calc { int cxx_twice(int x) { return x * 2; } }
+```
+
+```sh
+kairo main.k calc.k impl.cpp -o app
+./app                      # 42
+```
+
+A C++ function that a header declares and a Kairo file defines is the other direction: see [Defining a function a header declares](https://www.kairolang.org/docs/language/c-cpp-calling/#defining-a-function-a-header-declares).
 
 ### Generics
 

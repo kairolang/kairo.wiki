@@ -130,7 +130,7 @@ The difference between explicit and implicit conformance is when the check happe
 
 ### Copyable
 
-`Copyable` (`fn copy(const self) -> Self`) is met by any type that declares `copy`, and by every COPY type through its copy constructor. `x.copy()` on a COPY type with no `copy` of its own runs that constructor once; on a pointer it copies the pointer. An array is not copyable. In generic code over a type that depends on a parameter, write `copy(x)`.
+`Copyable` (`fn copy(const self) -> Self`) is met by any type that declares `copy`, and by every COPY type through its copy constructor. `x.copy()` on a COPY type with no `copy` of its own runs that constructor once; on a pointer it copies the pointer. An array is not copyable. In generic code over a type that depends on a parameter, write `copy(x)`. A `copy` member of another shape that an imported C++ class declares, such as `std::string::copy`, is C++'s own operation and does not stop this; `s.copy(...)` still calls it.
 
 ### Signature matching
 

@@ -48,7 +48,7 @@ var d = 2 ^^ 0.5      // error: the exponent must be an integer
 
 ### Integer overflow
 
-Integer arithmetic wraps around, signed and unsigned, in every build: `+`, `-`, `*`, unary `-`, `~`, `++`, `--`, the shifts and their compound assignments compute modulo 2<sup>N</sup> of the operand's type. Overflow is never undefined behavior and never a crash. Division and remainder by zero crash the program.
+Integer arithmetic wraps around, signed and unsigned, in every build: `+`, `-`, `*`, unary `-`, `~`, `++`, `--`, the shifts and their compound assignments compute modulo 2<sup>N</sup> of the operand's type. Overflow is never undefined behavior and never a crash. An integer division or remainder whose divisor is 0 at compile time does not compile ([SC470E](https://www.kairolang.org/docs/language/diagnostics/#sc470e-integer-division-or-remainder-by-zero)): a literal, a `const` or `eval` value, or `sizeof` of a zero-sized type, judged per instance in a generic. A divisor that is 0 only at run time crashes the program.
 
 See [Primitives](https://www.kairolang.org/docs/language/primitives/#overflow-behavior) for full details on numeric type behavior.
 
@@ -193,14 +193,25 @@ Range operators produce a `Range` object that implements iteration. Any type tha
 ```kairo
 interface <T> Step {
     fn op l++ (self) -> Self        // step forward (prefix increment)
-    fn op == (self, other: T) -> bool
+    fn op == (const self, const other: T) -> bool
 }
 ```
+
+Every integer type and `char` satisfy `Step`. An integer steps by one. A `char` steps to the next Unicode scalar value: it skips the surrogates (U+D7FF steps to U+E000) and wraps from U+10FFFF to U+0. A range expression takes integer bounds only (any other bound type is SC085E), so the `char` step is reached through the interface, in a generic bound such as `T impl Step`.
 
 > [!NOTE]
 > Types do not need to explicitly `impl Step`. If a type satisfies the required method signatures, it is automatically compatible with range operators. See [Interfaces](https://www.kairolang.org/docs/language/interfaces/) for details on structural conformance.
 
 A range whose bounds are integer literals takes its element type from where it is used: `v.drain(0..2)` is a `Range<usize>` because `drain` takes one, as `take(3)` passes a `usize`. `a..` and `..b` are accepted where a `RangeFrom` or `RangeTo` is expected. A bound with a type of its own decides the range's type.
+
+`x in (a..b)` and `x in (a..=b)` test whether a range holds an integer: `a <= x` and `x < b` (`x <= b` for `..=`). The test only compares and never steps, so `a..a` and a range with `b < a` hold nothing, and `a..=a` holds `a`. The range is written in parentheses because `in` binds tighter than `..`.
+
+```kairo
+var x = 5
+var a = x in (0..10)      // true
+var b = x in (5..5)       // false
+var c = x in (5..=5)      // true
+```
 
 Ranges also work with slicing on strings and collections:
 
@@ -247,8 +258,10 @@ The non-null equivalents follow the same pattern without the safety check:
 
 | Keyword | Return type | Description |
 |---|---|---|
-| `sizeof T` | `usize` | Size of type `T` in bytes |
-| `alignof T` | `usize` | Alignment requirement of type `T` in bytes |
+| `sizeof T`, `sizeof e` | `usize` | Size in bytes of type `T`, or of the type of the expression `e`, which is not evaluated (`sizeof s.b`, `sizeof *p`, `sizeof f()`). For a runtime-sized array, the length times the element size, read at run time |
+| `alignof T`, `alignof e` | `usize` | Alignment requirement in bytes of type `T` or of the type of the expression `e`, which is not evaluated |
+| `offsetof S.f` | `usize` | Byte offset of field `f` in struct `S`; a constant, usable in `eval` |
+| `offsetof e.f`, `offsetof p->f` | `unsafe *F` | Pointer to field `f` of that object; nothing is read |
 | `typeof expr` | Context-dependent | Type identity see below |
 
 `typeof` has dual behavior depending on context:
@@ -345,7 +358,7 @@ Operators are listed from highest precedence (tightest binding) to lowest. Opera
 | 2 | `::` | Left | Scope resolution |
 | 3 | `()` `[]` `.` `->` `?.` `?->` `?` (null test) | Left | Postfix / member access |
 | 4 | `++` `--` (postfix) | Left | Postfix increment/decrement |
-| 5 | `++` `--` (prefix) `!` `~` `+` `-` (unary) `*` `&` `sizeof` `alignof` `typeof` | Right | Prefix / unary |
+| 5 | `++` `--` (prefix) `!` `~` `+` `-` (unary) `*` `&` `sizeof` `alignof` `offsetof` `typeof` | Right | Prefix / unary |
 | 6 | `as` | Left | Type cast |
 | 7 | `^^` | Right | Exponentiation |
 | 8 | `*` `/` `%` | Left | Multiplicative |
@@ -423,5 +436,6 @@ For C++ developers the following C++ operators have no equivalent in Kairo:
 - [Nullables](https://www.kairolang.org/docs/language/nullables/)
 - [Type System](https://www.kairolang.org/docs/language/type-system/)
 - [Primitives](https://www.kairolang.org/docs/language/primitives/)
+- [Lane Vectors](https://www.kairolang.org/docs/language/lane-vectors/) (the lane-wise operators)
 - [Pattern Matching](https://www.kairolang.org/docs/language/pattern-matching/)
 - [Interfaces](https://www.kairolang.org/docs/language/interfaces/)

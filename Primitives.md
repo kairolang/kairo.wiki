@@ -61,7 +61,7 @@ var z: u8 = 0
 var n = ~z              // 255
 ```
 
-A shift count is taken modulo the register width: 32 for types up to 32 bits, else the type's width: with `n` a runtime 33, `1i32 << n` is `2`; with `n` a runtime 9, `1u8 << n` is `0`, since a narrow type shifts in 32 bits and then truncates. A constant count must be below the width. See [Bitwise operators](https://www.kairolang.org/docs/language/operators/#bitwise). Division and remainder by zero crash the program (like [`crash!()`](https://www.kairolang.org/docs/language/panic/#main-and-crash), not a panic). `MIN / -1` is `MIN` and `MIN % -1` is `0`.
+A shift count is taken modulo the register width: 32 for types up to 32 bits, else the type's width: with `n` a runtime 33, `1i32 << n` is `2`; with `n` a runtime 9, `1u8 << n` is `0`, since a narrow type shifts in 32 bits and then truncates. A constant count must be below the width. See [Bitwise operators](https://www.kairolang.org/docs/language/operators/#bitwise). A divisor that is 0 at compile time is a compile error ([SC470E](https://www.kairolang.org/docs/language/diagnostics/#sc470e-integer-division-or-remainder-by-zero)); one that is 0 at run time crashes the program (like [`crash!()`](https://www.kairolang.org/docs/language/panic/#main-and-crash), not a panic). `MIN / -1` is `MIN` and `MIN % -1` is `0`.
 
 Overflow is never undefined behavior, and the checks cost nothing where the plain operator would not overflow: the compiled code is the same as C++'s for those inputs. Code imported from C or C++ keeps its own rules. Kairo code writing an imported value follows Kairo's: `++` on a C struct's `uint8_t` field, or `+=` on an `int&` returned by a C++ `operator[]`, wraps. A C bit-field wraps at the field's own width.
 
@@ -77,7 +77,7 @@ Extended-width integers are always stack-allocated they are value types, not hea
 
 ## Floating-Point
 
-All floating-point types except `f80` follow the IEEE 754 standard. A float literal takes the type expected by its context and must fit it. With no expected type the default is `f64`; only if the value does not fit `f64` does the compiler fall back to the smallest float type that can hold it, up to `f512`. A literal fits when its value, rounded to the type, is finite: `var h: f16 = 70000` is an error (SC075E), while `65519` rounds to `65504` and fits. A float literal that is too small for its type and rounds to zero is a warning (SC001W) that names the rounded value, with a fix-it: `var h: f16 = 1e-10` rounds to `0.0`. `f8e4m3` and `f8e5m2` literals keep their own overflow rule (below), and `f256` and `f512` literals are not range-checked.
+All floating-point types except `f80` follow the IEEE 754 standard. A float literal takes the type expected by its context and must fit it. With no expected type the default is `f64`; only if the value does not fit `f64` does the compiler fall back to the smallest float type that can hold it, up to `f512`. A literal fits when its value, rounded to the type, is finite: `var h: f16 = 70000` is an error (SC075E), while `65519` rounds to `65504` and fits. A float literal that is too small for its type and rounds to zero is a warning (SC490W) that names the rounded value, with a fix-it: `var h: f16 = 1e-10` rounds to `0.0`. `f8e4m3` and `f8e5m2` literals keep their own overflow rule (below), and `f256` and `f512` literals are not range-checked.
 
 | Type | Size | Precision | C++ Equivalent |
 |---|---|---|---|
@@ -101,7 +101,7 @@ var b = 1.5bf16     // bf16
 
 The float suffixes are `f16`, `bf16`, `f32`, `f64`, `f80`, `f128`, `f256` and `f512` (`f80` and `f128` only where the target has them, see below), in lower or upper case. A literal is rounded once, to the type it is used at, from its decimal digits: `16777217.0f32` is `16777216.0` and `16777217.0f64` is exact, and `var q: f128 = 0.1` is `0.1` at `f128` precision, not the `f64` value `0.1` widened. An unknown float suffix (`1.5f8`, `1.5xyz`) is [SC074E](https://www.kairolang.org/docs/language/diagnostics/).
 
-Overflow produces `inf`, underflow produces `0.0`. Operations that produce `NaN` (e.g., `0.0 / 0.0`, `sqrt(-1.0)`) propagate `NaN` per IEEE 754 no crash, no trap. Test for `NaN` with `x.is_nan()` (or `x != x`): a `NaN` compares unequal to everything, itself included, so `x == f64::NAN` is always `false`. An infinity is an ordinary value to compare with: `x == f64::INFINITY`. See [Limits](#limits).
+Overflow produces `inf`, underflow produces `0.0`. Operations that produce `NaN` (e.g., `0.0 / 0.0`, `sqrt(-1.0)`) propagate `NaN` per IEEE 754 no crash, no trap. Test for `NaN` with `x.is_nan()` (or `x != x`): a `NaN` compares unequal to everything, itself included, so `x == f64::NAN` is always `false`. A `NaN` prints as `nan` whatever its sign bit, on every target and in every float format. An infinity is an ordinary value to compare with: `x == f64::INFINITY`. See [Limits](#limits).
 
 Within one expression, a multiply and an add on a hardware float may fuse into one rounding (an FMA), as in C and C++: `a * b + c` can round once. Fusion never crosses statements, and `--fp-contract=off` turns it off ([Compliance](https://www.kairolang.org/docs/compilence/#floating-point-ieee-754-2019)). `x.fma(b, c)` always rounds once.
 
@@ -144,6 +144,8 @@ var x: f80 = 1.0    // ok
 // building for aarch64-unknown-linux-gnu
 var y: f80 = 1.0    // error P003E: long double is binary128 here; use f128
 ```
+
+For several floats or integers handled at once with one instruction, see [Lane Vectors](https://www.kairolang.org/docs/language/lane-vectors/).
 
 ### Float methods
 
@@ -351,7 +353,7 @@ A byte string is written in ASCII, and each escape is one byte: `\n \r \t \v \f 
 |---|---|---|
 | `void` | 0 bytes | `void` |
 
-`void` indicates the absence of a value. It can be used as a normal type and as the target of an `unsafe` pointer (`unsafe *void`), using `void` as a normal type denotes a unit type.
+`void` indicates the absence of a value. It is a complete type: a local, a parameter or a pointee can be `void`, and its one value is `()`, written in expression position. A generic argument can be `void` when the instance neither stores nor passes a value of it. It is also the target of an opaque pointer (`unsafe *void`).
 
 ```kairo
 fn log(msg: string) -> void {
@@ -359,7 +361,7 @@ fn log(msg: string) -> void {
 }
 
 var opaque: unsafe *void = get_handle()  // raw, untyped pointer
-var void_t: MyObj<void> = MyObj<void>()  // void is valid here
+var unit: void = ()                      // the one value of void
 ```
 
 ---
@@ -548,7 +550,7 @@ The full conversion rules between primitive types are covered in the [Conversion
 
 Literals are **untyped** until a type is assigned. Literal typing is not conversion and does not consult this lattice.
 
-1. If an expected type is available from context (annotation, parameter, return position, the other operand of a binop, aggregate element type), the literal takes that type directly, and the compiler checks the value fits. `var b: u8 = 42` is fine. `var b: u8 = 300` is an error at the literal, with the range in the diagnostic. The other operand of a binop gives its type whichever side the literal is on: `1 + b` and `b + 1` are both `u8` additions, and `300 + b` is the same error as `b + 300`. A shift's result is its left operand's type, so a literal on the left of `<<` / `>>` takes the expected type when there is one (`var m: u16 = 1 << n` is a `u16` shift) and otherwise the count's integer type (`1 << 4u8` is a `u8` shift). When both operands are untyped literals, neither gives the other a type: each has its rule-2 default and both take the wider of the two (`1 + 2` is `i32`, `1 + 3000000000` is `i64`, `1.0 + 1e400` and `1e400 + 1.0` are the float that holds `1e400`). An integer literal beside a float literal takes the float's default (`1.0 + 3000000000` is `f64`). The arms of an `if` that are all untyped literals join the same way. A shift is the exception: `1 << 4` is `i32`.
+1. If an expected type is available from context (annotation, parameter, return position, the other operand of a binop, aggregate element type), the literal takes that type directly, and the compiler checks the value fits. `var b: u8 = 42` is fine. `var b: u8 = 300` is an error at the literal, with the range in the diagnostic. The other operand of a binop gives its type whichever side the literal is on: `1 + b` and `b + 1` are both `u8` additions, and `300 + b` is the same error as `b + 300`. A shift's result is its left operand's type, so a literal on the left of `<<` / `>>` takes the expected type when there is one (`var m: u16 = 1 << n` is a `u16` shift) and otherwise the count's integer type (`1 << 4u8` is a `u8` shift). When both operands are untyped literals, neither gives the other a type: each has its rule-2 default and both take the wider of the two (`1 + 2` is `i32`, `1 + 3000000000` is `i64`, `1.0 + 1e400` and `1e400 + 1.0` are the float that holds `1e400`). An integer literal beside a float literal takes the float's default (`1.0 + 3000000000` is `f64`). The arms of an `if` that are all untyped literals join the same way. A shift is the exception: `1 << 4` is `i32`. A type parameter checked against its bounds is not such a type: `add<U>(u, 2)` and `var r: U = 0` are errors at the literal.
 2. With no expected type, the default is `i32` for integer literals and `f64` for float literals. Only if the value does not fit does the "smallest type that holds it" rule from [Integers](#integers) apply.
 
 Rule 1 comes first on purpose. If promotion fired unconditionally, `var x: u32 = 3000000000` would type the literal as `i64` before looking at the annotation, and then fail to narrow it. Expected-type-first removes that whole class of error.
@@ -561,6 +563,7 @@ Suffixed literals (`42u8`) are typed at the literal and then participate in conv
 ## See also
 
 - [Collections](https://www.kairolang.org/docs/language/collections/)
+- [Lane Vectors](https://www.kairolang.org/docs/language/lane-vectors/)
 - [Conversion Lattice](https://www.kairolang.org/docs/language/conversion-lattice/)
 - [Casting](https://www.kairolang.org/docs/language/casting/)
 - [Implicit Conversions](https://www.kairolang.org/docs/language/casting-implicit/)

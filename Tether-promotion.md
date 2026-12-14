@@ -2,7 +2,7 @@
 # Ownership and Promotion
 
 > [!WARNING]
-> Tether is not in 0.3.2. `std::Unique`, `std::Shared` and `std::Weak` are not in the standard library yet: naming one is R021E (unknown type name), and `-ftether-writes` is rejected as an unknown flag. This page describes the intended design. See [Status](https://www.kairolang.org/docs/status/).
+> Tether is not in 0.3.3. `std::Unique`, `std::Shared` and `std::Weak` are not in the standard library yet: naming one is R021E (unknown type name), and `-ftether-writes` is rejected as an unknown flag. This page describes the specified design. See [Status](https://www.kairolang.org/docs/status/).
 
 Provenance and epochs govern whether an *access* is safe. A separate analysis governs *where a value lives and who frees it*. Its residuals are Tier P (transformable) or Tier N (unfixable), never Tier R there is no runtime check for "who owns this."
 

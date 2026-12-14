@@ -220,7 +220,7 @@ var dir = 2u8 as Direction         // Direction::South
 
 A plain enum is [closed](https://www.kairolang.org/docs/language/enums-plain/#closed-and-open-enums) unless it is declared `@open`, and casting an integer that is no variant's value into a closed enum fails: with a constant operand it is a compile error ([SC252E](https://www.kairolang.org/docs/language/diagnostics/#sc252e-a-constant-cast-into-a-closed-enum-is-no-variants-value)), otherwise the program crashes when the cast runs (a message and an abort, like a failed bounds check; no `try` catches it). The check is a compare on the integer before the cast (`v >= N` when the values are `0` to `N-1`), which the compiler drops when it can see the value. An `@open` enum, and every enum imported from C or C++, takes any value of its underlying type unchecked.
 
-The cast target must match the underlying type. `Direction::North as i32` requires the enum to be backed by `i32`, or an intermediate cast: `Direction::North as u8 as i32`.
+An enum with `derives`, or an `@open` one, casts only to and from its exact backing type: `Direction::North as i32` requires `derives i32`, or an intermediate cast, `Direction::North as u8 as i32`. A closed enum without `derives` casts to any integer type that holds every one of its values (`Direction::North as i32` is fine); a type that does not hold one is SC092E, and its note names the value. Any integer type casts into a closed enum without `derives` (`raw as Direction` with `raw: u64`), checked against its variants on the full value. Into an enum with `derives` or an `@open` one, the integer must have the exact underlying type, and any other type is SC127E with a fix-it that casts to it first.
 
 ### ADT enums
 
@@ -247,6 +247,19 @@ extend <T> ParseResult<T> {
 ```
 
 ---
+
+## Zero-Sized Values to `void`
+
+A value of a zero-sized type converts to `void` with `as void`: the operand is evaluated once and the result is `()`. No other type converts to `void` (SC027E), and `void` converts to nothing. The conversion is explicit only: `var v: void = Marker {}` is SC028E.
+
+```kairo
+struct Marker { }
+
+fn main() {
+    var m = Marker {}
+    var u = m as void
+}
+```
 
 ## Nullable to Non-Nullable
 
@@ -390,6 +403,7 @@ If the source type declares `op as` for `T` and `T` also has a matching construc
 | Int to closed plain enum | `n as Direction` | Error (constant) / crash (runtime) if no match | Checked; declare `@open` to skip |
 | Int to `@open` or imported enum | `n as Signal` | Safe | Any value of the underlying type |
 | ADT enum to int | N/A | Compile error | Use `extend` method |
+| Zero-sized value to `void` | `m as void` | Safe | Evaluated, gives `()` |
 | User-defined | `x as TargetType` | Depends on `op as` | Calls user code |
 | Through a constructor | `x as T` | Depends on the constructor | Calls `T`'s one-parameter constructor |
 | Slice to vector | `s as [T]` | Safe; needs `T impl Copyable` | Allocates and copies each element, as `s.to_vec()` |

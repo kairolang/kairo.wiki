@@ -37,7 +37,7 @@ var x = if condition => 10 else => 20
 var z = if a == b => 2 else if b > 2 => 1 else => 0
 ```
 
-The form is `if cond => value else if cond => value else => value`. Every arm is one expression, and the final `else` is mandatory. All arms must produce the same type. Arms that are all untyped literals take the wider of their defaults: `if c => 1.0 else => 1e400` is not an error.
+The form is `if cond => value else if cond => value else => value`. Every arm is one expression, and the final `else` is mandatory. All arms must produce the same type. Arms that are all untyped literals take the wider of their defaults: `if c => 1.0 else => 1e400` is not an error. With an expected type (an annotation or a parameter), every arm takes it: `take(if ro => 1 else => 2)` passes a `u16` to `fn take(m: u16)`.
 
 When the arms have a [move-only](https://www.kairolang.org/docs/language/ownership/#move-types) type, an arm that names a local or a by-value parameter moves it into the value. An arm that names a field, an element, a `const` parameter or a pointer's target is [SC182E](https://www.kairolang.org/docs/language/diagnostics/#sc182e-a-value-that-cannot-be-copied-or-moved-out): copy it or borrow it instead.
 
@@ -349,7 +349,7 @@ The last arm of a `try` extends as far right as it can, like the last arm of an 
 
 ### `finally`
 
-`finally` is a scope-exit block, described below. It is not a clause of `try`: a `finally` written after a `try`/`catch` is the same standalone `finally`, so it runs when the enclosing block is left, not when the `try` finishes, and a `return`, `break` or uncaught panic leaving the `try` never reaches it.
+A `finally` written directly after a `try`/`catch` belongs to the `try`: it runs when the `try` statement is done, on every way out of it (normal exit, `return`, `break`, `continue` or an uncaught panic), and before the statement that follows.
 
 ```kairo
 fn work() {
@@ -357,14 +357,14 @@ fn work() {
         do_work()
     } catch e: IOError {
         handle_error(e)
-    } finally {            // warning: runs when work() returns
+    } finally {            // runs when the try is done, a return included
         release_resource()
     }
-    log("done")            // runs before release_resource()
+    log("done")            // runs after release_resource()
 }
 ```
 
-A `finally` directly after a `try`/`catch` is a [warning](https://www.kairolang.org/docs/language/diagnostics/#sc211w-finally-runs-when-the-enclosing-block-exits-like-any-finally-not-when-the-try-before-it-finishes) for that reason. To clean up as soon as the `try` is done, on every way out of it, register the `finally` first, in a block of its own: `{ finally { release_resource() } try { ... } catch { ... } }`.
+The form reads as `{ finally { release_resource() } try { ... } catch { ... } }`: the `finally` is registered first, in a block of its own that holds the `try`. A `finally` anywhere else is the standalone scope-exit form described below.
 
 ### Standalone `finally` (scope exit)
 
@@ -405,8 +405,6 @@ fn copy_all(paths: [string]) {
 ```
 
 A `finally` body is checked against every exit where it runs. Whatever the rest of the block does after the `finally` may already have happened when the body runs, so a nullable checked before the `finally` is non-null in the body only if nothing after the `finally` in that block can make it maybe null. A write in the body takes effect where the body runs: the statements after the `finally` do not see it, and the code after the block does. See [`finally` bodies](https://www.kairolang.org/docs/language/nullables/#finally-bodies).
-
-This differs from Go's `defer`, which always waits for the function to return.
 
 ---
 

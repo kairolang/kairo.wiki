@@ -2,7 +2,7 @@
 # Ownership
 
 > [!WARNING]
-> The ownership model is enforced by [Tether](https://www.kairolang.org/docs/language/tether/), which is not yet implemented. Tether development begins at **Stage 2** of the compiler roadmap. This page describes the intended design. See [Tether](https://www.kairolang.org/docs/language/tether/) for the implementation timeline.
+> Use after move is already an error (SC052E): see [Moves](https://www.kairolang.org/docs/language/moves/). The pointer-aliasing half of the ownership model is enforced by [Tether](https://www.kairolang.org/docs/language/tether/), whose design and implementation are specified: it is implemented after the compiler stabilizes, targeted for 0.5.0. This page describes that design. See [Tether](https://www.kairolang.org/docs/language/tether/) for the details.
 
 Kairo's ownership model governs how values are created, transferred, borrowed, and destroyed. It works in conjunction with [Tether](https://www.kairolang.org/docs/language/tether/) to provide memory safety without lifetime annotations and without a separate reference type.
 
@@ -91,7 +91,7 @@ var lock = ScopeLock()
 
 ### Structs
 
-Structs have value semantics. Assignment copies their object representation byte-for-byte via `memcpy`. Because structs cannot define constructors, destructors, or transfer constructors, this copy is always valid.
+Structs have value semantics, and a struct is its fields: assignment copies or moves each field, and destruction destroys each field, with no code of the struct's own (`@copy`, `@move` and `op finally` are S110E in a struct). A struct of plain fields copies as its bytes; one holding a `string` moves like it.
 
 ```kairo
 struct Point { var x: f64; var y: f64 }
@@ -230,7 +230,7 @@ When Tether proves that two pointers do not alias (point to different allocation
 
 ## Smart Pointer Promotion and Aliasing
 
-`std::Unique`, `std::Shared` and `std::Weak` are not in the standard library in 0.3.2 (naming one is R021E), and Tether is not in this release. The examples below show the intended design.
+`std::Unique`, `std::Shared` and `std::Weak` are not in the standard library in 0.3.3 (naming one is R021E), and Tether is implemented after the compiler stabilizes, targeted for 0.5.0. The examples below show the specified design.
 
 When a heap pointer needs ownership semantics, the aliasing pattern determines which [smart pointer](https://www.kairolang.org/docs/language/pointers/#smart-pointer-promotion) type Tether names in the fix. Tether does not change the type unless `-ftether-writes` is set. See [Tether Ownership and Promotion](https://www.kairolang.org/docs/language/tether-promotion/#ownership-and-promotion).
 
@@ -362,7 +362,7 @@ fn example() {
 // destruction order: c, b, a
 ```
 
-For smart pointers promoted by Tether (not in 0.3.2; the types do not exist in the standard library yet):
+For smart pointers promoted by Tether (not in 0.3.3; the types do not exist in the standard library yet):
 
 - `std::Unique<T>`: the object destructor runs at the end of the owning binding's lexical scope, in reverse declaration order.
 - `std::Shared<T>`: each binding decrements the reference count at its own scope boundary in reverse declaration order; the *object* destructor and deallocation run once, when the last `Shared` reference's scope ends. The decrement order is lexical and deterministic; the object destructor fires at the final owner, which is not necessarily the last-declared binding in any single scope. See [Tether Destruction Timing](https://www.kairolang.org/docs/language/tether/#destruction-timing).
@@ -385,7 +385,7 @@ After a value is moved, the source is **moved-from**. Using it is a compile erro
 | COPY          | Copy       | Live         | Copy (caller keeps)   |
 | MOVE          | Move       | Invalidated  | Move (caller loses)   |
 | NON_TRANSFER  | Error      | N/A          | Error                 |
-| Struct        | memcpy     | Live         | memcpy (caller keeps) |
+| Struct        | Per field  | Per field    | Per field             |
 
 Escape and ownership violations are a *hard error with the fix* in every build mode; `-ftether-writes` applies the fix in the compiled program and warns instead. They are never runtime checks; that is reserved for access obligations like bounds. See [Tether The Residual Table](https://www.kairolang.org/docs/language/tether-proof-model/#the-residual-table).
 

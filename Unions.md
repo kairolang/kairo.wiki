@@ -39,6 +39,8 @@ Reading a field other than the one last written is type punning the value you ge
 > [!CAUTION]
 > The compiler does not track which field was last written. Reading the wrong field is not a compile error it produces whatever bits happen to be in memory. This is the intended use case for unions, but it means correctness is entirely on the caller.
 
+A union declared with no initializer is zero bytes, whatever its fields: every field reads 0 until one is written, and no field's constructor runs. A union with a field default starts from that field.
+
 ---
 
 ## Trivial Types Only
@@ -54,7 +56,8 @@ Union fields must be trivially copyable. The following types are permitted:
 - Fixed-size arrays of trivial types (`[T; N]`)
 - [Structs](https://www.kairolang.org/docs/language/structures/) where all fields are trivially copyable
 - Other unions
-- [Enums](https://www.kairolang.org/docs/language/enums-plain/) (plain, without ADT payloads)
+- [Enums](https://www.kairolang.org/docs/language/enums-plain/) (plain, or with payloads of trivially copyable types)
+- Nullables of a trivially copyable type (`T?`)
 
 Non-trivially copyable types are a compile error:
 

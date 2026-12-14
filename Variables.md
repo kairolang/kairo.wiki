@@ -138,7 +138,7 @@ var *n? = &x           // (*i32)?: a nullable pointer, wrapped once
 var *m? = find_ptr()   // find_ptr() -> (*i32)?: m is (*i32)?, not ((*i32)?)?
 ```
 
-These are purely syntactic sugar the compiler infers the full type from the right-hand side. The shorthand never converts anything: the stars must match the initializer, and a mismatch is a compile error whose fix-it writes the right spelling:
+The type of the binding comes from the initializer. The stars and the `?` on the name only state its pointer depth and nullability, and the shorthand never converts anything: the stars must match the initializer, and a mismatch is a compile error whose fix-it writes the right spelling:
 
 ```kairo
 var *bad = &p          // error: '*bad' states a pointer of depth 1, but its initializer is '**i32', a pointer of depth 2; write '**bad'
@@ -170,6 +170,8 @@ var m = find_ptr()     // warning: 'm' is a nullable pointer; write '*m?' so it 
 var q: *i32 = &x       // no warning: the type is written
 ```
 
+The annotated long form (`var p: *i32 = &x`) never warns.
+
 Destructuring and `for` bindings are not checked, and neither is a binding whose type depends on a generic parameter.
 
 ---
@@ -184,7 +186,7 @@ var b: string     // ""
 var d: [i32]      // []
 ```
 
-`bool` has no default value: a `bool` declared without an initializer holds no value until it is assigned. The same applies to a struct or class with no default constructor, including one whose default constructor is explicitly deleted, to an [enum with payloads](https://www.kairolang.org/docs/language/enums-adt/) (no variant is its default), to a tuple with an element that has no default, and to an array of any of these. A class field of such a type is initialized by the constructor instead; see [Classes](https://www.kairolang.org/docs/language/classes/#fields-without-a-default).
+`bool` has no default value: a `bool` declared without an initializer holds no value until it is assigned. The same applies to a mask and to a safe pointer `*T`: it is never null, so null is no default (`*T?` and `unsafe *T` default to null). It also applies to a struct or class with no default constructor, including one whose default constructor is explicitly deleted, to an [enum with payloads](https://www.kairolang.org/docs/language/enums-adt/) (no variant is its default), to a tuple with an element that has no default, and to an array of any of these. A class field of such a type is initialized by the constructor instead; see [Classes](https://www.kairolang.org/docs/language/classes/#fields-without-a-default).
 
 A local of such a type may be declared first and assigned later. It holds no object until a whole assignment (`x = e`) builds it, and reading, passing, capturing or writing part of it on a path that has not assigned it is an error at that use. A local that nothing in its scope assigns is allowed, and any use of it is an error.
 
@@ -217,7 +219,27 @@ A tuple is judged the same way, element by element: `(bool, i32)` has no default
 
 A C++ struct or class has a default value when C++ can build it with no arguments, as `T t;` does. One with no usable default constructor has none: a constructor template that needs an argument, a default constructor that is deleted or not public, and an aggregate whose implicit default constructor is deleted (a `const` or reference member, or a member with no default constructor). Give a local of such a type an initializer (`var a = ConstAgg { c: 5 }` for a C++ `struct ConstAgg { const int c; }`), and write a field of it in every constructor.
 
-A struct or class that declares no constructor at all has an implicit default constructor, which builds each base and field from nothing: a field with an initializer takes it, any other field takes its type's default. Every field of such a type with no initializer must have a type with a default, whether the implicit constructor or a brace initializer builds it. A field of a type with no default (a `bool`, an enum with payloads, a record without a default constructor, or an array of these) is an error at the struct or class, naming the field; give the field an initializer, or, in a class, declare a constructor that sets it. A field whose type is a generic parameter is not held to this rule at the generic declaration. An instance is: when its argument has no default, `var x: Box<bool>`, `Box<bool>()` and `Box<bool>{}` are errors naming the field.
+A struct or class that declares no constructor at all has an implicit default constructor, which builds each base and field from nothing: a field with an initializer takes it, any other field takes its type's default. A field with no initializer whose type has no default and no value to assume (an enum with payloads, a record without a default constructor, or an array of these) is an error at the struct or class, naming the field; give the field an initializer, or, in a class, declare a constructor that sets it. A `bool`, a mask or a safe pointer `*T` field (or an array of them, or a struct of the same kind) is not: the record is built with that field unset. A field whose type is a generic parameter is judged at each instance: `Box<bool>{}` leaves `v` unset, and `Box<Pay>{}` (an enum with payloads) is an error naming the field.
+
+### Fields left unset
+
+A field that its construction left unset holds no value until it is set. Reading the field, or the record or a part holding it, before that is an error at the read, by the same rule as a local declared without an initializer. Only a local is followed this way: a value with such a field unset that is returned, passed or used to initialize a global is an error where it is built.
+
+```kairo
+struct Node { var next: *Node  var n: i32 = 0 }
+
+fn link(other: *Node) -> Node {
+    var a: Node
+    var k = a.n            // ok: n is set
+    a.next = other
+    return a               // ok: every field is set
+}
+
+fn early() -> Node {
+    var b = Node{}
+    return b               // error: 'b' is used before its field 'next' is set
+}
+```
 
 A `const` field with no initializer leaves the type without an implicit default constructor, and `var x: T` or `T()` is an error that names that field. A base that cannot be built from nothing is an error at a class that declares no constructor, since nothing could build that base; see [Inheritance](https://www.kairolang.org/docs/language/classes-inheritance/). A brace initializer still builds such a type: it gives the `const` field its value. Declaring any constructor, a `@copy` or `@move` one included, means there is no implicit one.
 
@@ -316,6 +338,24 @@ fn next_id() -> u64 {
 ```
 
 `thread` combines with `const` the way `static` does. A `thread` binding without an initializer is default-initialized per thread under the rules in [Default Initialization](#default-initialization). Access is `name` at file scope and `Self::name` / `Type::name` at class scope, the same as `static`. A `thread` binding is a `thread_local` global in LLVM IR. `static thread` is accepted as another spelling of `thread`.
+
+---
+
+## Initialization Order
+
+```kairo
+fn load(x: i32) -> i32 { return x }
+
+var first = load(1)
+var second = load(2)     // after first
+
+@init_priority(450)
+var early = load(3)      // before first and second
+```
+
+A global whose initializer runs code initializes before `main`. Within a file, globals initialize in the order written. Across files, the order is a walk from the file the program starts in: a file initializes after the files it imports, and its imports are visited in the order written. When imports form a cycle, the file where the cycle is entered initializes after the others. The libraries (`builtin`, `std`, `os`) initialize before the program on every target.
+
+`@init_priority(N)` moves a global ahead: lower N runs first, and globals without it run after every global that has it, in the order above. A program's N is from 401 to 65534; anything else is [SC395E](https://www.kairolang.org/docs/language/diagnostics/#sc395e-init-priority-out-of-range). See [`@init_priority`](https://www.kairolang.org/docs/language/attributes-builtin/#init_priority).
 
 ---
 

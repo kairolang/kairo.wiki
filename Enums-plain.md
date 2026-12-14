@@ -66,7 +66,7 @@ A combination no variant names (`Read | Execute`, 5 above) is not a value of a [
 
 ## Underlying Type
 
-The default underlying type is `u32`. The compiler promotes to a wider unsigned integer if the number of variants exceeds what `u32` can represent, though a warning is emitted for enums exceeding 2^32 variants.
+A closed enum without `derives` is stored in the narrowest unsigned integer that holds every variant's value: `u8` when none is above 255, `u16` up to 65535, `u32` above that. An `@open` enum is `u32`. A variant whose value does not fit `u32` is [SC128E](https://www.kairolang.org/docs/language/diagnostics/#sc128e-an-enum-discriminant-does-not-evaluate-or-does-not-fit), and the note names the type to write after `derives` (`enum Big derives u64 { ... }`). No enum is stored wider than `u32` unless `derives` names a wider type. A closed enum with one variant and no `derives` is zero-sized: `sizeof` is 0, and `as` reads its value, 0. It cannot be the parameter or result of an `@export` or `ffi "c"` function (SC369E); naming `derives u8` gives it a byte.
 
 Specify an explicit underlying type with `derives` followed by an integer type:
 
@@ -96,16 +96,18 @@ For untagged memory overlays where you manage the active member yourself, use [U
 
 ## Casting
 
-Plain enum values can be [cast](https://www.kairolang.org/docs/language/casting/#plain-enums) to their underlying integer type and back:
+Plain enum values can be [cast](https://www.kairolang.org/docs/language/casting/#plain-enums) to an integer type and back. A closed enum without `derives` casts to any integer type that holds every one of its values, and any integer type casts back into it, checked against its variants. An enum with `derives`, or an `@open` one, casts back only from its exact underlying type:
 
 ```kairo
 enum Direction { North, East, South, West }
 
 fn main() -> i32 {
     var dir = Direction::North
-    var raw = dir as u32           // 0
+    var raw = dir as u8            // 0
 
     var back = raw as Direction    // Direction::North
+    var wide: u64 = 2
+    var south = wide as Direction  // Direction::South
     return 0
 }
 ```

@@ -114,8 +114,8 @@ var obj = MyClass() // stack allocated the object itself
 obj.init() // allocate the buffer data points to
 // do something with obj.data
 
-var heap = @create MyClass()
-heap.init()
+var *heap = @create MyClass()
+heap->init()
 @destroy heap // runs the destructor, then frees the object through the allocator
 ```
 

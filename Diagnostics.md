@@ -68,7 +68,7 @@ var t = S{ xs: [1, 2] }        // error
 **Fix, for all four:** declare the target `[T]` so it owns its elements, or bind the literal to a `var` in a scope that outlives the slice and use that variable.
 
 > [!NOTE]
-> Passing a slice literal or a temporary vector to a function that stores the slice is SC001E when the function's own body stores it. A store through a function value, a virtual method, a closure, a precompiled library function, or an element pushed into a container the callee reaches is not followed.
+> Passing a slice literal or a temporary vector to a function that stores the slice is SC484E when the function's own body stores it. A store through a function value, a virtual method, a closure, a precompiled library function, or an element pushed into a container the callee reaches is not followed.
 
 ---
 
@@ -633,7 +633,7 @@ These are the [panic](https://www.kairolang.org/docs/language/panic/) effect che
 
 ### SC179E: a variable used before it is initialized
 
-`'ok' is used before it is initialized on every path` / `'n' is declared without an initializer, and 'bool' has no zero state: a default would have to guess true or false; Kairo has no uninitialized variables`. A variable declared without an initializer starts from its type's default. A local whose type has none (`bool`, an enum with payloads, a record with no default constructor, an array of these) may be assigned later, and holds no object until a whole assignment builds it. Reading it, passing it, capturing it or writing part of it on a path that has not assigned it is this error at that use, with a note at the declaration. A local that nothing assigns is allowed; only a use of it is this error. At the declaration it is this error for a static, a global, a `const`, the variable of a C-style `for`, a local of a constructor, of an `eval`, `async` or `finally` body or of a script's top-level statements, a local assigned inside a `finally` body, and a fixed-size array that a later statement assigns.
+`'ok' is used before it is initialized on every path` / `'n' is declared without an initializer, and 'bool' has no zero state: a default would have to guess true or false; Kairo has no uninitialized variables`. A variable declared without an initializer starts from its type's default. A local whose type has none (`bool`, an enum with payloads, a record with no default constructor, an array of these) may be assigned later, and holds no object until a whole assignment builds it. Reading it, passing it, capturing it or writing part of it on a path that has not assigned it is this error at that use, with a note at the declaration. A local that nothing assigns is allowed; only a use of it is this error. At the declaration it is this error for a static, a global, a `const`, the variable of a C-style `for`, a local of a constructor, of an `eval`, `async` or `finally` body or of a script's top-level statements, a local assigned inside a `finally` body, and a fixed-size array that a later statement assigns. A field of a record with no constructor that braces, `R()` or `var r: R` left unset follows the same rule: reading the field, or the record, before it is set is this error.
 
 **Fix:** give the variable an initializer, or assign it on every path before it is used. See [Default Initialization](https://www.kairolang.org/docs/language/variables/#default-initialization).
 
@@ -687,7 +687,7 @@ class Conn {
 
 ### SC212E: `type '{T}' cannot be panicked: {why}`
 
-An error is returned and propagated by value, so a type a `panic` raises, a declared set names, or a `catch` names (`cannot be caught`) must be movable, complete, and a value: not a reference, not `void`. The reason says which rule failed, and a note points at the type.
+An error is returned and propagated by value, so a type a `panic` raises, a declared set names, or a `catch` names (`cannot be caught`) must be movable, complete, and a value: not a reference. `void` is refused too (`'void' carries no information; an error is a type that says what failed`). The reason says which rule failed, and a note points at the type.
 
 ```kairo
 class Pinned {
@@ -724,10 +724,6 @@ Only when building a library (`--shared`): a `pub` function's inferred set is AP
 ### SC210W: `this arm never runs: '{T}' is not in the panic set of its 'try' (...)`
 
 A `catch e: T` whose `T` the `try` body cannot panic with. A warning, not an error, so that a library removing an error from a function's set does not break callers that still catch it. The fix-it removes the arm. Arms match [exact types](https://www.kairolang.org/docs/language/panic/#arms-match-exact-types): `catch e: Base` does not catch a `Derived`. A C++ type outside the set is a [C++ exception](https://www.kairolang.org/docs/language/c-cpp-exceptions/#exceptions) arm and is never reported.
-
-### SC211W: `'finally' runs when the enclosing block exits, like any 'finally', not when the 'try' before it finishes`
-
-A `finally` written directly after a `try`/`catch`, on the line of its closing brace (`} finally {`) or the next, is the ordinary [scope-exit `finally`](https://www.kairolang.org/docs/language/panic/#finally): it runs when the enclosing block is left, after whatever follows it in the block, and a `return`, `break` or uncaught panic leaving the `try` never reaches it, so it does not run on that path. A note points at the closing brace where it runs, another at the `try`. There is no fix-it, since no edit keeps the meaning and silences it. To clean up as soon as the `try` is done and on every way out of it, register the `finally` first, in a block of its own: `{ finally { ... } try { ... } catch { ... } }`.
 
 ### SC253W: `'{p as *D}' crashes the program when the object is not a '{D}'; use '{p as *D}?' and test the result for cleaner handling`
 
@@ -790,7 +786,7 @@ struct S {      // warning OPT003W: 'S' is 24 bytes; ordered by alignment it wou
 }
 ```
 
-An enum is as large as its widest payload, so a payload is reported only when reordering lowers that maximum. Not reported: a union, an `@packed` record, an `ffi` or imported record, a generic record, a class with a base or a virtual method, a record with a field whose size is not known, and library code.
+An enum is as large as its widest payload, so a payload is reported only when reordering lowers that maximum. Not reported: a union, an `@packed` or `@pack(N)` record, a record with a `@bitfield` field, an `ffi` or imported record, a generic record, a class with a base or a virtual method, a record with a field whose size is not known, and library code.
 
 **Fix:** declare the fields in the order the note lists.
 
@@ -932,6 +928,22 @@ Under `-fno-import-cycles` the same diagnostic is the error **R058E** (`...; imp
 
 **Fix:** move what both modules need into a third module that each imports.
 
+### R079W: a module named by its full path many times
+
+A full path reaches a module the file does not import: `std::io::println("hi")` needs no `import std::io`, and neither does `self::util::trim(s)` for the `util.k` beside the file ([Full paths without an import](https://www.kairolang.org/docs/language/imports/#full-paths-without-an-import)). Up to three uses of one module in a file are fine. The fourth is this warning, once per module, with a note at each earlier use.
+
+```kairo
+fn main() -> i32 {
+    std::io::println("a")
+    std::io::println("b")
+    std::io::println("c")
+    std::io::println("d")    // warning R079W: 'std::io' is named by its full path 4 times
+    return 0
+}
+```
+
+**Fix:** `import std::io` and write `io::println(...)`. The fix-it adds the import and shortens each use. It is not offered when the name the import would bind already names something in the file; a use where that name means something else keeps its full path.
+
 ---
 
 ## Access
@@ -984,7 +996,7 @@ A macro is bound under its own name. `as` renames a declaration at an import and
 
 Two imported C or C++ headers define the same record or name and the definitions differ. A program sees one definition of each entity, so Kairo keeps one. The members of the other definition are not imported, and using one is this error. The note points at the definition Kairo kept.
 
-**Fix:** import only one of the headers, put one of the definitions in a namespace, or give one of them a different name. Making the two definitions agree does not help: identical definitions in two headers are still an error (R001E).
+**Fix:** import only one of the headers, put one of the definitions in a namespace, or give one of them a different name. Making the two definitions agree does not help: identical definitions in two headers are still an error (R094E).
 
 ### R074E: an out-of-line qualifier names a generic class without its type parameters
 
@@ -1177,6 +1189,84 @@ class D derives Point { }    // error SC353E: a struct
 
 **Fix:** derive a class that is not `final`; conform to an interface with `impl`; hold a struct as a field.
 
+## Structs
+
+### S110E: a struct with a lifecycle of its own
+
+A struct is its fields: copy, move and destruction are memberwise and run no struct code. `@copy`, `@move` and `fn op finally` in the body of a struct or a union, inside a visibility group too, and `fn op finally` in an `extend` of a struct, are this error. A note says a class can declare them.
+
+```kairo
+struct D {
+    var x: i32
+    fn op finally(self) { }   // error S110E
+}
+```
+
+**Fix:** declare a `class`.
+
+### S111E, S112E, S113E: a struct that derives, is virtual or is final
+
+`derives` on a struct is S111E; `virtual` or `override` on a struct or union, or on one of its members, is S112E; `final` on one is S113E. A struct has no base, no virtual methods and nothing derived from it.
+
+```kairo
+virtual struct V { var x: i32 }   // error S112E
+final struct F { var x: i32 }     // error S113E
+```
+
+**Fix:** the fix-it removes `virtual` or `override`. Declare a `class` for a type that needs a base or virtual methods; embed a struct to reuse its fields.
+
+### S114W: `priv` or `prot` on a struct member
+
+The members of a struct are `pub`. `priv` or `prot` on one, in a program (not in a library), is a warning: a type that hides its members is a class.
+
+### SC394E: a reordered struct at an `ffi "c"` signature
+
+The compiler may store a struct's fields in another order than they are declared, to leave less padding. C reads the fields in the order a header lists them, so such a struct cannot be a parameter or the return type of an `ffi "c"` function, by value or through a pointer, and neither can a struct that holds one by value at any depth.
+
+```kairo
+struct Sample { var tag: u8; var value: u64; var flags: u8 }
+
+ffi "c" fn record(s: Sample) -> i32       // error SC394E
+ffi "c" fn record_at(s: *Sample) -> i32   // error SC394E
+```
+
+**Fix:** put `@layout(declared)` on the struct stored in another order (the fix-it does), or `@layout(c)` to also check that every field is plain data, or declare the struct `ffi "c"`.
+
+### SC397E: a `@layout(c)` field that is not plain data
+
+`@layout(c)` says a struct is plain data in declared order. A field whose type owns memory or has a destructor (`string`, `[T]`, a map, a class with `op finally`, a struct or enum holding one), a field that holds by value a struct or class stored in another order, and a field whose type is a generic parameter are this error, with a note at the attribute.
+
+```kairo
+@layout(c) struct Timespec { var sec: i64; var nsec: i64 }   // ok
+@layout(c) struct Named { var id: u32; var name: string }    // error SC397E
+```
+
+**Fix:** keep the data plain (a pointer or a fixed array in place of the owning field), or use `@layout(declared)`, which allows any field.
+
+### SC398E: a field with no operation for a memberwise member
+
+`impl Eq`, `impl Hash` or `impl Ord` on a struct with no member of its own writes `==`, `hash` or `<=>` from the fields. Every field's type must implement the same interface, and a pointer is not hashed this way. The error is at the field, with a note at the `impl`.
+
+```kairo
+struct Point impl Eq, Hash { var x: f64; var y: f64 }   // error SC398E: 'f64' does not implement 'Hash'
+```
+
+**Fix:** change the field's type, or write the member yourself (`op ==` or `op <=>` in the body, `hash` in an `extend`).
+
+### SC399E: a memberwise member that disagrees with a written one
+
+When a struct writes its own `==` or `<=>`, which may read only some fields, the compiler does not write a `hash` or `<=>` from every field beside it: two values that are `==` must hash alike. Each member it would write is this error, at the `impl`, with a note at the written member.
+
+```kairo
+struct Key impl Eq, Hash {
+    var id: i32
+    var tag: i32
+    fn op ==(const self, o: Self) -> bool { return self.id == o.id }   // error SC399E at 'impl Hash'
+}
+```
+
+**Fix:** write `hash` (in an `extend`) or `op <=>` (in the body) from the same fields the written member reads, or remove the written member.
+
 ## Generics
 
 ### R051E / R025E: `'{op}' on '{T}' needs a bound that declares '{requirement}'`
@@ -1355,6 +1445,197 @@ extend Text requires __builtin_is_declared<cxx::std::string>() {   // ok
 }
 ```
 
+
+### SC470E: integer division or remainder by zero
+
+An integer `/` or `%` (or `/=`, `%=`) whose divisor is 0 at compile time can only crash, so it does not compile. The divisor is 0 at compile time when it folds to 0 (a literal, a `const` or `eval` value, arithmetic on them) or is `sizeof` of a zero-sized type. In a generic, `sizeof T` is judged at each instance, and the error names the instance.
+
+```kairo
+const Z: i32 = 0
+var a = n / Z              // error: the divisor is 0
+struct Marker { }
+fn <T> per() -> usize {
+    return 64 / sizeof T   // error in 'per<Marker>': 'sizeof T' is 0 there
+}
+```
+
+Code that a type fact rules out for the instance reports nothing: a branch on `sizeof T == 0`, or an `eval if`. A divisor known only at run time is not this error: a zero there still crashes. A float divided by 0 is infinity or NaN.
+
+**Fix:** Divide by a value that is not 0, or branch on `sizeof T == 0` before the division:
+
+```kairo
+fn <T> per() -> usize {
+    if sizeof T == 0 {
+        return 0
+    }
+
+    return 64 / sizeof T
+}
+```
+
+---
+
+## Runtime-Sized Arrays
+
+### SC406W: a 'const' length makes a runtime array
+
+An array length is a compile-time value only when it is an integer literal, an `eval` constant, a generic value parameter, or an expression over those. A `const` holds its value at run time, so `[T; C]` with a `const C` is a runtime array: its length is read when the declaration runs, it does not bind to a `[T; 4]` parameter, and its storage is chosen at run time (the compiler still gives it fixed storage when it knows the value).
+
+A note points at the 'const' declaration the length reads.
+
+**Fix:** Declare the constant `eval` for a fixed array (the fix-it does), or keep `const` when a runtime array is what was meant.
+
+### SC407E: array length or repeat count is not an integer
+
+The length of an array type, `[T; n]`, and the count of a repeat literal, `[x; n]`, are integers of any integer type. A length read at run time is converted to `usize` when the declaration runs, and a negative one stops the program.
+
+**Fix:** Write an integer expression, converting with `as` where the value is another type.
+
+### SC408E: repeat literal copies a value that is not Copyable
+
+A repeat literal evaluates its element expression once per element. When that expression is a place (a variable, a field), each element is a copy of it, so its type must be `Copyable`.
+
+**Fix:** Write an expression that builds a new value, `[Conn(); 3]`, which is evaluated three times; or make the type copyable.
+
+### SC409E: parameter length names a later parameter
+
+The length of a runtime-array parameter, `[T; n]`, is evaluated from the arguments when the function is entered, in parameter order, and the argument's length is checked against it. A length can therefore read only the parameters before it and compile-time values.
+
+A note points at the parameter whose length names the later parameter.
+
+**Fix:** Move the length parameter before the array.
+
+### SC410E: 'typeof' of a runtime array declares a variable
+
+All runtime arrays of one element type are one type; the length belongs to each array object. `typeof a` over a runtime array names that type with no length, so a variable declared with it would have no length to be built with.
+
+**Fix:** Write the length out: `var b: [u8; a.size()]`.
+
+### SC413E: runtime array deduced as a generic argument
+
+A generic function is instantiated once per argument type, and every instance needs the size of its types at compile time. A runtime array's length is known only when its declaration runs, so a parameter whose type is a generic parameter cannot take one.
+
+A note points at the generic parameter that takes its type from the argument.
+
+**Fix:** Take a slice of the element type, `[T;]`: a runtime array converts to one with no copy.
+
+### SC414E: fixed and runtime arrays bound without 'as'
+
+A runtime array's length is known at run time, a fixed array's at compile time. Neither binds to the other implicitly, in either direction: a parameter, an initializer or an assignment of the other kind needs `as`, which compares the lengths and throws `ArraySizeError` when they differ.
+
+**Fix:** Convert with `w as [i32; 3]`, inside a `try` that catches `ArraySizeError`.
+
+### SC415E: pointer to a runtime array
+
+A pointer is one address. A runtime array's length belongs to the array object, so a pointer to one could not say how many elements it reaches.
+
+**Fix:** Take a slice, `[u8;]`, which carries the address and the length.
+
+### SC416E: runtime array held as a value
+
+A runtime array lives in the scope that declares it; it is not copied, moved or returned. A tuple member, a nullable, and an element or key of a vector, map or set are values, so none of them can be a runtime array.
+
+**Fix:** Hold the elements in a vector, `[u8]`, or keep the array as a local and pass a slice.
+
+### SC417E: constant argument length differs from the parameter's
+
+A runtime-array parameter's length is evaluated from the arguments when the function is entered, and an argument of another length stops the program there. When both lengths are constants at a direct call, that stop would happen on every run, so the call does not compile.
+
+A note points at the parameter whose length the argument does not match.
+
+**Fix:** Pass the length the array has, `sum(3, v)`, or `v.size()`.
+
+### SC418E: 'ffi "c"' function with a runtime array parameter used as a value
+
+C's ABI passes an array as its pointer alone. A direct call to such a function checks the argument's length at the call, where the length is known. A `fn` value of it would call through C's ABI with no length to check, so the function cannot be read as a value.
+
+**Fix:** Call the function directly, or wrap the call in a Kairo function and use that as the value.
+
+
+---
+
+## Layout Attributes
+
+### SC474E: '@bitfield' on a field whose type cannot be a bit-field
+
+`@bitfield(N)` stores a field in N bits. Only a field of an integer type, `bool` or a plain enum (one without payloads) can be stored that way: a float, a string, a pointer, a record or an enum with payloads has no value that fits in part of a byte.
+
+```kairo
+struct S {
+    @bitfield(3) var f: f32     // error: '@bitfield' needs a field of integer, 'bool' or plain enum type
+}
+```
+
+**Fix:** Change the field's type to an integer, `bool` or plain enum, or remove the attribute.
+
+### SC475E: address of a '@bitfield' field
+
+A `@bitfield(N)` field shares its bytes with the fields next to it and may start in the middle of a byte, so it has no address. `&s.f`, `const &s.f`, `unsafe &s.f`, `offsetof` of it, and passing it as an `@inout` argument (`g(&s.f)`) all need one.
+
+```kairo
+struct S {
+    @bitfield(3) var f: u8
+}
+
+fn bump(@inout x: u8) { x += 1 }
+
+fn main() -> i32 {
+    var s = S()
+    bump(&s.f)                  // error: 'f' is a '@bitfield' field and has no address
+    return 0
+}
+```
+
+**Fix:** Copy the value into a local, work on the local, and store it back: `var v = s.f; bump(&v); s.f = v`. Reading and assigning the field (`s.f += 1`) need no address.
+
+### SC476E: layout attributes that cannot be combined
+
+Some layout attributes have no defined meaning together on one declaration:
+
+- `@packed` with `@pack(N)` on one record: both cap every member's alignment, at 1 and at N,
+  and the two caps contradict each other;
+- `@bitfield(N)` with `@align(N)` on one field: a bit-field takes bits of a storage unit
+  and has no alignment of its own.
+
+`@packed @align(N)` is not one of them: its members are packed and the record is aligned at N.
+
+```kairo
+@packed @pack(4)
+struct P {                      // error: '@pack' cannot be combined with '@packed' on one record
+    var a: u8
+    var b: u32
+}
+```
+
+**Fix:** Keep one of the two attributes: `@packed` caps the members at 1, `@pack(N)` at N.
+
+### SC477E: a layout attribute on a record whose layout Kairo cannot shape
+
+`@pack(N)` above 1 and `@bitfield(N)` change how a record's fields are laid out, and the compiler works out that layout itself, so `sizeof`, `alignof` and `offsetof` give the sizes and offsets the program has, on every target. It cannot do that for every record:
+
+- `@pack(N)` with N above 1 on a generic record, a class with a base or a virtual method,
+  or a record with a field whose alignment is not known where the record is declared;
+- `@bitfield(N)` on a field of a generic record or of a class with a base or a virtual
+  method;
+- `@bitfield(N)` in an `@pack(M)` record when the field's type is aligned above M: the two
+  C++ ABIs place such a field differently.
+
+`@pack(1)` is `@packed`, which has none of these limits.
+
+```kairo
+@pack(2)
+struct <T> Box {                // error: '@pack(2)' cannot cap the members of a generic record
+    var v: T
+}
+
+@pack(2)
+struct R {
+    @bitfield(3) var a: u32     // error: '@bitfield' is not supported on a field of an '@pack(2)' record
+}
+```
+
+**Fix:** Use `@packed`, a field type aligned to M or less in an `@pack(M)` record, or move the packed fields into a struct of their own that is not generic and has no base.
+
 ---
 
 ## Not Yet Supported
@@ -1376,10 +1657,10 @@ It is reported for:
 - matching a record value against a literal-style pattern
 - an initializer on an `eval` array-typed field (`eval E: [i32; 2] = [1, 2]`)
 - in a constructor that initializes a `const` field or a field without a default: a constructor with an expression body; `try`, `finally`, an `inline` block, `label!` or `jump!` before the last such initialization; a `static` or array local declared before it and used after it
-- a vector, set, map or f-string in an `eval` context (`a vector in an eval context is not yet supported`); a string literal is fine
+- a vector, set, map or f-string in an `eval` context (`a vector in an eval context is not yet supported`); a string literal is fine; an f-string hole that prints a lane vector is an f-string too
 - an array length computed by C++ from an `eval` constant of the field's own class (`an array length computed by C++ from 'J', an 'eval' constant of the field's own class, is not supported`): inside its own body the class is incomplete. A note points at the constant; the fix-it moves it to module scope
 - an array length or generic value argument that calls an `eval fn` (or reads an `eval` constant computed by one) in a declaration's type, a field or a signature (`... is not yet supported in a declaration's type; write it inside a function body, or make the constant fold`); inside a function body it is accepted
-- a generic value parameter whose type is neither an integer nor an eval class (`<eval B: bool>`)
+- a generic value parameter whose type is neither an integer nor an eval class (`<eval B: bool>`, `<eval F: f32>`, and a [lane vector](https://www.kairolang.org/docs/language/lane-vectors/#generic-code) or mask)
 - a generic record's field default that reads another field
 - an attribute applied to an expression other than `@create T(args)` and `@destroy p`, which compile (`the expression attribute '@likely' is not yet supported`); the initializer form `@create T{...}` is rejected too
 - `@unreachable`, and a user-defined attribute macro (`the attribute macro '@trace' is not yet supported: attribute macros are not expanded yet`)
@@ -1562,6 +1843,8 @@ The fix-it adds `const`. For a `priv` function or one local to another function 
 
 `index {k} is out of range for '[T; N]', which has N elements`. A constant index into a fixed array is checked at compile time; valid indices are `0..N-1`.
 
+The same check applies to a constant lane index of a [lane vector](https://www.kairolang.org/docs/language/lane-vectors/#lanes): `index 5 is out of range for '__builtin_f32x4', which has 4 lanes`, also inside an `eval` context. A negative constant index is SC075E, as for an array.
+
 ### SC292E: a kind bound is not met
 
 `'T' is not a class, so it cannot be 'T'`. A generic parameter bounded `: class`, `: struct`, `: enum` or `: union` was given an argument of another kind. The note points at the bound.
@@ -1695,7 +1978,7 @@ The allocation attributes take keyword arguments only, each form a fixed set: `c
 
 ### SC366E: `@set_scoped_allocator` written where it does not apply
 
-The attribute takes one type argument and goes on a function with a body, a block, a class or a struct. It is this error with no argument, several, a keyword argument or an argument that is not a type; on a function with no body (a declaration, `= default`, an interface requirement, an `ffi` function); on a function or method with an expression body and no written return type; on an `extend` (the fix-it removes it; put it on the type); twice on one class or struct; and on a class or struct in a build with no allocation module (`--no-prelude`). See [`@set_scoped_allocator`](https://www.kairolang.org/docs/language/attributes-builtin/#set_scoped_allocator).
+The attribute takes one type argument and goes on a function with a body, a block, a class or a struct. It is this error with no argument, several, a keyword argument or an argument that is not a type; on a function with no body (a declaration, `= default`, an interface requirement, an `ffi` function); on a function or method with an expression body and no written return type; on an `extend` (the fix-it removes it; put it on the type); twice on one class or struct; and on a class or struct in a build with no allocation module (`--no-builtins`). See [`@set_scoped_allocator`](https://www.kairolang.org/docs/language/attributes-builtin/#set_scoped_allocator).
 
 ### SC367E: a scoped allocator open across a `yield`
 
@@ -1716,17 +1999,17 @@ A use of an arena class's field from outside its methods is allowed when the inn
 
 ### SC369E: a function that cannot be exported with a C name
 
-`generic function 'f' cannot be exported: ...` / `parameter 's' of 'greet' has type 'string', which is not a C type` / `'f' returns '[i32]', which is not a C type` / `parameter 'x' of 'f' is passed @inout, as a C++ reference, which C has no type for; take a pointer instead`. An [`@export("name")`](https://www.kairolang.org/docs/language/attributes-builtin/#export) function is also a C function, so it cannot be generic, `eval` or `async`, or able to panic, and every parameter and its result must be a C type passed by value: `bool`, an integer of at most 64 bits, `f32`, `f64`, a pointer, an `unsafe fn` pointer or a plain enum. A note points at the attribute.
+`generic function 'f' cannot be exported: ...` / `parameter 's' of 'greet' has type 'string', which is not a C type` / `'f' returns '[i32]', which is not a C type` / `parameter 'x' of 'f' is passed @inout, as a C++ reference, which C has no type for; take a pointer instead`. An [`@export("name")`](https://www.kairolang.org/docs/language/attributes-builtin/#export) function is also a C function, so it cannot be generic, `eval` or `async`, or able to panic, and every parameter and its result must be a C type passed by value: `bool`, an integer of at most 64 bits, `f32`, `f64`, a pointer, an `unsafe fn` pointer or a plain enum. A zero-sized parameter or result (`void` as a parameter, a record with no fields) is an error too: C has no zero-sized type both sides agree on, so pass a pointer or leave it out. A note points at the attribute.
 
 ### SC370E: two functions define one C symbol
 
 `'render' is already the C name of 'render_table'; two functions cannot define one C symbol`. Two `@export` attributes in one file give the same name, or one gives the name of an `ffi "c"` function the file defines. A note points at the first. The same name exported from two files is a duplicate symbol at the link.
 
-### SC371E: a field of a record with no constructor has no default
+### SC371E: a field of a record with no constructor has no default and no value to assume
 
-`'Flag' declares no constructor, so field 'on' needs a default, and 'bool' has no zero state: a default would have to guess true or false`. A struct or class that declares no constructor is built by its implicit default constructor or by braces, and either way a field with no initializer starts from its type's default. A field of `bool`, an enum with payloads, a record without a default constructor, or an array of these is an error at the record, once per field, with a note at the field. Using the record is not a second error. A `const` field and a field whose type is a generic parameter are not this error.
+`'Holder' declares no constructor, so field 'mode' needs a default, and 'Mode' is an enum with payloads, so no variant is its default`. A field of an enum with payloads, a record without a default constructor, or an array of these is the error. A `bool`, a mask or a safe pointer field is not: it stays unset until it is set (SC179E at a read before). A struct or class that declares no constructor is built by its implicit default constructor or by braces, and either way a field with no initializer starts from its type's default. A field of `bool`, an enum with payloads, a record without a default constructor, or an array of these is an error at the record, once per field, with a note at the field. Using the record is not a second error. A `const` field and a field whose type is a generic parameter are not this error.
 
-**Fix:** give the field an initializer (the fix-it writes `= false` for a `bool`), or, in a class, declare a constructor that sets it. See [Default Initialization](https://www.kairolang.org/docs/language/variables/#default-initialization).
+**Fix:** give the field an initializer, or, in a class, declare a constructor that sets it. See [Default Initialization](https://www.kairolang.org/docs/language/variables/#default-initialization).
 
 ### SC372E: an allocation count that is not an integer
 
@@ -1831,6 +2114,21 @@ fn GetName() -> string { return "" }   // warning SC388W
 Leading and trailing `_`, the `#` escape and digits are not part of the test. Not checked: constructors, operators, `main`, enum variants, modules, overrides, names C or C++ spells (`ffi`, imported, `@export`), names a macro expansion makes, and library code.
 
 **Fix:** the fix-its rename the declaration and every name in the same file bound to it (uses, calls, member accesses, type names, named arguments, initializer fields, other declarations of it, the constructors of a renamed type). Uses in other files are not edited. No fix-it is offered when the rename could break the file: a use a macro expansion makes, a same-spelled name nothing is bound to (a use in a generic body), or the new spelling already naming something else. To keep a name, put `@no_warn(SC388W)` on its declaration, or pass `-A SC388`.
+
+### SC393E: an extend of a type a final extend closes
+
+A `final extend` closes the type it extends: no other `extend` block of that type may be written in a file that sees the final one. This covers a plain extend and an `extend X impl I`, in any file or module, before or after the final block. A generic `final extend <T> Box<T>` closes every instance its pattern matches; `final extend Box<i32>` closes `Box<i32>` alone.
+
+```kairo
+struct Point { var x: i32 = 0 }
+final extend Point { pub fn len(const self) -> i32 { return self.x } }
+
+extend Point { pub fn twice(const self) -> i32 { return self.x * 2 } }   // error
+```
+
+The note points at the `final extend`.
+
+**Fix:** move the members into the final block, or remove `final` from it.
 
 ---
 
@@ -2235,6 +2533,49 @@ class D derives Base {
 
 `'in' needs an 'op in' on 'Plain' taking a 'i32'`. `x in y` calls the `op in` of `y`'s type that takes `x`. A type with none is rejected where the expression is written, in a generic class too: `v in self` in a method of `class <T> Bag` with no `op in` is SC066E at the definition, not at an instantiation.
 
+### SC066E: no operator for lane vector operands
+
+A [lane vector](https://www.kairolang.org/docs/language/lane-vectors/#operators) takes another operand of its own type. A scalar beside it is not broadcast (`'+' mixes '__builtin_f32x4' and 'f64': a scalar is not broadcast`; the fix-it wraps a number or a bool in `__builtin_simd_splat`), two different lane vector types are not converted (the fix-it adds ` as V`, parenthesising a compound operand), a shift count must be an integer or an integer lane vector of the same count and lane width, and `==` on a nullable lane vector has no `op ==`. The same rules apply to the operands of a `__builtin_simd_` form, also at an instance of a generic.
+
+### SC402E: a reserved lane name
+
+`'__builtin_f32x8' is a compiler builtin and cannot be declared`. Every `__builtin_<lane>x<N>` type spelling and every `__builtin_simd_` name is reserved in every file. The reserved prefix of SC017E is a different rule.
+
+### SC403W: a safe pointer compared with &null
+
+`p == &null` and `p != &null` where `p` is a safe `*T` (or `*const T`), with the `&null` on either side: a safe pointer never holds `&null`, so the test is always false (`==`) or always true (`!=`). A note points at the declaration of the pointer, where the fix-it adds `?` to a local, a parameter, a field or a function's return type.
+
+**Fix:** declare the pointer `*T?` when it may really be absent, and test it with `p?` or `p == &null`; delete the test when it never is. A pointer from C or C++ that has to be tested without a null check is cast first: `unsafe (p as unsafe *T) == &null`. Not reported: a `*T?`, an `unsafe *T`, an operand whose type depends on a generic parameter, and code in the standard and builtin libraries. `-Wno-nonnull-compare` or `-A SC403` turns the warning off. See [Safe pointers](https://www.kairolang.org/docs/language/pointers/#non-null-guarantee).
+
+
+### SC404E: a pointer difference over a zero-sized type
+
+`a pointer difference counts pointees, and 'unsafe *Marker' points to a zero-sized type, whose pointees all fit in no bytes: the count is unknowable; keep a count of the elements instead`. `p - q` divides the byte distance by the size of the pointee, and a zero-sized pointee has size 0. A generic function is checked once per instance. `p + n` and `p[i]` stay legal.
+
+```kairo
+struct Marker { }
+
+fn count(first: unsafe *Marker, last: unsafe *Marker) -> isize {
+    return unsafe (last - first)   // SC404E
+}
+```
+
+**Fix:** keep the number of elements beside the pointer; a slice does.
+
+### SC405W: an address comparison of two zero-sized objects
+
+`'&a == &b' may or may not be true and is unspecified: 'a' and 'b' are zero-sized, so they may share an address`. Either answer is correct, and it can differ between builds. Two fields of one record and two elements of one array are not reported.
+
+```kairo
+struct Marker { }
+
+fn same() -> bool {
+    var a: Marker
+    var b: Marker
+    return &a == &b   // SC405W
+}
+```
+
 ### SC182E: a value that cannot be copied or moved out
 
 <a id="sc182e-an-if-arm-that-cannot-be-moved-or-copied"></a>
@@ -2251,6 +2592,72 @@ A value is transferred by value (into a variable, a by-value parameter, a `retur
 - **A C++ body's copy.** A value passed to a C++ `const T&` whose template body copies it (`v.push_back(s)` with a `const` string) is SC182E at the argument when the program is built, with a note at the C++ function. Type checking alone does not report it.
 
 Fix it by borrowing the value (`const`, `*x`, `&x`), by copying it explicitly (`x.copy()`, where the type has a `copy` method), or by moving from a local that owns it.
+
+---
+
+## Names and Initialization
+
+### R078N: did you mean
+
+A name, type, member, selective-import name or import path that is not found is followed by a note naming the declaration it most likely means.
+
+```kairo
+fn f() -> i32 {
+    var count = 1
+    return coutn        // error R020E, note R078N: did you mean 'count'?
+}
+```
+
+A candidate is offered when it differs only in case or underscores, or is at most a third of the name's length in edits away (a swap of two neighbouring letters is one edit). Among candidates, a function whose parameters fit the call's argument count comes first, then the fewest edits, then the nearest scope. One clear winner carries a fix-it that replaces the name, and a note at its declaration. A tie lists up to three names and offers no fix-it. A near miss the file cannot see is named with the reason instead (a `priv` field, a file-private function); the private names of a library are never suggested. A declaration in a file of the program that this file reaches only through another file's import gets a fix-it that adds the `import`.
+
+### SC396E: use of an unavailable declaration
+
+The function, `eval` constant, enum variant or field is marked [`@unavailable("reason")`](https://www.kairolang.org/docs/language/attributes-builtin/#unavailable). Every use is this error: a call, a function value of it, a reference to the constant, the variant in an expression or a pattern, a read or write of the field. The message carries the reason, and a note points at the attribute. A use inside another `@unavailable` declaration is not reported.
+
+```kairo
+@unavailable("this target has no dup")
+fn dup(fd: i32) -> i32
+
+fn main() -> i32 { return dup(1) }   // error SC396E: 'dup' is unavailable: this target has no dup
+```
+
+**Fix:** use what the reason names, or define the declaration for the target where it is needed.
+
+### SC395E: init priority out of range
+
+`@init_priority(N)` with an `N` outside the program's range, 401 to 65534. Values from 102 to 399 are the libraries'.
+
+```kairo
+fn load() -> i32 { return 1 }
+
+@init_priority(300) var a = load()    // error SC395E
+@init_priority(500) var b = load()    // fine
+```
+
+**Fix:** use an `N` in range, or declare the globals in one file in the order they must run. See [`@init_priority`](https://www.kairolang.org/docs/language/attributes-builtin/#init_priority).
+
+### SC400E: `@always_inline` and `@no_inline` on one function
+
+A function carries one of them, on one declaration or across its declarations. The fix-it removes the second.
+
+### SC401E: an `@always_inline` function with a call that cannot be inlined
+
+Every call of the function is inlined, so every call must be one that can be. The message names the reason: no body (an `ffi` declaration, an interface requirement), `virtual` or `override`, a generator or `async` function, a body that other files cannot see (the function needs `inline`), a call path that returns to the function, or a use as a value.
+
+```kairo
+@always_inline
+fn fact(n: u64) -> u64 {
+    return if (n < 2) => (1) else => n * fact(n - 1)   // error SC401E: calls itself
+}
+```
+
+**Fix:** remove the attribute, or the cause: write the body, add `inline`, end the recursion, or call the function from a closure where a value is needed. See [`@always_inline`](https://www.kairolang.org/docs/language/attributes-builtin/#always_inline).
+
+### SC392E, SC392W: no crash handler on a target with no operating system
+
+A program on a target with no operating system and no os layer must define a `@crash_handler` (SC392E; the fix-it adds a stub). UEFI and x86 with no operating system have a default, `--freestanding` included, and an x86 program whose `main` can crash, raise a signal or run out of memory without a handler of its own gets SC392W: the default runs. A UEFI application enters at `efi_main`, which the check does not read. `--no-oslib` removes the default.
+
+**Fix:** define the handler, or silence the warning with `@no_warn(SC392W)` on the entry function. See [Allocation handlers](https://www.kairolang.org/docs/language/attributes-builtin/#program-handlers).
 
 ---
 
@@ -2309,6 +2716,703 @@ A well-formed flag with a value it cannot take: a bad boolean, enum, integer or 
 ### U023F: an output file could not be written
 
 Every output file written on request (statistics, time trace, import use, interface and dependency dumps, `--emit-ast-bin`) reports a failed write as U023. The fatal form is a failed `--emit-ast-bin` write.
+
+
+### U033E: --cpu-dispatch=runtime cannot be combined with --kernel-mode
+
+Runtime dispatch selects vector variants of a kernel when the program starts. A kernel-mode build emits no vector code and saves no vector state, so no variant above the baseline can run. The build is refused instead of silently made static.
+
+A note says why no variant can run in kernel mode and names the alternatives.
+
+**Fix:** Drop `--cpu-dispatch=runtime`, or use `--cpu-dispatch=static`.
+
+### U034W: --heaplib=kairo has no effect with a sanitizer
+
+A sanitizer runtime defines `malloc`, `free` and `operator new` itself, so the program's heap leaves them to it whatever `--heaplib` says. Kairo's own allocations stay on mimalloc.
+
+**Fix:** Drop `--heaplib=kairo`, or drop the sanitizer.
+
+### U035W: --lto has no effect for this target
+
+Link-time optimization is built only for ELF targets with an operating system and its C library. On any other target an explicit `--lto` builds as if it were not given.
+
+**Fix:** Drop `--lto`, or build for a target that supports it.
+
+### U036E: cannot read the current directory
+
+The process's working directory was removed or is not accessible, so relative paths have no base. The message names the directory when the shell still knows it.
+
+**Fix:** Change to an existing directory, or pass `--working-dir`.
+
+### U037W: --incremental-sema ignored because of --no-cache
+
+`--incremental-sema` asks for dependency records to be kept between runs. `--no-cache` bypasses every persistent cache, so the records are dropped and the run is a full check.
+
+**Fix:** Drop one of the two flags.
+
+### U038E: --incr-replay script or step failed
+
+`--incr-replay` replays a script of edits and checks. It stopped because an edit stands before the first `step`, a step failed to apply or to check, or the aside run failed. The message names the step and the reason.
+
+**Fix:** Correct the script the message names and run it again.
+
+---
+
+## C and C++ Imports
+
+### R090E: unsafe 'ffi' export beside a safe function of the same name
+
+An 'ffi' export has an unmangled name that a C or C++ caller spells without any Kairo qualification. When an unsafe export and a safe function share a name, a caller cannot tell which of the two a spelling means, because the safe/unsafe split exists only in Kairo. The unsafe export is rejected.
+
+A note points at the safe function of the same name.
+
+**Fix:** Rename the unsafe export, or drop the safe function of the same name.
+
+### R091E: a plain function has the signature of a C++ function a header declares
+
+A function declared in Kairo with the name and signature of a C++ function that an imported header declares in a namespace or class is a second declaration of that function, and a plain function cannot redeclare it. The declaration is rejected.
+
+A note points at the C++ declaration.
+
+**Fix:** Define the function with its qualified name, as in `fn ns::name(...)`, so the definition belongs to the C++ declaration, or give the Kairo function another name.
+
+### R092E: a C++ import would bind the name 'std'
+
+The name `std` is Kairo's standard library. Importing the C++ namespace `std` (or writing `as std` on any C++ import) would bind that name to something else, so it is rejected.
+
+```kairo
+ffi "c++" import "vector"
+
+import cxx::std              // error R092E
+import cxx::std as cstd      // ok
+```
+
+**Fix:** Import the C++ name under another name with `as`.
+
+### R093E: a C++ namespace imported with '*'
+
+A C++ namespace is open: any header can add names to it, and a glob over it would take each name once per header that opens it. A wildcard import of a C++ namespace is rejected.
+
+```kairo
+ffi "c++" import "vector"
+
+import cxx::std::*           // error R093E
+import cxx::std::{vector}    // ok
+```
+
+**Fix:** Name each item: `import cxx::std::{a, b}`.
+
+### R094E: a name defined twice by imported headers
+
+Two imported C or C++ headers define the same record or name. Every header a program imports is compiled into one translation unit, where two definitions are a redefinition even when their members agree. When the members differ the error is R073E instead.
+
+**Fix:** Import only one of the headers, put one of the definitions in a namespace, or give one of them a different name.
+
+### R095E: a C macro is not visible to the file
+
+`NAME!` reads the C macro `NAME` as the headers the file imports see it. The macro is not visible when the last of those headers to mention it undefines it, or when only a header the file does not import (or the compiler's predefined macros) defines it. The use is rejected.
+
+A note points at the definition or undefinition the file's headers do or do not reach.
+
+**Fix:** Import the header that defines the macro, or define the constant in Kairo.
+
+### R096E: a C macro cannot be used as an integer constant
+
+`NAME!` reads a C macro as an integer constant. A function-like macro, a macro whose body is empty, a string, floating or boolean value, an expression that overflows its C type or divides by zero, and a macro that expands one of those has no integer value, and the use is rejected. The message says which.
+
+A note points at the macro's definition.
+
+**Fix:** Use a macro whose body is an integer constant expression, or write the value in Kairo.
+
+### R097W: a C macro is redefined by a header the file does not import
+
+The macro's definition in the headers the file imports is the newest the file sees, but a header the file does not import redefines or undefines it later. A program that included that header would see another value. The use takes the definition the imported headers give.
+
+A note points at the redefinition and at the definition used.
+
+**Fix:** Import the header that redefines the macro if its value is the one meant, or use the constant under another name.
+
+### R120E: a toolchain library has no directory in this build
+
+The file imports a toolchain library (such as `os` or `sys`), but the build found no directory for it, so the import cannot resolve. The message names the library, the directory it looked for and the flag that supplies one.
+
+```kairo
+import os::env      // error R120E when no 'os' directory was found
+```
+
+**Fix:** Pass the flag the message names (for example `--os-dir=<dir>`), or install the toolchain with its library directory.
+
+---
+
+## Lane Forms and Target Features
+
+### SC420E: a lane of a vector has no address
+
+A lane vector keeps its lanes in a vector register, so `&v[i]` has no address to take. Only the vector as a whole has one.
+
+```kairo
+var v: __builtin_f32x4
+var p = &v[0]            // error: a lane of '__builtin_f32x4' has no address
+```
+
+**Fix:** Take `&v`, or copy the lane into a variable and take its address.
+
+### SC421E: lane count and element count differ
+
+A list literal that builds a lane vector, and the index list of `__builtin_simd_shuffle`, have exactly one element per lane. A list with more or fewer elements is refused.
+
+```kairo
+var v: __builtin_f32x4 = [1.0, 2.0, 3.0]    // error: 4 lanes; the literal has 3 elements
+```
+
+**Fix:** Write one element for each lane.
+
+### SC422E: a lane form does not take this type
+
+Every `__builtin_simd_` form takes a lane vector or mask type, and some take only a mask, only float lanes, only integer lanes or only signed lanes. A type outside that set, or a mask where the form is not defined for one, is refused. The type forms `__builtin_simd_lane<T>` and `__builtin_simd_mask<T>` take a lane vector or mask type in the same way.
+
+```kairo
+var i: __builtin_i32x4
+var r = __builtin_simd_sqrt(i)    // error: sqrt takes float lanes
+```
+
+**Fix:** Pass a type of the kind the form takes, or convert the operand first with `as`. A generic body can require `__builtin_simd_is_vector<V>()`.
+
+### SC423E: a lane type has no constructor
+
+A lane vector or mask is built from a list literal or with `__builtin_simd_splat`; the name of the type is not a constructor you can call.
+
+```kairo
+var v = __builtin_f32x4(1.0)     // error: '__builtin_f32x4' has no constructor
+```
+
+**Fix:** Write a list literal, or `__builtin_simd_splat<__builtin_f32x4>(x)`.
+
+### SC424E: a lane form takes another number of arguments
+
+Each `__builtin_simd_` form takes a fixed number of arguments and at most one type argument. A call with another number is refused.
+
+```kairo
+var r = __builtin_simd_fma(a, b)    // error: takes 3 arguments; found 2
+```
+
+**Fix:** Pass the arguments the form takes, and at most one type argument.
+
+### SC425E: a lane form is spelled the wrong way
+
+A lane form that takes a type argument is written with it (`__builtin_simd_min<V>(a, b)`), and the argument is a type, not a value. `__builtin_simd_lane` and `__builtin_simd_mask` are written with exactly one type argument: `__builtin_simd_lane<V>`.
+
+```kairo
+var r = __builtin_simd_splat<4>(x)    // error: '4' is a value, the form takes a type
+```
+
+**Fix:** Write the form as the note shows: add the type argument, or replace the value with a type.
+
+### SC426E: a lane form or lane type used as a value
+
+`__builtin_simd_lane<V>` and `__builtin_simd_mask<V>` name a type. They have no value, so reading one where a value is expected is refused. A builtin lane form such as `__builtin_simd_any` is only called, so it is refused as a value too.
+
+```kairo
+var x = __builtin_simd_lane<__builtin_f32x4>     // error: names a type
+```
+
+**Fix:** Use a type where a type goes, for example in a declaration, and call a form with its arguments.
+
+### SC427E: an operand of a lane form has the wrong type
+
+The operands of `select`, `lookup` and `shuffle` have fixed relations: the mask of `select` is the mask of the vectors, the index of `lookup` is an integer vector of the same lane count and width, and the result of `shuffle` has the lane type of its operands or is a mask of the same width. An operand that breaks the relation is refused.
+
+```kairo
+var r = __builtin_simd_select(m, a, b)    // error: 'm' is not the mask of 'a'
+```
+
+**Fix:** Pass operands of matching types, or convert them with `as`.
+
+### SC428E: shuffle indices are not a list literal
+
+`__builtin_simd_shuffle` reads its indices at compile time, so they are written as a list literal.
+
+```kairo
+var r = __builtin_simd_shuffle<R>(a, b, idx)    // error: write a list literal
+```
+
+**Fix:** Write the indices in place: `[0, 4, 1, 5]`. `__builtin_simd_lookup` takes run-time indices.
+
+### SC429E: shuffle index is out of range
+
+The operands of a shuffle have n lanes each, so an index is 0 to 2n - 1: the first n select from the first operand and the rest from the second.
+
+```kairo
+var r = __builtin_simd_shuffle<R>(a, b, [0, 8, 1, 2])    // error: index 8, operands have 4 lanes
+```
+
+**Fix:** Use an index inside the range.
+
+### SC430E: shuffle index is not a constant integer
+
+A shuffle index is an integer constant the compiler computes itself. A float, a run-time value and a call to an `eval fn` are refused.
+
+```kairo
+var r = __builtin_simd_shuffle<R>(a, b, [0, n, 1, 2])    // error: 'n' is a run-time value
+```
+
+**Fix:** Write an integer constant, or use `__builtin_simd_lookup`, which takes run-time indices.
+
+### SC439E: __builtin_bitcast of a mask
+
+A mask is not a bit pattern: its lane representation depends on the target. `__builtin_bitcast` therefore refuses a mask on either side.
+
+```kairo
+var r = __builtin_bitcast<__builtin_i32x4>(m)    // error
+```
+
+**Fix:** Convert the mask with `as`: `m as __builtin_i32x4`.
+
+### SC440E: __builtin_bitcast operands cannot be reinterpreted
+
+`__builtin_bitcast` reinterprets the bits of a value as another type, so both types must be trivially copyable and have the same size.
+
+```kairo
+var r = __builtin_bitcast<u32>(x_u64)    // error: 8 bytes and 4 bytes
+```
+
+**Fix:** Use types of one size, or convert with `as`.
+
+### SC463E: a lane-query name used as a type but not as a lane or mask form
+
+Only `__builtin_simd_lane<T>` and `__builtin_simd_mask<T>` name types. Every other `__builtin_simd_` form is a value operation and cannot be written where a type is expected.
+
+**Fix:** Call the form as a value, or name one of the two type forms.
+
+### SC485E: a lane vector or mask has no constant pattern
+
+`==` on lane vectors gives a mask, not a `bool`, so a lane vector or mask cannot be matched against a constant pattern.
+
+**Fix:** Compare with `==` and reduce the mask with `__builtin_simd_all` or `__builtin_simd_any`.
+
+### S115E: a file has one '@set_file_target'
+
+`@set_file_target` sets the target features of the whole file, so a file can carry only one. The note points at the first.
+
+```kairo
+@set_file_target("avx2")
+@set_file_target("fma")      // error S115E
+```
+
+**Fix:** Merge the features into one string: `@set_file_target("avx2,fma")`.
+
+### S116E: '@set_file_target' is not the first item of a file
+
+The file's target features decide what `defined!` and the file's conditional imports see, so the attribute must come before any declaration, import or statement. Only comments and blank lines may stand before it.
+
+```kairo
+import std::io
+@set_file_target("avx2")     // error S116E
+```
+
+**Fix:** Move the attribute to the top of the file, above everything but comments.
+
+### SC431E: declaration not allowed in a file with a file target
+
+`@set_file_target` builds every function of a file with a CPU level of its own. A declaration that is entered with no call that could check the CPU, or that runs before main (a global with a run-time initializer or a destructor, a static with either, `main`, an async function, a generator, a virtual method or override, a method that implements an interface requirement, a crash, OOM or signal handler), cannot be declared in such a file.
+
+```kairo
+@set_file_target("avx2")
+var g = compute()        // error: a global with a run-time initializer
+```
+
+**Fix:** Move the declaration to a file without `@set_file_target`.
+
+### SC432E: target feature missing from the wasm32 build level
+
+A WebAssembly module that contains an instruction its engine lacks does not load, whether the function is called or not. `@target` and `@set_file_target` therefore take only features the build's level already has on wasm32.
+
+```kairo
+// built with --target=wasm32-wasi
+@target("simd128")
+fn f() { }               // error on the baseline level: needs 'simd128'
+```
+
+**Fix:** Build with a level that includes the feature (`-mcpu=`), or drop the attribute.
+
+### SC433E: call needs target features its caller lacks
+
+A function built with extra target features runs only on a CPU that has them. Calling it from code without them could run the instruction on a CPU without it. A call inside `unsafe` is accepted, except a call to a function that is always inlined, or an implicit one (a constructor, destructor, copy or operator), which cannot be marked `unsafe`.
+
+```kairo
+// built with --mcpu baseline
+@target("avx2")
+fn k() { }
+fn f() { k() }           // error: 'f' is not built with 'avx2'
+```
+
+**Fix:** Check the CPU, then call it inside `unsafe`; or add `@target("...")` to the caller.
+
+### SC434E: function value drops target features
+
+A function value carries no target features, so taking a function built with extra features as a value would let code without them call it.
+
+```kairo
+// built with --mcpu baseline
+@target("avx2")
+fn k() { }
+fn f() { var p = k }     // error: drops 'avx2'
+```
+
+**Fix:** Take it inside `unsafe` after checking the CPU.
+
+### SC435E: function value passes a vector at the file level
+
+Code that calls through a function value passes lane vectors at the level the compile line names, which a `@set_file_target` line does not raise. A function built with a higher level, or a function type that takes a vector that level cannot pass, cannot become a function value.
+
+```kairo
+// built with --mcpu baseline
+@target("avx")
+fn k(v: __builtin_f32x8) -> f32 { return 0.0 }
+var p: fn (__builtin_f32x8) -> f32 = k    // error
+```
+
+**Fix:** Take the vector by pointer.
+
+### SC436E: lane vector passed by value across CPU levels
+
+A lane vector is passed in registers whose width depends on the CPU level. A call between two sides built at different levels, a function visible outside its file, or an imported function, that passes a vector by value would disagree with its caller on where the bytes are.
+
+```kairo
+// built with --mcpu baseline
+@target("avx")
+fn wide(v: __builtin_f32x8) { }
+fn f(v: __builtin_f32x8) { unsafe wide(v) }    // error: passed between 'wide' and 'f'
+```
+
+**Fix:** Pass the vector by pointer, mark the function `inline` or `priv`, or build both sides at one level.
+
+### SC437E: no vector registers to pass a lane vector
+
+A lane vector cannot be passed by value when the target has no vector registers enabled (`--kernel-mode`), or when the target passes no vector by value.
+
+```kairo
+fn f(v: __builtin_f32x4) { }    // error with --kernel-mode
+```
+
+**Fix:** Pass the vector by pointer.
+
+### SC438E: alignment of a lane vector depends on the CPU level
+
+On some targets a lane vector is aligned by the features its file is built with. A type that holds one, or a declaration that mentions it, shared by two files built at different levels would have two layouts.
+
+```kairo
+// on x86_64-apple-macosx; lib.k built with 'avx', main.k without
+// lib.k
+pub struct S { var v: __builtin_f32x8 }
+
+// main.k
+import self::lib
+fn f(s: *lib::S) { }               // error in main.k
+```
+
+**Fix:** Share a pointer and a length instead of the vector, or build both files at one level.
+
+### SC462E: redeclared with different target features
+
+Two declarations of one function carry different `@target` attributes. One function has one set of target features, so the redeclaration is rejected.
+
+**Fix:** Give both declarations the same `@target`, or none.
+
+### SC471E: address of a header function that exists only at the file's '@set_file_target' level
+
+A file with `@set_file_target` reads its imported headers at its own level, so a header can declare a function there that the compile line's level does not have, behind a feature macro:
+
+```c
+// fast.h
+#ifdef __AVX2__
+void sum_avx2(const float *p, unsigned long n);
+#endif
+```
+
+Calling such a function from the file works. Its address cannot be the same function anywhere else in the program, since no other level of the program declares it, so the file may not take it as a function value.
+
+```kairo
+@set_file_target("avx2")
+
+ffi "c" import "fast.h"
+
+pub fn pick() {
+    var p = sum_avx2                  // error: only this level declares 'sum_avx2'
+}
+```
+
+A note points at the header that declares the function only under a feature macro.
+
+**Fix:** Call the function directly, or wrap the call in a function of the file and take that function's value. A header can also declare the function at every level and leave only its body behind the macro.
+
+### SC472E: a header imported into a '@set_file_target' file runs code at load time
+
+The code of a file with `@set_file_target` is built with the line's CPU features, and nothing may run it before the program has checked that the CPU has them. A header function with a constructor or destructor attribute, or a header variable that is not `inline` and whose initialiser or destructor runs code, is compiled into every file that sees the header and runs when the program loads, before any check could run:
+
+```c
+// init.h
+static void setup(void) __attribute__((constructor));
+static void setup(void) { /* ... */ }
+```
+
+```kairo
+@set_file_target("avx2")
+
+ffi "c" import "init.h"           // error: 'init.h' runs 'setup' at load time
+
+pub fn f() { }
+```
+
+**Fix:** Import the header from a file without `@set_file_target`, and call the line file's functions from there. A header variable that must run code to start can be declared `inline`: its initialiser then runs once, at the compile line's level.
+
+### SC473E: a shared body names a header function that exists only at the file's '@set_file_target' level
+
+A file with `@set_file_target` reads its imported headers at its own level, so a header can declare a function there that the compile line's level does not have, behind a feature macro:
+
+```c
+// fast.h
+#ifdef __AVX2__
+float twice_avx2(float x);
+#endif
+```
+
+The file's own functions may call it. An `inline` function that calls it is built once, in the file's own object at the line's level, and every importer calls that one copy. Two kinds of body cannot be handled that way, since each file that uses them builds them again at its own level, where the header function does not exist:
+
+- a generic function, or a method of a generic type: each instance is built by the file
+  that uses it;
+- an `inline` function that takes or returns a lane vector by value in a form the compile
+  line's level passes differently (a 256-bit vector when the line adds `avx`): a caller
+  at the compile line's level cannot call the line's copy.
+
+```kairo
+@set_file_target("avx2")
+
+ffi "c" import "fast.h"
+
+pub fn <T> scale(x: T) -> f32 {
+    return twice_avx2(2.0)         // error: generic, and only this level declares 'twice_avx2'
+}
+```
+
+A note points at the header declaration only the line's level has, at the body that every user builds, and at the file's '@set_file_target' line.
+
+**Fix:** Move the call into a function of the file that is neither generic nor `inline`, and call that function from the generic or `inline` body. Pass a lane vector by pointer instead of by value. A header can also declare the function at every level and leave only its body behind the macro.
+
+---
+
+## Unsafe Calls and Operators
+
+### SC467E: an unsafe function called without the unsafe prefix
+
+A call that can only select unsafe functions must be written `unsafe f(...)`. An unsafe function does not run in a call that does not say so, even inside an `unsafe` scope.
+
+A note points at the unsafe candidates.
+
+**Fix:** Prefix the call with `unsafe`.
+
+### SC468E: operator syntax cannot call an unsafe operator
+
+An operator declared `unsafe` is not selected by operator syntax, not even in an `unsafe` scope, when no safe operator of the same form exists.
+
+A note points at the unsafe operator.
+
+**Fix:** Call it by name with the prefix: `unsafe x.op+(y)`.
+
+### SC469W: a call with a safe and an unsafe overload selects the safe one
+
+Inside an `unsafe` scope a call to a name with a safe and an unsafe overload, written without the `unsafe` prefix, selects the safe one. That is often not the one meant there.
+
+A note points at the unsafe overload.
+
+**Fix:** Prefix the call with `unsafe` to select the unsafe overload. A call that means the safe one can move out of the unsafe scope.
+
+### SC487W: an unsafe operator is not called by operator syntax
+
+Operator syntax never calls an unsafe operator, not even in an unsafe block or as `unsafe (a + b)`. The declaration looks usable as an operator but only the explicit `unsafe a.op+(b)` form calls it. A subscript is not reported: `unsafe v[i]` calls it.
+
+A note points at the safe operator of the same name that operator syntax calls.
+
+**Fix:** Call it as `unsafe a.op+(b)`, or as `a.op+(b)` inside an unsafe block, or declare the operator safe.
+
+---
+
+## Declarations, Initializers and Lifetimes
+
+### SC460E: 'offsetof' on a type parameter
+
+`offsetof` reads the layout of a type, and a type parameter has none until it is instantiated. A path that starts at a type parameter is rejected.
+
+**Fix:** Take the offset in a context where the type is concrete, or bound the generic so its layout does not matter to the caller.
+
+### SC461E: 'offsetof' path passes through a nullable, pointer or payload
+
+Each step of an `offsetof` path must stay inside one object. A step through a pointer (in the type form), a nullable, or the payload of an enum is not at a fixed place in the object, so no offset exists.
+
+**Fix:** Take the offset of the pointer or nullable field itself, or start a new `offsetof` at the pointee.
+
+### SC441E: offset of a zero-sized field in a record the compiler cannot lay out
+
+`offsetof S.f` is a constant the compiler computes from the record's layout. A zero-sized field's offset is where the layout rule puts it, which is also where its address is (`&s.f` is the address of `s` plus `offsetof S.f`). The compiler cannot compute that offset for a class with a base or a virtual method, or for a record with a field whose type's layout it does not know (a C or C++ record it imported).
+
+```kairo
+ffi "c" import "time.h"
+struct Marker { }
+struct Stamp { var t: tm; var m: Marker }
+var k = offsetof Stamp.m      // error: the layout of 'tm' is not known here
+```
+
+A note points at the zero-sized field whose offset was asked for.
+
+**Fix:** Take the offset through an object: `offsetof s.m` is the field's address, and subtracting the object's address gives the offset at run time.
+
+### SC442E: field after a parameter-typed field zero-sized and over-aligned in this instance
+
+A zero-sized field's offset is the offset so far rounded up to its alignment, and the next field follows from there. The backend does not move a field for a zero-sized one before it, so the compiler gives that field the alignment that puts it in place. A generic record has one definition for every instance, so this works only where the fields before it are zero-sized in every instance (`[T; 0]`, a zero-sized record). A field typed by a parameter may be zero-sized and aligned above 1 in one instance and hold bytes in another, where no one alignment for the next field is right in both: the instance where it is zero-sized and moves the next field is refused, where it is used.
+
+```kairo
+struct Al0 { var z: [u64; 0] }                 // zero-sized, aligned to 8
+struct <T> M { var x: u8; var m: T; var y: u8 }
+var a = M<Al0> { x: 1, y: 2 }                  // error at 'M<Al0>': 'y' is at offset 8
+var b = M<u64> { x: 1, y: 2 }                  // fine
+```
+
+A note points at the zero-sized field before the misplaced field, and says its alignment.
+
+**Fix:** Put the parameter-typed field last, or give the field after it that alignment (`@align(8)` above).
+
+### SC443E: '@overlap' on a field that is not zero-sized
+
+`@overlap` marks a zero-sized field that shares storage with the next field. The layout already gives every zero-sized field no byte of its own, so on such a field the attribute states what the layout does and changes nothing. It never moves a field that takes bytes: on a field with a size, or one that is zero-sized only in some instances of a generic record, it is an error.
+
+```kairo
+struct Marker { }
+struct R {
+    @overlap var m: Marker    // ok: 'm' is zero-sized
+    @overlap var x: u32       // error: 'x' has size 4
+}
+```
+
+A note points at the field the attribute is on.
+
+**Fix:** Remove `@overlap` from the field.
+
+### SC466E: a partial specialization never names one of its generic parameters
+
+Every generic parameter of a partial specialization must appear in its pattern, directly or inside another argument, so an argument list can bind it. A parameter the pattern never names is never deduced and the specialization would never be selected.
+
+A note points at the pattern that binds nothing to the parameter.
+
+**Fix:** Name the parameter in the pattern, or remove it.
+
+### SC480E: an initializer field cannot run in the order written
+
+Initializer fields run in the order they are written. A field whose type cannot be moved is built in place in its slot, and so is a field whose type is known only per instance of a generic body, so it cannot be hoisted ahead of the fields declared before it. When such a field is written ahead of a field declared earlier, the written order cannot be kept: this field and the ones after it run in declaration order instead, and an expression with a side effect would run out of the order it was written in. This is an error rather than a silent reorder.
+
+A note points at the field written before it that is declared after it, or at a specialization that declares the fields in another order.
+
+**Fix:** Write the fields in declaration order, or initialize a local with the value first: a local is built in the order written.
+
+### SC481E: a union field is not trivially copyable
+
+A union stores one field at a time and does not track which one is live, so it cannot run the copy or the destructor of a field. Every field of a union has a type whose copy and destruction run no code. A field of an enum with payloads has the same problem for the same reason.
+
+```kairo
+union Bad { var text: string; var n: i32 }    // error: 'string' is not trivially copyable
+```
+
+**Fix:** Store a pointer to the value, a plain data type, or a tagged enum with payloads, which tracks the live variant.
+
+### SC482W: a panic payload is wider than a register return
+
+The error type of a panic set is returned beside a tag word. A payload of 8 bytes or less fits the registers of a return; a wider one makes every function whose panic set holds it return through memory, which costs on every call.
+
+**Fix:** Keep the bulky part of the error type behind a pointer so the type is 8 bytes or less.
+
+### SC483E: offsetof of a non-public field at namespace scope
+
+At namespace scope a use of `offsetof` is folded before the record's layout is known, and the layout of a record is only decided in code that can see the field. A field that is not public cannot be named from there.
+
+**Fix:** Take the offset inside a function, or make the field `pub`.
+
+### SC484E: a generator or slice borrows storage that dies first
+
+A generator or slice that captures or views a local, a parameter or a temporary by pointer holds an address that stops being valid when that object is destroyed: at the end of its statement for a temporary, at the end of its block for a local, when the function returns for a parameter. Returning it, storing it to something that lives longer, or keeping it past that point is an error.
+
+**Fix:** Move or copy the borrowed value into the generator, or keep the value alive for as long as the generator is used.
+
+### SC486E: a value that cannot be destroyed is held by value
+
+A variable, field, parameter, return value or temporary of a type whose destructor is deleted or not accessible is an error: its scope end has no way to destroy it. The same holds for a constructor of a type with a part that cannot be destroyed, because the constructor must destroy every part it has built when it fails. The message names the reason the type cannot be destroyed.
+
+**Fix:** Hold the value through a pointer, or give the type a destructor that can be called.
+
+### SC488W: a bodiless declaration differs from its definition only in nullability or const
+
+A function declared without a body and defined nowhere in the file, whose definition differs from it only in pointer nullability or `const`, is another overload. A call that selects the declaration has nothing to link to.
+
+A note points at the definition whose parameters the declaration should take.
+
+**Fix:** Declare it with exactly the parameter types of the definition.
+
+### SC489E: a field is given twice in an initializer
+
+An initializer gives each field of the record once. A variant's payload field given twice is SC131.
+
+```kairo
+struct S { var t: i32 }
+var s = S { t: 1, t: 2 }       // error: field 't' of 'S' is given twice
+```
+
+A note points at the first place the field was given.
+
+**Fix:** Remove one of the two.
+
+### SC490W: a float literal rounds to zero
+
+A literal whose magnitude is below the smallest value of its type rounds to 0.0, so the program does not hold the number it spells.
+
+**Fix:** Write the number in a wider type, or write 0.0 if zero was meant.
+
+### SC491E: a conversion of a temporary would outlive it
+
+A conversion that takes a pointer or view into its operand, applied to a temporary, gives a value that refers to storage destroyed at the end of the statement.
+
+**Fix:** Bind the temporary to a `var` first and convert that; the pointer or view stays valid while the `var` lives.
+
+### SC493E: a function is used where a value is expected
+
+A name that is a function, or a variable that holds one, is written where its result is wanted, without the call.
+
+```kairo
+fn ready() -> bool { return true }
+if ready { }          // error: 'ready' is a function; did you mean to call it?
+```
+
+**Fix:** Add the parentheses and arguments of the call.
+
+### SC495W: an attribute has no effect on a record with ffi linkage
+
+A record declared with ffi linkage stores its fields in declaration order, so an attribute that reorders them does nothing.
+
+**Fix:** Remove the attribute.
+
+### SC496E: a function is used but no file defines it
+
+A use needs the body of the function at compile time: an `eval` function is evaluated from its body, and an instance of a generic function or a member template is made from its body. No file in the build defines it, and no specialization covers the use.
+
+**Fix:** Define the function in a file the program imports.
+
+### S117E: 'assert static' is not a statement
+
+A compile-time assertion is spelled `eval assert`. `assert static` is not a spelling of it. The compiler parses the line as `eval assert` so later errors do not cascade.
+
+```kairo
+assert static sizeof u32 == 4     // error S117E
+eval assert sizeof u32 == 4       // fine
+```
+
+**Fix:** Apply the fix-it, or write `eval assert`.
 
 ---
 

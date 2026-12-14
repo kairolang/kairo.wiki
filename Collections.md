@@ -13,7 +13,7 @@ Maps and sets are heap-allocated. Vectors, maps and sets are move-only, as is `s
 
 ## Arrays `[T; N]`
 
-A contiguous block of `N` elements stored inline (in the local, the enclosing struct, or the enclosing array). `N` must be a compile-time constant.
+A contiguous block of `N` elements stored inline (in the local, the enclosing struct, or the enclosing array). `N` is a compile-time constant; a length that is a value computed when the program runs makes a [runtime-sized array](#runtime-sized-arrays).
 
 ```kairo
 var rgb: [u8; 3] = [255, 128, 0]
@@ -22,6 +22,8 @@ rgb[0] = 10
 ```
 
 An array is **not a value type**. It cannot be copied, assigned, passed by value, or returned. It can be a local, a field, or an element of another array; it can be viewed by a slice, pointed to, and passed as a `const` or [`@inout` parameter](https://www.kairolang.org/docs/language/functions-parameter-modes/). Each of the following is a compile error, and each diagnostic names the fix: The same error (SC045E) is reported at a call that passes an array to a generic parameter taken by value (`fn <T> f(a: T)`). A constant index outside `0..N-1` is a compile error (SC291E). A generic function that copies its `T` cannot be called with a fixed array (SC083E at the call). A vector, set or map literal of copyable elements copies them; a vector literal of move-only elements moves them in.
+
+A fixed array is a valid type argument and a valid pointee: `[[i32; 4]]`, `{string: [u8; 16]}`, `Box<[i32; 2]>` and `*[i32; 2]` all work, and the array stays inline in its owner. The array itself is still not a value type, so a function that takes or returns one by value is still an error (SC044E at a return).
 
 ```kairo
 var a = [1, 2, 3]              // [i32; 3]
@@ -46,7 +48,7 @@ sum(a)       // 6
 zero(&a)     // a is now [0, 0, 0]
 ```
 
-There is no repeat literal: `[0; 256]` is a syntax error (S054E). Declare the array and set every element with `fill`, or use a vector, `[i32]::filled(256, 0)`:
+`[x; n]` is a repeat literal: it builds `n` elements, each the expression `x`, evaluated once per element, so `[0; 256]` is an array of 256 zeros and `[make(); 3]` calls `make` three times. An element that is a place (a variable or a field) is copied, so its type must be `Copyable` (SC408E). `fill` and a vector's `filled` do the same:
 
 ```kairo
 var a: [i32; 256]
@@ -61,7 +63,7 @@ var a = [1, 2, 3, 4]
 var mid = a[1..3]    // [i32;] viewing a[1] and a[2]
 ```
 
-An array has the members of its slice, with the same names and results as a slice and a vector: `size()`, `is_empty()`, `get`, `at`, `first`, `last`, `contains`, `sort`, `reverse`, `fill` and the rest. `a.m(args)` means `a[0..].m(args)`, so a member that changes elements changes the array. `size()` is a compile-time constant. A member that changes the length (`push`, `insert`) does not exist on an array, and the error says the array has a fixed size. A `const` array has only the members that read. The pointer accessor is `data()` / `data_mut()`, as on a slice. Inside a generic function `[T; 4]` has the same members and operators as a concrete array; `==`, `!=` and `in` compare elements and need `T` bounded by `Eq` (R051E without it). An array is `Eq` when its element type is: `==` and `!=` compare element by element at every depth, so arrays of arrays compare and an array meets an `impl Eq` bound. An array whose element is not `Eq` is not `Eq` either (SC162E). The members of an array are also reached through `?.` and `?->` on a nullable: `h?->items.size()` is null when `h` is.
+An array has the members of its slice, with the same names and results as a slice and a vector: `size()`, `is_empty()`, `get`, `at`, `first`, `last`, `contains`, `sort`, `reverse`, `fill` and the rest. `a.m(args)` means `a[0..].m(args)`, so a member that changes elements changes the array. `size()` is a compile-time constant for a fixed array, and the length read when the declaration ran for a runtime-sized one. A member that changes the length (`push`, `insert`) does not exist on an array, and the error says the array has a fixed size. A `const` array has only the members that read. The pointer accessor is `data()` / `data_mut()`, as on a slice. Inside a generic function `[T; 4]` has the same members and operators as a concrete array; `==`, `!=` and `in` compare elements and need `T` bounded by `Eq` (R051E without it). An array is `Eq` when its element type is: `==` and `!=` compare element by element at every depth, so arrays of arrays compare and an array meets an `impl Eq` bound. An array whose element is not `Eq` is not `Eq` either (SC162E). The members of an array are also reached through `?.` and `?->` on a nullable: `h?->items.size()` is null when `h` is.
 
 ```kairo
 var a: [i32; 3] = [3, 1, 2]
@@ -69,6 +71,47 @@ a.sort()               // a is [1, 2, 3]
 a.size()               // 3
 a.push(4)              // error: no member 'push' in '[i32; 3]': an array has a fixed size
 ```
+
+## Runtime-sized arrays
+
+An array whose length is a value computed when the program runs is a runtime-sized array: `[T; n]` where `n` is a variable, a parameter or a call of a function that is not `eval`. The length is read once, when the declaration runs, and converted to `usize`; a negative length stops the program. `a.size()` is that length, and every index is checked against it. The array lives in the stack frame when it fits and on the heap when it does not, and is released at the end of its scope either way. An array fits when it is at most 256 KiB and leaves 64 KiB of the thread's stack free (on a target whose stack is a constant below 1 MiB, a quarter of the stack and an eighth); the stack of a hosted main thread counts as the smaller of its real size and 8 MiB, and a thread whose limit is unknown uses the heap. The heap path takes the memory from the scoped allocator in effect, else the global one. A failed allocation calls `@oom_handler`, which retries on the same allocator when it returns true, and ends in the crash path otherwise. Hosted programs on Linux (glibc and musl), macOS and Windows use the stack on every thread; the BSDs and WASI use the heap.
+
+```kairo
+fn sum_of_squares(n: usize) -> u64 {
+    var a = [0u64; n]
+    for i in 0..a.size() {
+        a[i] = (i * i) as u64
+    }
+
+    var total: u64 = 0
+    for x in a {
+        total += x
+    }
+
+    return total
+}
+```
+
+A runtime-sized array can be a local, a parameter taken by `const` or `@inout`, a global, a `static` or a `thread` variable declared by its length (`var g: [u8; n]`), or an element of another array (`[[T; n]; m]`). Like a fixed array it is not a value: it cannot be copied, assigned, passed by value or returned. It cannot be a generic argument, a tuple member, a nullable, an element of a vector, map or set, or the target of a pointer; hold a slice `[T;]` instead, which a runtime-sized array converts to with no copy. `sizeof a` is the length times the element size, read at run time.
+
+A parameter's length can name the parameters before it. A fixed or a runtime-sized array binds to it, and the length is checked when the function is entered:
+
+```kairo
+fn sum(n: usize, const a: [i32; n]) -> i32 {
+    var total = 0
+    for i in 0..n {
+        total += a[i]
+    }
+
+    return total
+}
+```
+
+A fixed array and a runtime-sized array never bind to each other without `as`, which compares the lengths and throws `ArraySizeError` when they differ.
+
+A length that is a `const` name (`const C = 4`) also gives a runtime-sized array, with a warning (SC406W) and a fix-it that declares the constant `eval` for a fixed array. See [Runtime-sized array errors](https://www.kairolang.org/docs/language/diagnostics/#runtime-sized-arrays).
+
+---
 
 ## Slices `[T;]`
 
@@ -90,7 +133,7 @@ total(a)                       // a viewed as [i32;]
 
 ## Vectors `[T]`
 
-A growable, owning, contiguous array. Layout: two words, a pointer and a length (the capacity is stored in the heap block before the first element). A vector owns its elements on the heap.
+A growable, owning, contiguous array. Layout: two words, a pointer and a length (the capacity is stored in the heap block before the first element). A vector owns its elements. They live in a heap block, except that with optimisation on, a vector that never leaves its function may keep its first, small block in the function's stack frame; it moves to the heap when it outgrows that block. Size, capacity, growth and destruction behave the same either way.
 
 ```kairo
 var nums: [i32] = [1, 2, 3]
@@ -177,7 +220,7 @@ var t = S{ xs: [1, 2] }        // compile error: stored in a field
 The fix is the same in every case: use `[T]` so the elements are owned, or bind the literal to a `var` first and use that.
 
 > [!WARNING]
-> A slice literal or a temporary vector passed to a function that stores the slice is an error (SC001E) when the function's own body stores it, directly, through a local or through another call. A store the compiler does not follow is not caught: a call through a function value, a virtual method or a closure, a function from a precompiled library, or an element pushed into a container the callee reaches.
+> A slice literal or a temporary vector passed to a function that stores the slice is an error (SC484E) when the function's own body stores it, directly, through a local or through another call. A store the compiler does not follow is not caught: a call through a function value, a virtual method or a closure, a function from a precompiled library, or an element pushed into a container the callee reaches.
 
 ### Slices in fields
 
@@ -232,7 +275,7 @@ var point: (f64, f64) = (1.0, 2.0)
 var record: (i32, string, bool) = (42, "Answer", true)
 ```
 
-A tuple has no `==`: comparing two tuples is an error (SC066E, ``no 'op ==' on '(i32, i32)'``). Compare the elements one by one, or use a struct that declares its own `op ==`. A tuple literal takes the tuple type its target asks for, element by element, an argument included: `f((null, 2))` with `f(t: (i32?, i32))`.
+Two tuples of the same type compare with `==` and `!=`, element by element from the first, at any size. A tuple is Eq and Hash where every element is, so it can be the element of `x in v`, a set element or a map key. A tuple with an element that is not Eq, such as a struct with no `op ==`, is SC162E, which names that element. A comparison of tuples whose elements are all primitives (nested tuples of them included) is evaluable at compile time. A tuple literal takes the tuple type its target asks for, element by element, an argument included: `f((null, 2))` with `f(t: (i32?, i32))`.
 
 ## Function Pointers `fn (T1, T2, ...) -> R`
 

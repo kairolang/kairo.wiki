@@ -12,7 +12,7 @@ var count: i32? = null           // explicitly null
 
 `null` is a real value: the one constant of the empty type `null_t`. `Null<T>` has exactly two constructors, one from `null_t` and one from `T`, and every implicit conversion to `T?` is one of them: `var c: i32? = 5` constructs from the `i32`, `= null` from the `null_t`. A bare `null` is only ever a nullable's null: it never converts to a pointer, so `var p: unsafe *i32 = null` is a compile error. The null raw pointer is spelled `&null` (see [Pointers and nullability](#pointers-and-nullability)).
 
-The storage depends on `T`. A nullable [safe pointer](#pointers-and-nullability) is the pointer itself, the same size, with `0x0` meaning null. A nullable closed [enum](https://www.kairolang.org/docs/language/enums-plain/#closed-and-open-enums) is the enum itself, with a value it does not declare meaning null. Every other `T?` stores the value and a presence flag, so `bool?` is two bytes; a one-byte `bool?` is planned ([Status](https://www.kairolang.org/docs/status/#not-compiled-yet)). `Null` is not writable as a type name in Kairo; the `?` suffix is the only spelling (see [Type System](https://www.kairolang.org/docs/language/type-system/#nullable-types-in-the-type-system)). From C++ it is `::builtin::Null<T>`; see [Using Kairo in C++](https://www.kairolang.org/docs/language/c-cpp-exposing/#nullables-across-the-boundary).
+The storage depends on `T`. A nullable [safe pointer](#pointers-and-nullability) is the pointer itself, the same size, with `0x0` meaning null. A nullable closed [enum](https://www.kairolang.org/docs/language/enums-plain/#closed-and-open-enums) is the enum itself, with a value it does not declare meaning null, when its underlying type has a value to spare: `Direction?` is one byte for four variants, and `Full?` is two for an enum whose values run from 0 to 255. Every other `T?` stores the value and a presence flag, so `bool?` is two bytes, and `T?` of a zero-sized `T` is one byte, the flag alone; a one-byte `bool?` is planned ([Status](https://www.kairolang.org/docs/status/#not-compiled-yet)). `Null` is not writable as a type name in Kairo; the `?` suffix is the only spelling (see [Type System](https://www.kairolang.org/docs/language/type-system/#nullable-types-in-the-type-system)). From C++ it is `::builtin::Null<T>`; see [Using Kairo in C++](https://www.kairolang.org/docs/language/c-cpp-exposing/#nullables-across-the-boundary).
 
 ### Shorthand declaration
 
@@ -286,6 +286,8 @@ var name = get_name() ?? "anonymous"       // string
 var host? = env_host() ?? config_host()    // string?: config_host() -> string?
 var port = env_port() ?? file_port() ?? 80 // i32
 ```
+
+When the result of `??` is only read, as in `(user.nick ?? user.name).size()` or `(user?.name ?? "").size()`, nothing is moved or copied: the expression is the value it picks, where it is. Binding the result or passing it by value takes the value, which a move-only field cannot give up; write `.copy()` there.
 
 ### Null-aware equality (`===`)
 

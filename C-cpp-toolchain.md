@@ -137,7 +137,7 @@ A `--target` build ignores all of them.
 
 #### C++ libraries from the host
 
-Kairo links its own libc++. A host C++ library built against GCC's libstdc++ is not ABI-compatible with it wherever `std::` types cross the boundary (`std::string`, containers, exceptions). Host C libraries are fine. For a C++ library, build it with the toolchain (`kcc`) or use its C API.
+Kairo links its own libc++. A host C++ library built against GCC's libstdc++ is not ABI-compatible with it wherever `std::` types cross the boundary (`std::string`, containers, exceptions), and the link fails (linker error L002E). Host C libraries are fine. For a C++ library, build it with the toolchain (`kcc`) or use its C API.
 
 > [!NOTE]
 > Cross-compiling to a GCC or MSVC target does not mean invoking GCC or MSVC. `kairo` and `kcc` produce object code for those platforms' ABIs directly, using the bundled LLVM and the curated sysroot.
@@ -172,7 +172,7 @@ A template instance used on both sides is instantiated by each, and the linker k
 
 ### Incremental compilation
 
-With `--cache-dir <dir>` (`-Xkairo --cache-dir=<dir>` through `kcc`), `kairo` reuses the object of every Kairo file whose compiled form has not changed since an earlier run against the same directory. Without it nothing is cached and every run is a full build.
+`kairo` reuses the object of every Kairo file whose compiled form has not changed since an earlier build. The objects are kept in the per-user cache directory (`KAIRO_CACHE_DIR`, else the platform's user cache), so a plain build reuses the library objects (`builtin`, `std`, `os`) earlier builds of any program stored, and `kairo` and `kcc` of one build share them. `--cache-dir <dir>` (`-Xkairo --cache-dir=<dir>` through `kcc`) keeps the objects, and the rest of the cache, in `<dir>` instead. `KAIRO_OBJECT_STORE=<dir>` moves only the objects there; `--cache-dir` takes precedence over it. `--no-cache`, or `KAIRO_NO_CACHE=1`, reads and writes no store, and every run is a full build.
 
 ```sh
 kairo main.k -o main --cache-dir build/cache   # first run: every file compiled
@@ -184,11 +184,13 @@ The unit is one file. Every run still parses and type-checks the whole program; 
 - Editing the body of an ordinary function recompiles only its own file.
 - Changing something an importer compiles against recompiles the file and the importers that use it: a signature, a default argument, a generic or `inline` body, a class's layout (private fields included), or a fact the compiler inferred from a body, such as a function's purity. A declaration no importer uses recompiles nobody else.
 - Editing a C or C++ header the program imports recompiles every Kairo file of the program.
-- Anything that changes objects recompiles everything: another compiler build, another target, or an option that reaches code generation (`-O`, `-g`, `-D`, `-f` flags, sanitizers). `-A`, a Kairo-only `-W`, `--error-format` and link options (`-l`, `-L`, `--rpath`, `--static`) recompile nothing. For now a `-W` that reaches code generation (`-Wall`, say) recompiles everything too, because a reused object must report the same warnings and those are not stored yet.
+- Anything that changes objects recompiles everything: another compiler build (every tool of one build, `kairo` and `kcc` alike, shares a store; any other build never reads it), another target, or an option that reaches code generation (`-O`, `-g`, `-D`, `-f` flags, sanitizers). `-A`, a Kairo-only `-W`, `--error-format` and link options (`-l`, `-L`, `--rpath`, `--static`) recompile nothing. For now a `-W` that reaches code generation (`-Wall`, say) recompiles everything too, because a reused object must report the same warnings and those are not stored yet.
 
 A reused file still reports its warnings: type checking runs every time, and the compiler's own code-generation warnings are produced again. A file that produces a warning is never stored, so it is compiled, and warns, on every run.
 
-Each object carries its cache key in a section the linker drops (`.kairo.cache` on ELF, `__KAIRO,__cache` on Mach-O, `.kcache` on COFF), so the linked program is byte-identical to a clean build's. Without `-g` the key holds no path of the machine, so a cache directory can be copied to another checkout or machine and is used wherever the keys match. An object whose record is missing, damaged or names another key is never used: the file is compiled again and the entry replaced. Builds with different options or targets keep their objects side by side under `<dir>/kairo-cache-v<N>/`.
+Each object carries its cache key in a section the linker drops (`.kairo.cache` on ELF, `__KAIRO,__cache` on Mach-O, `.kcache` on COFF), so the linked program is byte-identical to a clean build's. A stored object also ends in its length and hash, and one whose bytes differ is never used. Without `-g` the key of a `--cache-dir` store holds no path of the machine, so that directory can be copied to another checkout or machine and is used wherever the keys match. The per-user store is shared by every project you build, so it keys each header of your own by its whole path (an object that spells `__FILE__` in an included header stays right in another checkout); headers of the toolchain and the system are keyed by name and content. A file-valued compiler flag (`--pass-plugin`, a sanitizer list, a profile file) is keyed by the file's content. An object whose record is missing, damaged or names another key is never used: the file is compiled again and the entry replaced.
+
+An object whose compile expanded `__DATE__`, `__TIME__` or `__TIMESTAMP__` holds when it was built, so it is neither reused nor stored unless `--source-date-epoch` fixes the time. A hit refreshes the entry; an entry unused for 30 days is removed, and past 2 GiB of objects the least recently used go first. Builds with different options or targets keep their objects side by side under `<dir>/kairo-cache-v<N>/` in either store.
 
 On a terminal, a build shows one status line, such as `[codegen 41/338, 297 reused] Sema/Type/CallTyping.k  0:09`, that disappears before any diagnostic prints. `--progress=never` turns it off; `--progress=lines` prints one `@progress phase=sema done=212 total=338 file=...` line per finished file instead, for a script to read. The default, `auto`, shows the line whenever stderr is a terminal (unless `TERM` is `dumb`), and never when output is piped or redirected.
 
@@ -201,8 +203,8 @@ On a terminal, a build shows one status line, such as `[codegen 41/338, 297 reus
 | `--progress=auto\|always\|never\|lines` | the status line described above; `auto` (default) only on a terminal |
 | `--sema-threads=N` | threads that type-check import groups in parallel; 0 (default) follows `--threads`, 1 runs one at a time |
 | `--codegen-threads=N` | threads of the per-file compiles; 0 (default) follows `--threads`, never more than the file count |
-| `--interface-pch=auto\|on\|off` | share one precompiled copy of the Kairo interfaces between files; `auto` (default) builds it only for larger programs |
-| `--cache-dir <dir>`, `--force-recompile` | [incremental compilation](#incremental-compilation) |
+| `--interface-pch=auto\|on\|off` | share one precompiled copy of the Kairo interfaces between files; `auto` (default) builds it for the program's own files only when they are larger; the library's files always use theirs |
+| `--cache-dir <dir>`, `--no-cache`, `--force-recompile` | [incremental compilation](#incremental-compilation) |
 | `-Wconst-self` | opt-in lint: a method that never mutates `self` should be declared `const self` (with a fix-it) |
 | `-Wfield-order` | opt-in: OPT003W on every record whose declared order wastes padding, including those the compiler stores in a better order |
 | `--help-hidden` | also list internal and not-yet-implemented flags |
@@ -227,7 +229,7 @@ The final link needs Kairo's builtin library and runtime, which `kcc` supplies. 
 
 ## Compiler Flags Across the Boundary
 
-Kairo's flags and Clang's flags are not the same set. `kcc` translates a Clang option into the Kairo flag when Kairo has one (`-O2`, `-g`, `-fno-exceptions`, `-fstack-protector-strong`, `--target`), and any other option reaches the C and C++ compiles as given, never the link. `-Xkairo <word>` and `--cxx-flags=<flag>` say which side a word is for.
+Kairo's flags and Clang's flags are not the same set. `kcc` translates a Clang option into the Kairo flag when Kairo has one (`-O2`, `-g`, `-fno-exceptions`, `-fstack-protector-strong`, `--target`), and any other option reaches the C and C++ compiles as given, never the link. A few options are the exception and also reach Kairo's own code; they are listed below. `-Xkairo <word>` and `--cxx-flags=<flag>` say which side a word is for.
 
 ```sh
 kcc main.cpp -fstack-protector-strong     # -> --stack-protector=strong, for both sides
@@ -267,9 +269,13 @@ Without `--tls-model`, each `thread` global gets a TLS model of its own. Builtin
 
 ### No passthrough with `--`
 
+Some Clang options change the code Kairo generates as well, and these reach Kairo's own code too: the relocation model (`-fPIC`, `-fpic`, `-fPIE`, `-fpie` and their `-fno-` forms), `-fsanitize=...` and `-fno-sanitize...`, `-fopenmp...` and `-fno-openmp`, `-fno-builtin...`, and `-mmcu`. `-ffreestanding` gives Kairo code `-fno-builtin`. A build that links no C library, on a target with no os layer standing in for one, compiles Kairo code with `-fno-builtin` as well, so a byte loop never becomes a call to `strlen` or `memcpy`.
+
 `kairo` has no raw Clang passthrough. After a bare `--`, every word is an input file, so `kairo main.k -- -ftls-model=initial-exec` is an error that names the Kairo spelling. To pass a Clang flag to the C and C++ inputs alone, use `--cxx-flags=<flag>` (repeatable). Kairo's own code never sees those flags.
 
-A `kcc` link with no Kairo code (no `.k` input, no `#include` of a `.k`, no Kairo object) is linked exactly as clang links it, without the Kairo runtime.
+A `kcc` link with no Kairo code (no `.k` input, no `#include` of a `.k`, no Kairo object) is linked exactly as clang links it, without the Kairo runtime, except that an ELF executable linked with no start code, no C library and no shared library (`-nostdlib`) links static and names no dynamic linker; `--dynamic-linker=<path>` or a library to link (`-l...`) keeps a dynamic link.
+
+A `-nostdlib` or `-nostartfiles` executable names no entry, as clang's does: the linker's default (`_start`) is the entry, and `-e <symbol>` names another. Kairo code in such an executable enters at `_start`.
 
 ## See also
 

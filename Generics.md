@@ -13,7 +13,7 @@ Deduction matches a parameter's type as written: `fn <T> f(p: *T?)` deduces noth
 
 `T` keeps the `const` of what it is deduced from: `[T;]` from a `[const u64;]` and `*T` from a `*const i64` make `T` `const u64` / `const i64`. A function that only reads its `T` takes such an argument. One that writes a `T` place (assigns it, `++`/`--`, `&s[i]` on a slice, passes it `@inout`) is an error at that argument (SC071E), with a note at the write. Pass a mutable view or pointer, or declare the parameter `[const T;]` / `*const T` and only read it.
 
-An f-string is the exception: a hole on a value whose type only the instantiation knows (a `T`, or a member reached through one) is formatted per instance, with the same rules as a concrete value (builtin types, strings, pointers, plain enums, `repr()`, an `op as` to `string`, declared in the type's body or in an `extend` block). An instance whose type has no way to format is an error at that instance. So is a `const` value whose `repr()` or `op as` takes a mutable `self`, as in a concrete hole. A value printed as its address names the instance's type (`Plain @ 0x...`). A format spec on such a hole (`f"{x:>4}"`) is not supported yet.
+An f-string is the exception: a hole on a value whose type only the instantiation knows (a `T`, or a member reached through one) is formatted per instance, with the same rules as a concrete value (builtin types, strings, pointers, plain enums, a struct's fields, `repr()`, an `op as` to `string`, declared in the type's body or in an `extend` block). An instance whose type has no way to format is an error at that instance. So is a `const` value whose `repr()` or `op as` takes a mutable `self`, as in a concrete hole. A value printed as its address names the instance's type (`Plain @ 0x...`). A format spec on such a hole (`f"{x:>4}"`) is not supported yet.
 
 ```kairo
 fn <T> show(x: T) -> string { return f"value: {x}" }   // formatted per instance
@@ -23,7 +23,7 @@ show("hi")      // "value: hi"
 
 A generic type at a dependent argument is not opaque: a `match` on a `Rep<T>` names `Rep`'s variants, and `==` on two `Rep<T>` compares their variants, as for any [ADT](https://www.kairolang.org/docs/language/enums-adt/).
 
-**Implicit capabilities.** Every type parameter may be destroyed and moved without saying so. An instance whose argument cannot be destroyed is an error at its use when the body holds a `T` by value (a local, a by-value parameter, a return or a temporary), or when `@create` builds a record whose `T` field is one. A type of NON_TRANSFER category is an error at the instantiation site. The error names the generic's implicit requirement, not a line inside its body. (Opt-out syntax: TBD.)
+**Implicit capabilities.** Every type parameter may be destroyed and moved without saying so. An instance whose argument cannot be destroyed is an error at its use when the body holds a `T` by value (a local, a by-value parameter, a return or a temporary), or when `@create` builds a record whose `T` field is one. An instance whose argument is of NON_TRANSFER category is an error at its use when the generic takes or returns a `T` by value, or initializes a local or field of type `T` from an existing value; a `T` built in place is never moved, and a record holding one by value cannot itself be moved. The error names the generic's implicit requirement, not a line inside its body. (Opt-out syntax: TBD.)
 
 Two kinds of bounds exist:
 
@@ -166,7 +166,7 @@ width<u8>()    // 1
 width<i32>()   // 4
 ```
 
-The primary can be declared without a body, `fn <T> width() -> i32`. Then only the specialized arguments can be used, and any other is an error at the call (SC001E).
+The primary can be declared without a body, `fn <T> width() -> i32`. Then only the specialized arguments can be used, and any other is an error at the call (SC496E).
 
 Two specializations whose arguments differ only in pointer kind (`pick<*P>`, `pick<unsafe *P>`) are one specialization to the backend and an error (R052E); so is a class specialization pair `class <> V<*P>` / `class <> V<unsafe *P>`.
 
