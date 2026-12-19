@@ -30,9 +30,8 @@ For the compiler, releases, and project status, see the [main repository](https:
 - [[Concurrency]]
 - [[Panic]]
 - [[Ownership]]
-- [[Amt]]
 - [[Unsafe]]
-- [[C-c++]]
+- [[C-cpp]]
 
 ## Other resources
 
