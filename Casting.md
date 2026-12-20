@@ -86,7 +86,7 @@ fn process(animal: *Animal) {
 On a miss the program writes one line to stderr naming the cast, the target type, the pointer's static type and where the cast is (the source file's full path, line and column), then aborts (`SIGABRT`). The line is built at compile time, so nothing is formatted while crashing:
 
 ```text
-animal as *Dog: the object is not a 'Dog' (static type '*Animal') at /home/me/app/app.k:2:16
+animal as *Dog: the object is not a 'Dog' (static type '*Animal') at /work/app/app.k:2:16
 ```
 
 A null pointer is not a miss: it stays null.
@@ -347,6 +347,8 @@ var s = temp as string   // "100.0C"
 ```
 
 `op as` can be overloaded for multiple target types. The compiler selects the overload based on the target type in the `as` expression, which must be exactly one overload's result: no second conversion follows a user one, so `x as f64` with only `op as -> i32` declared is an error. Two `op as` with the same target are one member declared twice. `op as` must take only `self` as a parameter and return the target type. In a generic class, `fn op as(self) -> T` converts to whatever the instance binds `T` to (`Wrap<i64> as i64`), and an interface may require several `op as`, one per target.
+
+An `op as` may yield a raw pointer: `x as unsafe *const u8` calls it, and needs no `unsafe` block, since the type's code produced the pointer. Any other source that is neither a pointer nor an integer is SC026E.
 
 Marking an `op as` with `@implicit` lets it apply without `as` where its exact result type is wanted. See [Implicit `op as`](https://www.kairolang.org/docs/language/operator-overloading/#implicit-op-as).
 

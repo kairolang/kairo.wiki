@@ -102,7 +102,7 @@ b.x = 9.0
 a.x            // 1.0 independent copy
 ```
 
-See [Structures](https://www.kairolang.org/docs/language/structures/#copy-semantics).
+See [Structures](https://www.kairolang.org/docs/language/structures/#copy-move-and-destruction).
 
 ---
 
@@ -430,4 +430,4 @@ g()
 - [Class Lifecycle](https://www.kairolang.org/docs/language/classes-lifecycle/#lifecycle-categories)
 - [Parameter Passing Modes](https://www.kairolang.org/docs/language/functions-parameter-modes/)
 - [Closures](https://www.kairolang.org/docs/language/closures/)
-- [Structures](https://www.kairolang.org/docs/language/structures/#copy-semantics)
+- [Structures](https://www.kairolang.org/docs/language/structures/#copy-move-and-destruction)

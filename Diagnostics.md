@@ -68,7 +68,7 @@ var t = S{ xs: [1, 2] }        // error
 **Fix, for all four:** declare the target `[T]` so it owns its elements, or bind the literal to a `var` in a scope that outlives the slice and use that variable.
 
 > [!NOTE]
-> Passing a slice literal or a temporary vector to a function that stores the slice is SC484E when the function's own body stores it. A store through a function value, a virtual method, a closure, a precompiled library function, or an element pushed into a container the callee reaches is not followed.
+> Passing a slice literal or a temporary vector to a function that stores the slice is SC484E when the function's own body stores it. A store through a function value, a virtual method, a closure, or a precompiled library function is not followed. A slice that borrows a temporary and is pushed or inserted into a container of slices is SC484E at the argument.
 
 ---
 
@@ -786,7 +786,7 @@ struct S {      // warning OPT003W: 'S' is 24 bytes; ordered by alignment it wou
 }
 ```
 
-An enum is as large as its widest payload, so a payload is reported only when reordering lowers that maximum. Not reported: a union, an `@packed` or `@pack(N)` record, a record with a `@bitfield` field, an `ffi` or imported record, a generic record, a class with a base or a virtual method, a record with a field whose size is not known, and library code.
+An enum is as large as its widest payload, so a payload is reported only when reordering lowers that maximum. Not reported: a union, an `@packed` or `@pack(N)` record, a record with a `@fieldwidth` field, an `ffi` or imported record, a generic record, a class with a base or a virtual method, a record with a field whose size is not known, and library code.
 
 **Fix:** declare the fields in the order the note lists.
 
@@ -873,7 +873,7 @@ Running a destructor and freeing memory are separate steps. Memory from `@create
 
 ### S102E: a parenthesis that is never closed
 
-`expected ')' to close ...`. A `(` for a call, an attribute argument list, `@set_global_allocator(` or another parenthesised construct has no `)`.
+`expected ')' to close ...`. A `(` for a call, an attribute argument list, `@global_allocator(` or another parenthesised construct has no `)`.
 
 **Fix:** add the `)` and check for a missing comma.
 
@@ -890,7 +890,7 @@ Running a destructor and freeing memory are separate steps. Memory from `@create
 
 A `static fn op new` / `static fn op delete` pair would give a class its own allocator, which breaks the pairing every `@create` / `@destroy` and every C++ `delete` of a Kairo object relies on. Kairo does not allow it.
 
-**Fix:** remove the operator; allocate from a pool through the [allocator interface](https://www.kairolang.org/docs/language/allocators/) (`@create(in: A) T(args)`), a scoped allocator, or `@set_global_allocator`.
+**Fix:** remove the operator; allocate from a pool through the [allocator interface](https://www.kairolang.org/docs/language/allocators/) (`@create(in: A) T(args)`), a scoped allocator, or `@global_allocator`.
 
 ---
 
@@ -1273,7 +1273,7 @@ struct Key impl Eq, Hash {
 
 A generic body uses an operator, a conversion or an interpolation on a value of a type parameter that nothing grants. The body is [checked once against its bounds](https://www.kairolang.org/docs/language/generics/#type-parameter-constraints), so the error is at the use, in the generic, whatever the generic is later used with. R051E when the parameter has no bound at all (a note points at it: `'T' is declared with no bound`); R025E, ending `; none of the bounds of 'T' does`, when it has bounds and none declares the requirement. The forms: `'==' on 'T' needs a bound that declares 'op =='` (`!=` names `op !=` or `op ==`, a relational `op <=>`, `+` `op +=`, `+=` `op +`), `'===' on 'T?' compares the values with 'op ==', so it needs a bound on 'T' that declares 'op =='`, `'as string' on 'T' needs a bound that declares 'op as' returning 'string'`, and `formatting a 'T' needs a bound that declares 'fn repr(self) -> string' or 'op as' returning 'string'`.
 
-The note points at the parameter, or at what looks like a bound and is not one: an `X impl I` on one side of `||` or under `!` in the `requires` clause, or the condition of an enclosing `eval if` that tests the parameter.
+The note points at the parameter, or at what looks like a bound and is not one: an `X impl I` on one side of `||` or under `!` in the `requires` clause.
 
 ```kairo
 fn <T> eq(a: T, b: T) -> bool = a == b              // error R051E
@@ -1292,6 +1292,20 @@ fn <T impl Named> one(x: T) -> string = x as string
 fn <T> fwd(x: T) -> string = one(x)                  // error R051E
 fn <T impl Named> fwd2(x: T) -> string = one(x)      // ok
 ```
+
+### SC094E: `'P' is a type, not a value`
+
+A type name is used where a value is needed: the operand of a `match` or `for`, or the value of a `return`. A type is not a value, so it has no value to match, loop over or return. The fix-it adds `()`, which constructs a value of the type.
+
+```kairo
+class P { var x: i32 }
+
+fn f() -> P {
+    return P            // error SC094E; the fix-it writes P()
+}
+```
+
+**Fix:** Construct a value of the type with `P()`, or use a value that already has it.
 
 ### SC257E: `a value of type '{T}' can only be matched by a binding, '_' or 'default' (with a 'where' guard)`
 
@@ -1521,7 +1535,7 @@ A note points at the generic parameter that takes its type from the argument.
 
 ### SC414E: fixed and runtime arrays bound without 'as'
 
-A runtime array's length is known at run time, a fixed array's at compile time. Neither binds to the other implicitly, in either direction: a parameter, an initializer or an assignment of the other kind needs `as`, which compares the lengths and throws `ArraySizeError` when they differ.
+A runtime array's length is known at run time, a fixed array's at compile time. Neither binds to the other implicitly, except a fixed array given to a runtime-array parameter: a parameter, an initializer or an assignment of the other kind needs `as`, which compares the lengths and throws `ArraySizeError` when they differ.
 
 **Fix:** Convert with `w as [i32; 3]`, inside a `try` that catches `ArraySizeError`.
 
@@ -1556,32 +1570,32 @@ C's ABI passes an array as its pointer alone. A direct call to such a function c
 
 ## Layout Attributes
 
-### SC474E: '@bitfield' on a field whose type cannot be a bit-field
+### SC474E: '@fieldwidth' on a field whose type cannot be a bit-field
 
-`@bitfield(N)` stores a field in N bits. Only a field of an integer type, `bool` or a plain enum (one without payloads) can be stored that way: a float, a string, a pointer, a record or an enum with payloads has no value that fits in part of a byte.
+`@fieldwidth(N)` stores a field in N bits. Only a field of an integer type, `bool` or a plain enum (one without payloads) can be stored that way: a float, a string, a pointer, a record or an enum with payloads has no value that fits in part of a byte.
 
 ```kairo
 struct S {
-    @bitfield(3) var f: f32     // error: '@bitfield' needs a field of integer, 'bool' or plain enum type
+    @fieldwidth(3) var f: f32     // error: '@fieldwidth' needs a field of integer, 'bool' or plain enum type
 }
 ```
 
 **Fix:** Change the field's type to an integer, `bool` or plain enum, or remove the attribute.
 
-### SC475E: address of a '@bitfield' field
+### SC475E: address of a '@fieldwidth' field
 
-A `@bitfield(N)` field shares its bytes with the fields next to it and may start in the middle of a byte, so it has no address. `&s.f`, `const &s.f`, `unsafe &s.f`, `offsetof` of it, and passing it as an `@inout` argument (`g(&s.f)`) all need one.
+A `@fieldwidth(N)` field shares its bytes with the fields next to it and may start in the middle of a byte, so it has no address. `&s.f`, `const &s.f`, `unsafe &s.f`, `offsetof` of it, and passing it as an `@inout` argument (`g(&s.f)`) all need one. An extension method or operator that takes its receiver by reference (not `const self`) is also SC475E on a bit-field, as it needs the field's address; call it on a copy of the field, or declare it `const self`.
 
 ```kairo
 struct S {
-    @bitfield(3) var f: u8
+    @fieldwidth(3) var f: u8
 }
 
 fn bump(@inout x: u8) { x += 1 }
 
 fn main() -> i32 {
     var s = S()
-    bump(&s.f)                  // error: 'f' is a '@bitfield' field and has no address
+    bump(&s.f)                  // error: 'f' is a '@fieldwidth' field and has no address
     return 0
 }
 ```
@@ -1594,7 +1608,7 @@ Some layout attributes have no defined meaning together on one declaration:
 
 - `@packed` with `@pack(N)` on one record: both cap every member's alignment, at 1 and at N,
   and the two caps contradict each other;
-- `@bitfield(N)` with `@align(N)` on one field: a bit-field takes bits of a storage unit
+- `@fieldwidth(N)` with `@align(N)` on one field: a bit-field takes bits of a storage unit
   and has no alignment of its own.
 
 `@packed @align(N)` is not one of them: its members are packed and the record is aligned at N.
@@ -1611,26 +1625,21 @@ struct P {                      // error: '@pack' cannot be combined with '@pack
 
 ### SC477E: a layout attribute on a record whose layout Kairo cannot shape
 
-`@pack(N)` above 1 and `@bitfield(N)` change how a record's fields are laid out, and the compiler works out that layout itself, so `sizeof`, `alignof` and `offsetof` give the sizes and offsets the program has, on every target. It cannot do that for every record:
+`@pack(N)` above 1 and `@fieldwidth(N)` change how a record's fields are laid out, and the compiler works out that layout itself, so `sizeof`, `alignof` and `offsetof` give the sizes and offsets the program has, on every target. It cannot do that for every record:
 
-- `@pack(N)` with N above 1 on a generic record, a class with a base or a virtual method,
-  or a record with a field whose alignment is not known where the record is declared;
-- `@bitfield(N)` on a field of a generic record or of a class with a base or a virtual
+- `@pack(N)` with N above 1 when a base class is aligned above N, when the class has a virtual base,
+  when a base or a field has an alignment that is not known where the record is declared;
+- `@fieldwidth(N)` on a field of a generic record or of a class with a base or a virtual
   method;
-- `@bitfield(N)` in an `@pack(M)` record when the field's type is aligned above M: the two
+- `@fieldwidth(N)` in an `@pack(M)` record when the field's type is aligned above M: the two
   C++ ABIs place such a field differently.
 
 `@pack(1)` is `@packed`, which has none of these limits.
 
 ```kairo
 @pack(2)
-struct <T> Box {                // error: '@pack(2)' cannot cap the members of a generic record
-    var v: T
-}
-
-@pack(2)
 struct R {
-    @bitfield(3) var a: u32     // error: '@bitfield' is not supported on a field of an '@pack(2)' record
+    @fieldwidth(3) var a: u32     // error: '@fieldwidth' is not supported on a field of an '@pack(2)' record
 }
 ```
 
@@ -1663,13 +1672,13 @@ It is reported for:
 - a generic value parameter whose type is neither an integer nor an eval class (`<eval B: bool>`, `<eval F: f32>`, and a [lane vector](https://www.kairolang.org/docs/language/lane-vectors/#generic-code) or mask)
 - a generic record's field default that reads another field
 - an attribute applied to an expression other than `@create T(args)` and `@destroy p`, which compile (`the expression attribute '@likely' is not yet supported`); the initializer form `@create T{...}` is rejected too
-- `@unreachable`, and a user-defined attribute macro (`the attribute macro '@trace' is not yet supported: attribute macros are not expanded yet`)
+- a user-defined attribute macro (`the attribute macro '@trace' is not yet supported: attribute macros are not expanded yet`)
 - building or matching a [pack-expanded variant](https://www.kairolang.org/docs/language/enums-adt/#variadic-enums) at a type that depends on a generic parameter, and a pack-expanded variant's field whose type is built from the pack (`e: *E`)
 - naming the panic result type `Panic<T, E...>` in source (`a panic result type cannot be named yet`): a panicking call's result is handled with `try` or propagated, not stored
 - keeping a panic result in a variable (`a stored panic result is not yet supported`), such as `var copy = e` for a bare `catch e`'s binding (re-panicking it with `panic e` is fine), and a function type whose panic set names a generic parameter
 - a call of a panicking `op []` that returns a pointer (`a call of a panicking place operator ('op []' returning a pointer) is not yet supported`), a cast through a panicking `op as` (`a call of a panicking 'op as' is not yet supported`), and `===` through a panicking `op ==`. Any other panicking operator is called like a function, its derived forms (`!=` from `==`, `<` from `<=>`, `+=` from `+`) included
 - a method that implements two interface requirements, or overrides a method and implements a requirement, whose panic sets differ (`a method meeting both 'Source::read' and 'Stream::read', whose panic sets differ, is not yet supported`), with a note at each. Equal sets, written in any order, are fine
-- a panicking interface requirement whose result names `Self` (`fn add(const self, o: Self) panic(E) -> Self`: `a panicking interface requirement whose result names 'Self' ('add') is not yet supported`); a requirement with a concrete result works, through a bound too
+- a panicking interface requirement whose panic set names `Self` (`interface Fail { fn check(const self) panic(Self) -> i32 }`); a requirement with a concrete result works, through a bound too
 - a generic `panic` closure, a `panic` `async` function or closure, and a `panic` statement or a call that may panic inside such a body (bounded and unbounded generics are [supported](https://www.kairolang.org/docs/language/panic/#generic-functions))
 - a [generator that may panic](https://www.kairolang.org/docs/language/panic/#generators) with an inferred set, called outside the header of a `for` loop (`a call of a generator that may panic, outside the header of a 'for' loop, is not yet supported`), or used as a value, a `panic` generator that is an interface requirement, a `virtual` method or an `eval` generator, and a generator whose panic set names a generic parameter
 - a call whose callee's panic set names a generic parameter the call does not bind (no bound declares the requirement it calls)
@@ -1970,23 +1979,23 @@ An interface is a set of requirements with no values of its own. A pointer to an
 
 `@create` and `@try_create` take a construction, `@create T(args)` or `@create T { field: value }`; `@alloc` takes a type and constructs nothing; `@destroy` takes one pointer. Each applies to the one unary expression after it, so a member of the new object is reached through parentheses: `(@create T(args))->member`, which the fix-it writes. `@create Config(8080).port`, `@create 3`, `@alloc Config(8080)`, `@destroy(a) b` and `@create [T](...)` (a type that is not a name; give it a `type` alias) are this error.
 
-An allocation attribute also takes no generic arguments: `'@create' takes no generic arguments` / `'@destroy' takes no generic arguments`. `@create<T>(args)` is written `@create T(args)` (the fix-it); `@destroy<T>(p)` is written `@destroy(p)` or `@destroy p` (the fix-it removes the arguments), since `@destroy` infers the type from the pointer. See [`@create` and `@destroy`](https://www.kairolang.org/docs/language/attributes-builtin/#create-and-destroy).
+An allocation attribute also takes no generic arguments: `'@create' takes no generic arguments` / `'@destroy' takes no generic arguments`. `@create<T>(args)` is written `@create T(args)` (the fix-it); `@destroy<T>(p)` is written `@destroy(p)` or `@destroy p` (the fix-it removes the arguments), since `@destroy` infers the type from the pointer. See [`@create` and `@destroy`](https://www.kairolang.org/docs/language/attributes-builtin/#the-allocation-attributes).
 
 ### SC365E: an allocation attribute given arguments it does not take
 
 The allocation attributes take keyword arguments only, each form a fixed set: `count:`, `size:`, `new_size:`, `align:`, and `in: A` on every form. A missing, unknown or repeated keyword, a positional argument (`@create(Arena) T()`: write `in: Arena`), a combination no form has (`@alloc(size: 64)` needs `align:`) and an `in:` that is not a type are this error. See [the allocation attributes](https://www.kairolang.org/docs/language/attributes-builtin/#the-allocation-attributes).
 
-### SC366E: `@set_scoped_allocator` written where it does not apply
+### SC366E: `@allocator` written where it does not apply
 
-The attribute takes one type argument and goes on a function with a body, a block, a class or a struct. It is this error with no argument, several, a keyword argument or an argument that is not a type; on a function with no body (a declaration, `= default`, an interface requirement, an `ffi` function); on a function or method with an expression body and no written return type; on an `extend` (the fix-it removes it; put it on the type); twice on one class or struct; and on a class or struct in a build with no allocation module (`--no-builtins`). See [`@set_scoped_allocator`](https://www.kairolang.org/docs/language/attributes-builtin/#set_scoped_allocator).
+The attribute takes one type argument and goes on a function with a body, a block, a class or a struct. It is this error with no argument, several, a keyword argument or an argument that is not a type; on a function with no body (a declaration, `= default`, an interface requirement, an `ffi` function); on a function or method with an expression body and no written return type; on an `extend` (the fix-it removes it; put it on the type); twice on one class or struct; and on a class or struct in a build with no allocation module (`--no-builtins`). See [`@allocator`](https://www.kairolang.org/docs/language/attributes-builtin/#allocator).
 
 ### SC367E: a scoped allocator open across a `yield`
 
-A scope stays in effect for everything the thread runs until it closes, and scopes close in reverse order. A generator that yields inside a `@set_scoped_allocator` function or block, or a generator method of a class or struct with the attribute, would hand control back with its scope open. Open the scope on a block with no `yield`, or write the generator as a free function that takes the object. A generator declared inside a scoped function is not inside the scope.
+A scope stays in effect for everything the thread runs until it closes, and scopes close in reverse order. A generator that yields inside a `@allocator` function or block, or a generator method of a class or struct with the attribute, would hand control back with its scope open. Open the scope on a block with no `yield`, or write the generator as a free function that takes the object. A generator declared inside a scoped function is not inside the scope.
 
 ### SC368E: a value that owns memory leaves its allocator scope or arena
 
-A string, a container, or any value whose destructor frees memory holds blocks from the allocator in effect where it was built: inside a `@set_scoped_allocator(A)` function or block that is the scope, and inside a method of a `@set_scoped_allocator(A)` class or struct it is the object's arena. These are errors:
+A string, a container, or any value whose destructor frees memory holds blocks from the allocator in effect where it was built: inside a `@allocator(A)` function or block that is the scope, and inside a method of a `@allocator(A)` class or struct it is the object's arena. These are errors:
 
 - returning or raising such a value while a scope or an arena is open;
 - storing it where it outlives the scope: a static, a variable declared before the scope opened, or a place reached through a parameter (in a method of an arena class, a field of `self` may take it);
@@ -2007,7 +2016,7 @@ A use of an arena class's field from outside its methods is allowed when the inn
 
 ### SC371E: a field of a record with no constructor has no default and no value to assume
 
-`'Holder' declares no constructor, so field 'mode' needs a default, and 'Mode' is an enum with payloads, so no variant is its default`. A field of an enum with payloads, a record without a default constructor, or an array of these is the error. A `bool`, a mask or a safe pointer field is not: it stays unset until it is set (SC179E at a read before). A struct or class that declares no constructor is built by its implicit default constructor or by braces, and either way a field with no initializer starts from its type's default. A field of `bool`, an enum with payloads, a record without a default constructor, or an array of these is an error at the record, once per field, with a note at the field. Using the record is not a second error. A `const` field and a field whose type is a generic parameter are not this error.
+`'Holder' declares no constructor, so field 'mode' needs a default, and 'Mode' is an enum with payloads, so no variant is its default`. A field of an enum with payloads, a record without a default constructor, or an array of these is the error. A field of `bool`, a mask, a safe pointer or a closed enum with no variant of value 0 is not: it stays unset until it is set (SC179E at a read before). A struct or class that declares no constructor is built by its implicit default constructor or by braces, and either way a field with no initializer starts from its type's default. A field of `bool`, an enum with payloads, a record without a default constructor, or an array of these is an error at the record, once per field, with a note at the field. Using the record is not a second error. A `const` field and a field whose type is a generic parameter are not this error.
 
 **Fix:** give the field an initializer, or, in a class, declare a constructor that sets it. See [Default Initialization](https://www.kairolang.org/docs/language/variables/#default-initialization).
 
@@ -2176,6 +2185,8 @@ One of: a non-ASCII character in `b"..."`; `br` / `rb` (no raw byte string); `bf
 `f80` exists only where the target ABI's `long double` is x87 extended precision. The error names the target and what its `long double` is.
 
 **Fix:** use `f64` where `long double` is binary64, or `f128` where it is binary128. See [Primitives](https://www.kairolang.org/docs/language/primitives/#f80-follows-the-targets-long-double).
+
+Under `--kernel-mode` on x86-64 the message is `'f80' needs x87, which --kernel-mode turns off`; use `f64`, or build without `--kernel-mode`. `f16` gives `'f16' needs SSE2, which this compile does not have`, and `bf16` says the same for `bf16`.
 
 ### P011E: a target Kairo programs cannot be built for
 
@@ -2655,7 +2666,7 @@ fn fact(n: u64) -> u64 {
 
 ### SC392E, SC392W: no crash handler on a target with no operating system
 
-A program on a target with no operating system and no os layer must define a `@crash_handler` (SC392E; the fix-it adds a stub). UEFI and x86 with no operating system have a default, `--freestanding` included, and an x86 program whose `main` can crash, raise a signal or run out of memory without a handler of its own gets SC392W: the default runs. A UEFI application enters at `efi_main`, which the check does not read. `--no-oslib` removes the default.
+A program on a target with no operating system must define a `@handler(crash)` (SC392E; the fix-it adds a stub) when nothing supplies a default: on 32-bit Arm, which has no os layer, and in a build with neither the os layer nor the builtin library (`--no-oslib --no-builtins`). UEFI, and x86, aarch64 and riscv64 with no operating system, have a default, `--freestanding` included, and a program whose entry point can crash, raise a signal or run out of memory without a handler of its own gets SC392W: the default runs.
 
 **Fix:** define the handler, or silence the warning with `@no_warn(SC392W)` on the entry function. See [Allocation handlers](https://www.kairolang.org/docs/language/attributes-builtin/#program-handlers).
 
@@ -3337,9 +3348,9 @@ At namespace scope a use of `offsetof` is folded before the record's layout is k
 
 ### SC484E: a generator or slice borrows storage that dies first
 
-A generator or slice that captures or views a local, a parameter or a temporary by pointer holds an address that stops being valid when that object is destroyed: at the end of its statement for a temporary, at the end of its block for a local, when the function returns for a parameter. Returning it, storing it to something that lives longer, or keeping it past that point is an error.
+A generator, a slice, a closure or a pointer that captures, views or points into a local, a parameter or a temporary holds an address that stops being valid when that object is destroyed: at the end of its statement for a temporary, at the end of its block for a local, when the function returns for a parameter. Returning it, storing it to something that lives longer, or keeping it past that point is an error.
 
-**Fix:** Move or copy the borrowed value into the generator, or keep the value alive for as long as the generator is used.
+**Fix:** Bind a temporary to a `var` first, move or copy the borrowed value into the generator, or keep the value alive for as long as the generator is used. A generator copies in only its plain parameters: `self` and an `@inout`, `@move` or `const` record argument stay the caller's.
 
 ### SC486E: a value that cannot be destroyed is held by value
 

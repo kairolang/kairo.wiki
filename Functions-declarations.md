@@ -253,12 +253,12 @@ None of them changes inlining: the optimizer may still inline the function, and 
 
 ### Rules
 
-- **One per function.** Two different conventions on one function is an error naming both ([SC133E](https://www.kairolang.org/docs/language/diagnostics/#sc133e)).
+- **One per function.** Two different conventions on one function is an error naming both ([SC133E](https://www.kairolang.org/docs/language/diagnostics/#sc133e-two-calling-conventions-on-one-function)).
 - **Every declaration agrees.** A forward declaration and its definition, or an in-class declaration and its out-of-line definition, carry the same convention ([Signature matching](#signature-matching)). A convention alone never makes two declarations distinct overloads: the same signature with a different convention is a redeclaration error.
-- **Not on functions called by code Kairo does not write**: a constructor, a destructor (`op finally`), any operator, `main`, a generator, an `async` function, a closure or an `eval fn` ([SC134E](https://www.kairolang.org/docs/language/diagnostics/#sc134e)).
-- **One convention per override set.** A `virtual` or `override` method may carry a convention only if every method it overrides or is overridden by carries the same one ([SC135E](https://www.kairolang.org/docs/language/diagnostics/#sc135e)).
-- **Not across the C/C++ boundary.** GCC has no spelling for these conventions, so a function C or C++ can see may not carry one: an `ffi "c"` / `ffi "c++"` declaration, or any function that is not `priv`, written or by default (an unmarked function is `priv` when no `module.k` is above its file; under one it is `prot` and is in the header). Such a function is in the module's emitted C++ header and its `#include "x.k"` interface. A `priv` or local function is fine ([SC136E](https://www.kairolang.org/docs/language/diagnostics/#sc136e)).
-- **x86-64 and AArch64 only**, on any operating system. On any other target the attribute is an error, never silently ignored ([SC137E](https://www.kairolang.org/docs/language/diagnostics/#sc137e)).
+- **Not on functions called by code Kairo does not write**: a constructor, a destructor (`op finally`), any operator, `main`, a generator, an `async` function, a closure or an `eval fn` ([SC134E](https://www.kairolang.org/docs/language/diagnostics/#sc134e-a-calling-convention-on-a-function-that-cannot-have-one)).
+- **One convention per override set.** A `virtual` or `override` method may carry a convention only if every method it overrides or is overridden by carries the same one ([SC135E](https://www.kairolang.org/docs/language/diagnostics/#sc135e-an-override-disagrees-with-the-convention-of-the-method-it-overrides)).
+- **Not across the C/C++ boundary.** GCC has no spelling for these conventions, so a function C or C++ can see may not carry one: an `ffi "c"` / `ffi "c++"` declaration, or any function that is not `priv`, written or by default (an unmarked function is `priv` when no `module.k` is above its file; under one it is `prot` and is in the header). Such a function is in the module's emitted C++ header and its `#include "x.k"` interface. A `priv` or local function is fine ([SC136E](https://www.kairolang.org/docs/language/diagnostics/#sc136e-a-calling-convention-cannot-cross-the-cc-boundary)).
+- **x86-64 and AArch64 only**, on any operating system. On any other target the attribute is an error, never silently ignored ([SC137E](https://www.kairolang.org/docs/language/diagnostics/#sc137e-the-calling-convention-is-not-available-on-the-target)).
 
 ### In a function type
 

@@ -29,7 +29,9 @@ A module's path is exactly its C++ namespace. `utils/strings.k` in a library nam
 
 This holds for the files you compile, too. A `.k` named on the command line, or included from C++, is a module like any other, with the path an import of it gets: compiled from `project/`, `utils/io.k` is `utils::io` whether it is compiled, imported or included. So `kcc -c utils/io.k` in one run defines `utils::io::read_file`, and a `main.k` compiled in another run that imports `utils::io` links against it. A path segment that is not a valid C++ identifier is rewritten into one (`operator.k` is `namespace operator_`).
 
-`main` is the exception: a file-scope `fn main` is the program's global `int main` in whatever file it is declared, never in a namespace, and so is the `main` a [script](#scripts) gets. A `main` inside a `module foo { }` block is the ordinary function `foo::main`.
+A file-scope `fn main` is a function of its module like any other: `main` in `app/run.k` is `app::run::main`, and another file can import the module and call it (`import foo`, then `foo::main()`) under the usual visibility rules. The program starts at a global `int main` the compiler writes, which calls the `main` of the file the program starts from and returns its exit status. A `main` inside a `module foo { }` block is the ordinary function `foo::main`.
+
+`main` has no generic parameters (SC001E), returns nothing or a number (the exit status), and takes no parameters, or `argc: i32` then `argv` and `envp` of type `unsafe *unsafe *std::c_char`.
 
 A file outside every [search directory](#search-directories-and-library-names) and every [library](#naming-a-library) has no module path. Its declarations are emitted in a namespace named after the file's stem (`/tmp/scratch.k` becomes `namespace scratch`), its `priv` and `internal` declarations sit in an unnamed namespace and cannot be reached from any other translation unit, and it has no header. A file-scope declaration with no visibility written is `priv`, or `prot` when a `module.k` is above the file (see [Visibility on Top-Level Declarations](#visibility-on-top-level-declarations)).
 

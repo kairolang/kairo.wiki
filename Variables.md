@@ -116,8 +116,8 @@ When the type is fully determined by the initializer, the `*` or `unsafe *` qual
 var *ptr = @create i32(10)
 // equivalent to: var ptr: *i32 = @create i32(10)
 
-var unsafe *raw = unsafe std::alloc<i32>(sizeof i32 * 1)
-// equivalent to: var raw: unsafe *i32 = unsafe std::alloc<i32>(sizeof i32 * 1)
+var unsafe *raw = unsafe (@alloc(size: sizeof i32, align: alignof i32) as unsafe *i32)
+// equivalent to: var raw: unsafe *i32 = unsafe (@alloc(size: sizeof i32, align: alignof i32) as unsafe *i32)
 ```
 
 The [nullable shorthand `?`](https://www.kairolang.org/docs/language/nullables/#shorthand-declaration) works the same way:
@@ -178,7 +178,7 @@ Destructuring and `for` bindings are not checked, and neither is a binding whose
 
 ## Default Initialization
 
-Types with a default value are zero-initialized when declared without an initializer. Integers default to `0`, strings to `""`, collections to empty.
+Types with a default value are zero-initialized when declared without an initializer. Integers default to `0`, strings to `""`, collections to empty, and a [plain enum](https://www.kairolang.org/docs/language/enums-plain/#default-value) to its variant of value 0.
 
 ```kairo
 var a: i32        // 0
@@ -186,9 +186,9 @@ var b: string     // ""
 var d: [i32]      // []
 ```
 
-`bool` has no default value: a `bool` declared without an initializer holds no value until it is assigned. The same applies to a mask and to a safe pointer `*T`: it is never null, so null is no default (`*T?` and `unsafe *T` default to null). It also applies to a struct or class with no default constructor, including one whose default constructor is explicitly deleted, to an [enum with payloads](https://www.kairolang.org/docs/language/enums-adt/) (no variant is its default), to a tuple with an element that has no default, and to an array of any of these. A class field of such a type is initialized by the constructor instead; see [Classes](https://www.kairolang.org/docs/language/classes/#fields-without-a-default).
+`bool` has no default value: a `bool` declared without an initializer holds no value until it is assigned. The same applies to a mask and to a safe pointer `*T`: it is never null, so null is no default (`*T?` and `unsafe *T` default to null). It also applies to a closed [plain enum](https://www.kairolang.org/docs/language/enums-plain/#default-value) with no variant of value 0, since zero is none of its values. It also applies to a struct or class with no default constructor, including one whose default constructor is explicitly deleted, to an [enum with payloads](https://www.kairolang.org/docs/language/enums-adt/) (no variant is its default), to a tuple with an element that has no default, and to an array of any of these. A class field of such a type is initialized by the constructor instead; see [Classes](https://www.kairolang.org/docs/language/classes/#fields-without-a-default). In a generic body it also applies to a type parameter, or an associated type of one, when no bound declares a constructor taking no arguments: the body is checked once, against its bounds, whatever type an instance names.
 
-A local of such a type may be declared first and assigned later. It holds no object until a whole assignment (`x = e`) builds it, and reading, passing, capturing or writing part of it on a path that has not assigned it is an error at that use. A local that nothing in its scope assigns is allowed, and any use of it is an error.
+A local of such a type may be declared first and assigned later. It holds no object until a whole assignment (`x = e`) builds it, and reading, passing, capturing or writing part of it on a path that has not assigned it is an error at that use. A local that nothing in its scope assigns is allowed, and any use of it is an error. A local of a type parameter that nothing assigns or names can never hold an object, so its declaration draws a warning.
 
 ```kairo
 fn sign(n: i32) -> i32 {
@@ -397,6 +397,8 @@ var (x, y, z) = point
 
 Destructuring a value of a [MOVE type](https://www.kairolang.org/docs/language/ownership/#move-types) moves it, as `var w = t` does: each part is moved into its binder, and reading `t` afterward is SC052E. With a `*x` binder in the list the value is read where it is, so a plain binder there is a copy of its part, and a part that cannot be copied is SC182E.
 
+A part that is an array cannot be copied into a plain binder (SC083E); bind `*x` to point at it.
+
 ### Structs
 
 ```kairo
@@ -519,6 +521,8 @@ ptr = &ptr3    // compile error: ptr is const
 ```
 
 `*const T` answers "can I write through *this* pointer?". It does not answer "can anyone change this value?". Another pointer to the same value may still be writable. See [Ownership](https://www.kairolang.org/docs/language/ownership/#pointer-aliasing).
+
+The address of a `const` binding follows the same rule without a `const &`: with `const d`, `var *p = &d` infers `*const`, so a write through `p` is rejected. See [Pointers](https://www.kairolang.org/docs/language/pointers/#the-address-of-a-const-binding).
 
 ### A practical example
 

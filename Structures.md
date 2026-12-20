@@ -37,11 +37,11 @@ var red = Color { r: 255, g: 0, b: 0 }         // a defaults to 255
 var blue = Color { r: 0, g: 0, b: 255, a: 128 } // explicit alpha
 ```
 
-A field's default may read fields declared before it, and no others. Defaults run in declaration order, so a later field, or the field itself, is not built yet.
+A field's default may read fields declared before it, and no others. Defaults run in declaration order, so a later field, or the field itself, is not built yet. A default that gives away a move-only field moves it; a later default that reads it is SC052E.
 
 Field names are required in the initializer positional initialization is not supported. The order of fields in the initializer does not need to match the declaration order. Each field is named at most once: a second `a: ...` is an error. The fields run in the order written.
 
-When a field whose type can be neither copied nor moved is written after a field declared ahead of it, the value is built in place, field by field: for a variable's initializer (array variables and C-style `for` variables included) and for a value only lent to a call (a `const` argument, a method's receiver, a record a field is read from). Temporaries the field values make live to the end of the declaration or statement. A global is built in place the same way a local is: its fields run in the order written. Anywhere else (a value returned, passed by value, stored in a nullable, or made in a range `for` header) write the fields in declaration order; the compiler reports SC480E. A `thread` global, an array global, a global with an attribute such as `@align`, and a record's `static` field still report SC480E.
+When a field whose type can be neither copied nor moved is written after a field declared ahead of it, the value is built in place, field by field: for a variable's initializer (array variables and C-style `for` variables included) and for a value only lent to a call (a `const` argument, a method's receiver, a record a field is read from). Temporaries the field values make live to the end of the declaration or statement. A global is built in place the same way a local is: its fields run in the order written. Anywhere else (a value returned, stored in a nullable, or made in a range `for` header) write the fields in declaration order; the compiler reports SC480E. A value passed by value is built in place too, so its fields may be written in any order. A `thread` global, an array global, a global with an attribute such as `@align`, and a record's `static` field still report SC480E.
 
 A struct may declare constructors in its body. A constructor is called by name; braces still build the struct field by field, and no constructor runs:
 
@@ -55,7 +55,9 @@ var boiling = Celsius(212.0)      // boiling.deg is 100.0
 var raw = Celsius { deg: 21.5 }   // the constructor does not run
 ```
 
-A field the braces leave out takes its default; one of type `bool`, a mask or a safe pointer stays unset until it is set, and one with no default otherwise is SC371E at the braces. Braces on a [class](https://www.kairolang.org/docs/language/classes/) that declares a constructor are an error (SC088E).
+A struct that declares constructors builds its braces the same way: every field is built in place, and a field that can be neither copied nor moved follows the order rule above.
+
+A field the braces leave out takes its default; one of type `bool`, a mask, a safe pointer or a closed enum with no variant of value 0 stays unset until it is set, and one with no default otherwise is SC371E at the braces. Braces on a [class](https://www.kairolang.org/docs/language/classes/) that declares a constructor are an error (SC088E).
 
 A factory function extended onto the struct is a way to offer construction logic beside the braces:
 
@@ -343,7 +345,7 @@ Tuples can be destructured; see [Variables](https://www.kairolang.org/docs/langu
 
 ## Memory Layout
 
-Struct layout follows the platform's C++ ABI padding and alignment rules. The compiler stores the fields in the order that leaves the least padding (by alignment, then size, widest first; fields that tie keep their declared order), so `sizeof`, `alignof` and field addresses report the stored layout, not the written one. Initializers, defaults, patterns and destruction keep declared order. A struct keeps its declared order when it is `ffi`, `@packed`, `@align`, `@pack(N)`, has a `@bitfield` field, holds a field with a constructor or a destructor, or is `@layout(declared)` or `@layout(c)`. Control layout with [attributes](https://www.kairolang.org/docs/language/attributes-builtin/#layout):
+Struct layout follows the platform's C++ ABI padding and alignment rules. The compiler stores the fields in the order that leaves the least padding (by alignment, then size, widest first; fields that tie keep their declared order), so `sizeof`, `alignof` and field addresses report the stored layout, not the written one. Initializers, defaults, patterns and destruction keep declared order. A struct keeps its declared order when it is `ffi`, `@packed`, `@align`, `@pack(N)`, has a `@fieldwidth` field, holds a field with a constructor or a destructor, or is `@layout(declared)` or `@layout(c)`. Control layout with [attributes](https://www.kairolang.org/docs/language/attributes-builtin/#layout):
 
 ```kairo
 @packed

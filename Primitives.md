@@ -77,7 +77,7 @@ Extended-width integers are always stack-allocated they are value types, not hea
 
 ## Floating-Point
 
-All floating-point types except `f80` follow the IEEE 754 standard. A float literal takes the type expected by its context and must fit it. With no expected type the default is `f64`; only if the value does not fit `f64` does the compiler fall back to the smallest float type that can hold it, up to `f512`. A literal fits when its value, rounded to the type, is finite: `var h: f16 = 70000` is an error (SC075E), while `65519` rounds to `65504` and fits. A float literal that is too small for its type and rounds to zero is a warning (SC490W) that names the rounded value, with a fix-it: `var h: f16 = 1e-10` rounds to `0.0`. `f8e4m3` and `f8e5m2` literals keep their own overflow rule (below), and `f256` and `f512` literals are not range-checked.
+All floating-point types except `f80` follow the IEEE 754 standard. `f16` and `bf16` work under `--kernel-mode` on x86-64. `bf16` needs SSE2 on 32-bit x86: it is P003E on an `i686` build below SSE2, where `f16` still works. A float literal takes the type expected by its context and must fit it. With no expected type the default is `f64`; only if the value does not fit `f64` does the compiler fall back to the smallest float type that can hold it, up to `f512`. A literal fits when its value, rounded to the type, is finite: `var h: f16 = 70000` is an error (SC075E), while `65519` rounds to `65504` and fits. A float literal that is too small for its type and rounds to zero is a warning (SC490W) that names the rounded value, with a fix-it: `var h: f16 = 1e-10` rounds to `0.0`. `f8e4m3` and `f8e5m2` literals keep their own overflow rule (below), and `f256` and `f512` literals are not range-checked.
 
 | Type | Size | Precision | C++ Equivalent |
 |---|---|---|---|
@@ -120,11 +120,12 @@ Both behave as every other IEEE format does: each operation (`+ - * /`, conversi
 - **Literals.** `1.5f256`, or any float literal used where an `f256` or `f512` is expected, is rounded once from all its digits, decimal or hex, as `var q: f128 = 0.1` is. A literal is converted when the code runs, not at compile time: an `f256` or `f512` value in an `eval` context (an `eval` constant, an `eval fn`'s parameter or result, an `eval if` condition) is not supported yet ([SC116E](https://www.kairolang.org/docs/language/diagnostics/)).
 - **Limits.** `f256::MAX`, `f256::EPSILON`, `f512::NAN` and the rest are the formats' own, as for every float ([Limits](#limits)).
 - **Methods.** The same as every float's ([Float methods](#float-methods)); `to_bits()` gives a `u256` / `u512`.
-- **Formatting.** In an f-string, `{x}` writes the shortest digits that read back as the same value (at most 73 for `f256`, 149 for `f512`); a precision (`{x:.30e}`, `{x:.10}`) gives that many digits, every one exact, the last rounded to even. Width, fill, alignment and sign work as for `f64`.
+- **Formatting.** In an f-string, `{x}` writes the shortest digits that read back as the same value (at most 73 for `f256`, 149 for `f512`); a precision (`{x:.30e}`, `{x:.10}`) gives that many digits, every one exact, the last rounded to even, up to 600 significant digits: a larger precision is clamped to 600 (`{x:.700e}` and `{x:.599e}` give the same text). `f64` and `f128` give all the digits asked for. The format types are `e`, `E` and `g`; there is no fixed-notation `f` (`{x:f}` is [SC036E](https://www.kairolang.org/docs/language/diagnostics/)). Width, fill, alignment and sign work as for `f64`.
+- **Parsing.** `F256::from_str` and `F512::from_str` read the first 1000 significant digits of a decimal string exactly and fold every digit after them into one sticky digit. The result is correctly rounded unless a binary midpoint lies inside that last-digit gap, which needs a string of more than 1000 digits and can only happen at `f128` and wider.
 
 ### `f80` follows the target's `long double`
 
-`f80` is the x87 80-bit extended format, and it is C's `long double`. It exists only where the target ABI's `long double` is x87 extended precision. That is a property of the ABI, not the CPU:
+`f80` is the x87 80-bit extended format, and it is C's `long double`. It exists only where the target ABI's `long double` is x87 extended precision. That is a property of the ABI, not the CPU, with one exception below the table:
 
 | Target | `long double` | `f80` |
 |---|---|---|
@@ -134,6 +135,8 @@ Both behave as every other IEEE format does: each operation (`+ - * /`, conversi
 | x86_64 Android | binary128 | not available |
 | AArch64 and RISC-V Linux | binary128 | not available |
 | Apple ARM, Windows on ARM | binary64 | not available |
+
+`--kernel-mode` on x86-64 turns x87 off, so `f80` is P003E there on every x86-64 target.
 
 Anywhere else, writing `f80` is an error ([P003E](https://www.kairolang.org/docs/language/diagnostics/#p003e-a-primitive-type-is-not-available-on-the-target)). The error names the target and what its `long double` is, and suggests `f64` where `long double` is binary64 and `f128` where it is binary128. Kairo never silently substitutes another float type for `f80`. Where `f80` exists it formats in an f-string like the other floats (`f"{x}"` with `x: f80`).
 
@@ -484,7 +487,7 @@ if x == f64::NAN { }         // always false
 A limit a format does not have is not defined, and naming it is an error ([R024E](https://www.kairolang.org/docs/language/diagnostics/)), never a substitute value:
 
 - `f8e4m3` is the FN format: it has no infinity, and overflow saturates to 448. `f8e4m3::INFINITY` and `f8e4m3::NEG_INFINITY` are errors; it has a `NAN`.
-- `f80` exists only where the target's `long double` is x87 extended. Elsewhere, `f80::MAX` is the same [P003E](https://www.kairolang.org/docs/language/diagnostics/) as spelling `f80` at all.
+- `f80` exists only where the target's `long double` is x87 extended, and not under `--kernel-mode` on x86-64. Elsewhere, `f80::MAX` is the same [P003E](https://www.kairolang.org/docs/language/diagnostics/) as spelling `f80` at all.
 - The float limits (`EPSILON`, `INFINITY`, ...) are not defined on integers.
 
 ### `char`, `byte`, `bool`

@@ -36,6 +36,7 @@ fn g() -> [i32; 3] { }         // compile error SC044E: returns an array
 
 - To copy, copy the elements, or view the source through a slice or a pointer.
 - To assign, assign the elements, or go through a slice.
+- To capture an array in a closure, capture it by pointer (`fn ()|*|`): a closure that captures an array of non-copyable elements by copy is SC083E.
 - To take an array, write `const xs: [i32; 3]` or `@inout xs: [i32; 3]` (both pass by reference), or take a slice `[i32;]`.
 - To produce one, return a `[T]`, or fill an `@inout` parameter.
 
@@ -56,6 +57,8 @@ a.fill(0)
 var v = [i32]::filled(256, 0)
 ```
 
+The count of `[x; n]` can be a generic value parameter when it is the length of the local array it builds.
+
 Indexing an array with a range, `a[i..j]`, gives a slice over those elements:
 
 ```kairo
@@ -74,7 +77,7 @@ a.push(4)              // error: no member 'push' in '[i32; 3]': an array has a 
 
 ## Runtime-sized arrays
 
-An array whose length is a value computed when the program runs is a runtime-sized array: `[T; n]` where `n` is a variable, a parameter or a call of a function that is not `eval`. The length is read once, when the declaration runs, and converted to `usize`; a negative length stops the program. `a.size()` is that length, and every index is checked against it. The array lives in the stack frame when it fits and on the heap when it does not, and is released at the end of its scope either way. An array fits when it is at most 256 KiB and leaves 64 KiB of the thread's stack free (on a target whose stack is a constant below 1 MiB, a quarter of the stack and an eighth); the stack of a hosted main thread counts as the smaller of its real size and 8 MiB, and a thread whose limit is unknown uses the heap. The heap path takes the memory from the scoped allocator in effect, else the global one. A failed allocation calls `@oom_handler`, which retries on the same allocator when it returns true, and ends in the crash path otherwise. Hosted programs on Linux (glibc and musl), macOS and Windows use the stack on every thread; the BSDs and WASI use the heap.
+An array whose length is a value computed when the program runs is a runtime-sized array: `[T; n]` where `n` is a variable, a parameter or a call of a function that is not `eval`. The length is read once, when the declaration runs, and converted to `usize`; a negative length stops the program. `a.size()` is that length, and every index is checked against it. The array lives in the stack frame when it fits and on the heap when it does not, and is released at the end of its scope either way. An array fits when it is at most 256 KiB and leaves 64 KiB of the thread's stack free (on a target whose stack is a constant below 1 MiB, a quarter of the stack and an eighth); the stack of a hosted main thread counts as the smaller of its real size and 8 MiB, and a thread whose limit is unknown uses the heap. The heap path takes the memory from the scoped allocator in effect, else the global one. A failed allocation calls `@handler(oom)`, which retries on the same allocator when it returns true, and ends in the crash path otherwise. Hosted programs on Linux (glibc and musl), macOS and Windows use the stack on every thread; the BSDs and WASI use the heap.
 
 ```kairo
 fn sum_of_squares(n: usize) -> u64 {
@@ -107,7 +110,21 @@ fn sum(n: usize, const a: [i32; n]) -> i32 {
 }
 ```
 
-A fixed array and a runtime-sized array never bind to each other without `as`, which compares the lengths and throws `ArraySizeError` when they differ.
+A fixed array and a runtime-sized array never bind to each other without `as`, except a fixed array given to a runtime-array parameter. `as` compares the lengths and throws `ArraySizeError` when they differ.
+
+`s.to_arr()` declares a runtime-sized array holding a copy of the elements of a slice, vector or array, and `s as [T; n]` a fixed array of length `n` holding a copy. `T` must be `Copyable`. When the lengths differ, `as` raises `ArraySizeError` (its `have` and `need` fields give the two lengths): handle it with `try`, or mark the function `panic`. Both build their array in place, so they can only initialise an array declaration or be a whole-statement argument to an array parameter. A declaration takes a run-time length from a list or a repeat: `var b: [i32; n] = [1; n]`.
+
+```kairo
+fn copies(const s: [i32;]) -> i64 {
+    var a = s.to_arr()
+    try {
+        var b = s as [i32; 8]
+        return a.size() as i64 + b.size() as i64
+    } catch e: ArraySizeError {
+        return -1
+    }
+}
+```
 
 A length that is a `const` name (`const C = 4`) also gives a runtime-sized array, with a warning (SC406W) and a fix-it that declares the constant `eval` for a fixed array. See [Runtime-sized array errors](https://www.kairolang.org/docs/language/diagnostics/#runtime-sized-arrays).
 
@@ -140,6 +157,8 @@ var nums: [i32] = [1, 2, 3]
 nums.push(4)
 nums[0]    // 1 bounds-checked
 ```
+
+A vector is Eq and Hash where its element is, so `x in v` works on a `[[i32]]`, and a vector can be a set element (`{[i32]}`) or a map key (`{[u8]: V}`).
 
 A literal whose elements cannot be copied moves each element in. A temporary is built in place; a named variable used as an element is moved from and cannot be used afterwards. A `const` binding cannot be an element; write `x.copy()`. Tuple and fixed-array literals do the same.
 
@@ -220,7 +239,7 @@ var t = S{ xs: [1, 2] }        // compile error: stored in a field
 The fix is the same in every case: use `[T]` so the elements are owned, or bind the literal to a `var` first and use that.
 
 > [!WARNING]
-> A slice literal or a temporary vector passed to a function that stores the slice is an error (SC484E) when the function's own body stores it, directly, through a local or through another call. A store the compiler does not follow is not caught: a call through a function value, a virtual method or a closure, a function from a precompiled library, or an element pushed into a container the callee reaches.
+> A slice literal or a temporary vector passed to a function that stores the slice is an error (SC484E) when the function's own body stores it, directly, through a local or through another call. A store the compiler does not follow is not caught: a call through a function value, a virtual method or a closure, a function from a precompiled library. A slice that borrows a temporary and is pushed or inserted into a container of slices is an error (SC484E) at the argument.
 
 ### Slices in fields
 

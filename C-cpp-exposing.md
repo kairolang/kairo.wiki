@@ -89,7 +89,15 @@ int main() {
 }
 ```
 
-The decision is made once per build, from the headers that build includes, so every object and header of the build agrees on it. A module name that only *your* C++ file's headers declare (and no header of the Kairo build) is not renamed; pick another file name for it. Link errors name the C++ symbol (`malloc_::helper()`); Kairo's own diagnostics name the module as you wrote it.
+The decision is made once per run of `kcc` or `kairo`, from the headers that run includes, so the objects of one run agree. A module whose name a C or C++ header may also declare must be compiled in one run together with the files that import it, or be given another file name. A module name that only *your* C++ file's headers declare (and no header of the Kairo build) is not renamed; pick another file name for it. Link errors name the C++ symbol (`malloc_::helper()`); Kairo's own diagnostics name the module as you wrote it.
+
+```sh
+# sqrt.k is a module `sqrt`; app.k imports it and includes math.h
+kcc -c sqrt.k -o sqrt.o
+kcc -c app.k -o app.o
+kcc app.o sqrt.o -o app    # L002E: undefined symbol sqrt_::root(double)
+kcc app.k sqrt.k -o app    # one run: links
+```
 
 ### What crosses an include
 
@@ -116,7 +124,7 @@ Every module can emit a C++ header, the files given on the command line included
 
 A header contains the module's [`pub` declarations](https://www.kairolang.org/docs/language/modules/#visibility-on-top-level-declarations) in their canonical namespaces (a header has no including file to check, so it never carries `prot` ones), declarations only: class layouts, function signatures, enum definitions. Function bodies are in the module's object file; you compile the module with Kairo and link the result. A header `#include`s the headers of modules its layouts depend on and forward-declares everything else, so including one module does not drag in the tree.
 
-The members of a record are declared in the order the compiler stores them, which for most records is the order that leaves the least padding, not the written one (a record that is `ffi "c"`, `@packed`, `@align`, `@pack(N)`, `@layout(declared)` or has a `@bitfield` field keeps its written order). Use members by name: a positional brace-init from C++ follows the stored order.
+The members of a record are declared in the order the compiler stores them, which for most records is the order that leaves the least padding, not the written one (a record that is `ffi "c"`, `@packed`, `@align`, `@pack(N)`, `@layout(declared)` or has a `@fieldwidth` field keeps its written order). Use members by name: a positional brace-init from C++ follows the stored order.
 
 A module that defines nothing (only comments, or only [`pub import` re-exports](https://www.kairolang.org/docs/language/imports/#re-export-pattern)) produces no object file and no header. C++ code that would include the header of a re-export-only module includes the headers of the modules it re-exports instead.
 
@@ -319,7 +327,7 @@ The layout depends on `T`:
 |---|---|
 | `*T?` (any safe pointer, `const` included) | the pointer alone, `sizeof(T*)`; null is `0x0` |
 | a closed [enum](https://www.kairolang.org/docs/language/enums-plain/#closed-and-open-enums) `E?` | the enum alone, `sizeof(E)`; null is a value `E` does not declare |
-| `bool?` | two bytes, the `bool` and a presence flag; one byte, with `0x02` as null, is planned ([Status](https://www.kairolang.org/docs/status/#not-compiled-yet)) |
+| `bool?` | two bytes, the `bool` and a presence flag; one byte, with `0x02` as null, is planned ([Status](https://www.kairolang.org/docs/status-language/#layout)) |
 | any other `T?` | the `T` and a presence flag |
 
 `(T?)?` is `Null<Null<T>>`.

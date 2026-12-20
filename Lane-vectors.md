@@ -290,7 +290,7 @@ fn main() -> i32 {
 }
 ```
 
-In a generic body the form is typed from its result column, and its operand rules are checked at each instance. Operators, subscripts and list literals on a value of a type parameter keep the rules of any generic body. A lane vector or mask is not accepted as the type of a generic value parameter (`<eval V: __builtin_f32x4>`): that is SC116E, as for a float.
+In a generic body the form is typed from its result column, and its operand rules are checked at each instance. Operators, subscripts and list literals on a value of a type parameter keep the rules of any generic body. A lane vector or mask is accepted as the type of a generic value parameter (`<eval V: __builtin_f32x4>`). A declaration that is never instantiated fails code generation with CL001E when the program has no other lane operation (see [Status](https://www.kairolang.org/docs/status/)).
 
 ---
 
@@ -388,7 +388,6 @@ Every other imported vector stays opaque: plain `char` or `bool` lanes, 128-bit 
 | SC071E | a write to a lane of a `const` vector or a temporary |
 | SC084E | a mask used as a `bool` |
 | SC291E | a constant lane index outside the vector |
-| SC116E | a lane vector or mask as a generic value parameter type |
 | SC036E, SC081E | an f-string spec the lane type does not take; an unproven nullable |
 | SC422E | a form on a kind of lane it does not take |
 | SC427E, SC428E, SC429E, SC430E | operands of the wrong type, and shuffle indices that are not a list literal, out of range or not constants |

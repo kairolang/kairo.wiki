@@ -98,13 +98,19 @@ class MyClass {
 
     fn MyClass(self) = default
 
+    @move
+    fn MyClass(self, other: Self) {
+        self.data = other.data
+        other.data = &null
+    }
+
     fn init(self) {
-        self.data = unsafe std::alloc<i32>(sizeof i32 * 10) // 10 i32's allocated
+        self.data = unsafe (@alloc(size: sizeof i32 * 10, align: alignof i32) as unsafe *i32) // 10 i32's allocated
     }
 
     fn op finally(self) {
         if self.data != &null {
-            unsafe std::free(self.data)
+            unsafe { @free(size: sizeof i32 * 10, align: alignof i32) (self.data as unsafe *u8) }
             self.data = &null
         }
     }
@@ -252,6 +258,8 @@ The user writes at most three special members:
 
 Each may have a user body, `= default`, or `= delete`. Anything not written is compiler-generated.
 
+A class with a destructor and no constructor, holding a move-only `T?` field, is SC358E: the move the compiler would generate cannot move the field. Declare a constructor.
+
 A `= default` member is what the compiler would have generated: it is trivial when the same member of every base and field is. A transfer constructor or destructor with a body makes the class non-trivial, and so does a deleted one or a `virtual` destructor. A polymorphic class (a `virtual` method or a virtual base) is never trivially copyable, and neither is a NON_TRANSFER class.
 
 ```kairo
@@ -260,7 +268,7 @@ class Buffer {
     var size: usize
 
     fn Buffer(self, size: usize) {
-        self.data = unsafe std::alloc<u8>(size)
+        self.data = @alloc(size: size, align: 1)
         self.size = size
     }
 
@@ -273,7 +281,7 @@ class Buffer {
     }
 
     fn op finally(self) {
-        unsafe std::free(self.data)
+        @free(size: self.size, align: 1) self.data
     }
 }
 ```

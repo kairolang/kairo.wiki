@@ -8,7 +8,7 @@ A panic never ends a program: every error is handled in `main` or below it, and 
 Unlike [C++ exceptions](https://www.kairolang.org/docs/language/c-cpp-exceptions/), panics use no unwinding tables and no runtime. The codegen is zero-cost: every panic site becomes a tagged return value checked with a branch.
 
 > [!NOTE]
-> Panic is compiled, in generic functions too. A [generator may panic](#generators), and a `for` loop or `next()` steps it. Not supported yet: a panic in an `async` function, a call of a panicking `op []` that returns a pointer or of a panicking `op as`, a method that implements two requirements (or overrides a method and implements a requirement) whose panic sets differ, and keeping a caught error in another variable. See [Status](https://www.kairolang.org/docs/status/#not-compiled-yet).
+> Panic is compiled, in generic functions too. A [generator may panic](#generators), and a `for` loop or `next()` steps it. Not supported yet: a panic in an `async` function, a call of a panicking `op []` that returns a pointer or of a panicking `op as`, a method that implements two requirements (or overrides a method and implements a requirement) whose panic sets differ, and keeping a caught error in another variable. See [Status](https://www.kairolang.org/docs/status-language/#panics).
 
 ---
 
@@ -331,6 +331,7 @@ var retry = fn () panic(IOError) -> string { return read_file("data.txt") }
 - An `override` may leave its set inferred, but the set must be a subset of the base method's.
 - A conforming method's set must be a subset of the interface requirement's.
 - A function whose set is `S` converts to a function type whose set is `S'` only when `S` is a subset of `S'`. A function that doesn't panic converts to any panicking function type.
+- A raw `unsafe fn` converts only to a raw `unsafe fn` with the same panic set: a raw pointer holds no wrapper that could widen the set.
 - A function used as a value (passed, stored, assigned) must declare its set: the value's type carries the set, and an inferred set is only known once the whole program is checked. The compiler's fix-it writes the inferred set.
 
 ### Public functions
@@ -347,6 +348,8 @@ A generic function, or a method of a generic type, may panic like any other. Its
 - the sets of the ordinary functions it calls;
 - the **declared** set of every [interface requirement](https://www.kairolang.org/docs/language/interfaces-requirements/#panicking-requirements) it calls through a bound, at the bound's arguments: through `T impl Src<IOError>`, a requirement declared `panic(E)` panics with `IOError`;
 - the set of every generic function it calls, at that call's type arguments.
+
+A value the body gives no type must be given one before a method that may panic is called on it: `var v: T = w.get()`. The method's panic is then checked as any other call, and one left unhandled is SC221E.
 
 ```kairo
 interface <E> Source {

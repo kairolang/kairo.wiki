@@ -10,7 +10,7 @@ A built-in attribute is one the compiler handles itself, with no `macro @name` d
 | [`@packed`](#packed-and-align) | class, struct, union | none | Remove padding between members |
 | [`@align(N)`](#packed-and-align) | class, struct, union, field, variable | `N`: a power of two | Raise the minimum alignment to `N` bytes |
 | [`@pack(N)`](#packn) | class, struct, union | `N`: a power of two | Cap every member's alignment at `N` bytes |
-| [`@bitfield(N)`](#bitfieldn) | field of an integer, bool or plain enum type | `N`: 1 to the type's width in bits | Store the field in `N` bits |
+| [`@fieldwidth(N)`](#fieldwidthn) | field of an integer, bool or plain enum type | `N`: 1 to the type's width in bits | Store the field in `N` bits |
 | [`@overlap`](#overlap) | field | none | Mark a zero-sized field that shares storage with the next field |
 | [`@layout(declared)`](#layoutdeclared) | class, struct, enum with payloads | `declared` | Keep the fields in declared order |
 | [`@layout(c)`](#layoutc) | struct | `c` | Keep the fields in declared order; every field must be plain data |
@@ -19,7 +19,6 @@ A built-in attribute is one the compiler handles itself, with no `macro @name` d
 | [`@unlikely`](#likely-unlikely-and-unpredictable) | `if`, or the `else` after a branch | none | The branch is expected not to run |
 | [`@unpredictable`](#likely-unlikely-and-unpredictable) | `if` | none | The condition follows no learnable pattern |
 | [`@assume(cond)`](#assume) | a statement of its own | `cond`: a `bool` | The optimizer may take `cond` as true |
-| [`@unreachable`](#unreachable) | a branch | none | Reserved: rejected with SC116E |
 | [`@deprecated`](#deprecated) | any declaration | none, or one string | A warning at every use |
 | [`@no_warn(CODE, ...)`](#no_warn) | any declaration | one or more warning codes | Drop those warnings inside the declaration |
 | [`@unavailable`](#unavailable) | function, method, eval constant, enum variant, field | one string | Every use is an error |
@@ -42,18 +41,18 @@ A built-in attribute is one the compiler handles itself, with no `macro @name` d
 | [`@create`, `@try_create`](#the-allocation-attributes) | expression | `in: A` | Allocate and construct a `T` |
 | [`@destroy`](#the-allocation-attributes) | expression | `in: A` | Destroy and free what a pointer points at |
 | [`@alloc`, `@alloc_zeroed`](#the-allocation-attributes) | expression | `count:`, `size:`, `align:`, `in: A` | Allocate storage without constructing |
-| [`@free`, `@resize`, `@resize_in_place`, `@try_resize_in_place`](#the-allocation-attributes) | expression | `size:`, `new_size:`, `align:`, `in: A` | Free or resize a block |
-| [`@set_scoped_allocator(A)`](#set_scoped_allocator) | function, block, class, struct | `A`: an allocator type | Allocations in the body (or the object) come from `A` |
+| [`@free`, `@resize`, `@resize_in_place`](#the-allocation-attributes) | expression | `size:`, `new_size:`, `align:`, `in: A` | Free or resize a block |
+| [`@allocator(A)`](#allocator) | function, block, class, struct | `A`: an allocator type | Allocations in the body (or the object) come from `A` |
 | [`@cxx::new`, `@cxx::delete`](#cxxnew-and-cxxdelete) | expression | none | C++'s own `new` and `delete` |
 | [`@export("name")`](#export) | free function | one string: a C identifier | Also define the function as the C function `name`; on WebAssembly, export it under `name` |
 | [`@strict`](#strict-and-relaxed) | any declaration | none | Rejected as an unknown attribute (SC145E) until Tether is implemented (0.5.0). Specified: Tether analyzes it in strict mode and borrow-checks the variable or type |
 | [`@relaxed`](#strict-and-relaxed) | any declaration | none | Rejected as an unknown attribute (SC145E) until Tether is implemented (0.5.0). Specified: Tether analyzes it at the default level (all epoch checks, proven-safe mutable aliasing) |
-| [`@set_global_allocator(A)`](#set_global_allocator) | a line of its own at file scope | `A`: an allocator type | The program's global allocator is `A` |
+| [`@global_allocator(A)`](#global_allocator) | a line of its own at file scope | `A`: an allocator type | The program's global allocator is `A` |
 | [`@set_file_target("...")`](#target-and-set_file_target) | a line of its own, the first item of a file | one string of CPU feature names | Build every function of the file with extra CPU features |
 | [`@init_priority(N)`](#init_priority) | variable at file or module scope | `N`: an integer literal, 401 to 65534 | Initializes the global ahead of those with a larger `N` or none |
-| [`@oom_handler`](#program-handlers) | free function | none | Runs when an allocation gets no memory; `-> bool` asks for another try |
-| [`@crash_handler`](#program-handlers) | free function | none | Runs in place of the default when the program crashes |
-| [`@signal_handler`](#program-handlers) | free function | none | Runs in place of raising a signal the program raises itself |
+| [`@handler(oom)`](#program-handlers) | free function | none | Runs when an allocation gets no memory; `-> bool` asks for another try |
+| [`@handler(crash)`](#program-handlers) | free function | none | Runs in place of the default when the program crashes |
+| [`@handler(signal)`](#program-handlers) | free function | none | Runs in place of raising a signal the program raises itself |
 
 An attribute written where it does not apply is an error that says where it does, with a fix-it that removes it. An attribute that takes no arguments rejects one (SC144E).
 
@@ -82,7 +81,7 @@ The layout the compiler computes for `sizeof` and `alignof` in a declaration-sco
 
 See [Classes](https://www.kairolang.org/docs/language/classes/#memory-layout-and-allocation) and [Structures](https://www.kairolang.org/docs/language/structures/#memory-layout) for layout details.
 
-`@packed`, `@align`, `@pack(N)` and `@bitfield(N)` keep the declared field order.
+`@packed`, `@align`, `@pack(N)` and `@fieldwidth(N)` keep the declared field order.
 
 ### `@pack(N)`
 
@@ -94,21 +93,25 @@ See [Classes](https://www.kairolang.org/docs/language/classes/#memory-layout-and
 @pack(2) @align(4) struct PA { var a: u8; var b: u32 }                  // sizeof 8, alignof 4
 ```
 
-`@pack(N)` above 1 is SC477E on a generic record, a class with a base or a virtual method, and a record with a field whose alignment the compiler does not know. The record keeps its declared field order.
+`@pack(N)` above 1 is SC477E when a base class is aligned above `N`, when the class has a virtual base, when a base's alignment is not known (a generic instance or an imported class), when a field's alignment is not known, and when the class's own vtable pointer is above `N` with two or more bases. A generic record and a derived class whose base fits the cap take `@pack(N)`. The record keeps its declared field order.
 
-### `@bitfield(N)`
+A field of a `@packed` or `@pack(N)` record is aligned to the cap (or its own `@align`). `&s.f`, `const &s.f` and passing it as an `@inout` argument are SC497E when the field's type needs more alignment than that; so is `&s.arr[0]` for a fixed array field `arr` of such a record. `unsafe &s.f` gives a raw pointer; reading and assigning a field need no reference.
 
-`@bitfield(N)` stores a field in `N` bits. The field's type is an integer, `bool` or a plain enum (SC474E), and `N` runs from 1 to the type's width in bits, which is 1 for `bool` (SC144E). It applies only to a per-object field of a class, struct or union: not a `static`, `const` or `eval` field (SC143E), and not with `@align` (SC476E). A store keeps the low `N` bits of the value; reads and compound assignment (`s.f += 1`) work as on any field.
+A field of a `@packed` or `@pack(N)` record is aligned to the cap (or its own `@align`). `&s.f` is SC497E when the field's type needs more alignment than that, and `unsafe &s.f` gives a raw pointer.
+
+### `@fieldwidth(N)`
+
+`@fieldwidth(N)` stores a field in `N` bits. The field's type is an integer, `bool` or a plain enum (SC474E), and `N` runs from 1 to the type's width in bits, which is 1 for `bool` (SC144E). For a plain enum, N must hold every variant's value, plus a sign bit if the enum derives a signed type; otherwise it is SC144E. It applies only to a per-object field of a class, struct or union: not a `static`, `const` or `eval` field (SC143E), and not with `@align` (SC476E). A store keeps the low `N` bits of the value; reads and compound assignment (`s.f += 1`) work as on any field.
 
 A bit-field has no address. `&s.f`, `const &s.f`, `unsafe &s.f`, `offsetof` of it, and passing it as an `@inout` argument are SC475E; copy the value into a local first.
 
 The layout follows the target's C++ ABI. On Itanium targets (Linux, macOS, the BSDs, MinGW, WebAssembly) a bit-field starts at the next free bit unless it would cross a storage unit of its type's alignment, and in a `@packed` record it never moves. On MSVC a bit-field shares the open unit only when its type has the same size and there is room; otherwise it starts a new unit of its type's size, at the type's alignment. `sizeof`, `alignof` and `offsetof` report the target's layout:
 
 ```kairo
-struct S { @bitfield(4) var a: u8; @bitfield(4) var b: u16; var c: u8 }   // sizeof 2 on Itanium, 6 on MSVC
+struct S { @fieldwidth(4) var a: u8; @fieldwidth(4) var b: u16; var c: u8 }   // sizeof 2 on Itanium, 6 on MSVC
 ```
 
-A bit-field in a generic or derived record, in a record that also holds a zero-sized field, or in a `@pack(N)` record when its type is aligned above `N`, is SC477E. The record keeps its declared field order.
+A bit-field in a record that also holds a field that may be zero-sized, or in a `@pack(N)` record when its type is aligned above `N`, is SC477E. The record keeps its declared field order.
 
 ### `@overlap`
 
@@ -142,6 +145,42 @@ It applies to a class, a struct and an enum with payloads (it keeps every varian
 ```
 
 A field of a `string`, a `[T]`, a map, a class with `op finally`, or a struct, enum, array or nullable holding one of these is SC397E. So is a field that holds by value a struct or class the compiler stores in another order than declared (put `@layout(declared)` or `@layout(c)` on it; the fix-it does), and a field whose type is a generic parameter, since the attribute asserts plain data where it is written, before any instance is known. A pointer field is plain data. A `@layout(c)` struct may be passed to an `ffi "c"` function by value or through a pointer. On a class, an enum or a union it is SC143E.
+
+### `@layout` and `ffi`
+
+`@layout` and `ffi` are different things, and a record can have either, both or neither. `@layout` states how the fields of a record are stored, and the compiler checks it where the record is written. `ffi "c"` and `ffi "c++"` state which language's linkage a declaration has. On a type that Kairo defines, `ffi` also keeps the fields in declared order, and it checks nothing about what the fields are.
+
+| | `@layout(declared)` | `@layout(c)` | `ffi "c"`, `ffi "c++"` |
+|---|---|---|---|
+| States | the order written is the order stored | plain data in the order a C header declares it | the language of the record's linkage |
+| Field order | declared | declared | declared |
+| A field may be | any type | plain data only (SC397E) | any type, `string`, generic and class fields included |
+| Written on | a class, a struct, an enum with payloads | a struct | a struct, a class, a union |
+| Padding lint (OPT003W) | reported | reported | not reported |
+| In an f-string | `Dl { a: 1, b: 2 }` | `Cl { a: 1, b: 2 }` | `Fc @ 0x7ffd...`, the record's address |
+
+All three satisfy [SC394E](https://www.kairolang.org/docs/language/diagnostics/#sc394e-a-reordered-struct-at-an-ffi-c-signature): a struct stored in another order cannot appear in an `ffi "c"` signature, by value or through a pointer, and any of the three keeps the order C expects. A record with `ffi` linkage already keeps declared order, so `@layout(declared)` on it changes nothing and is SC495W; `@layout(c)` on it is accepted and adds the plain-data check (SC397E).
+
+`@layout(c)` is the one to write when C reads the struct, because the compiler then refuses a field that C cannot hold as bytes:
+
+```kairo
+@layout(c) struct Header { var tag: u8; var len: u64; var crc: u8 }   // stored tag, len, crc; sizeof 24
+ffi "c" fn send(h: *Header) -> i32                                    // ok: Header keeps its declared order
+
+struct Loose { var tag: u8; var len: u64; var crc: u8 }                // stored len, tag, crc; sizeof 16
+ffi "c" fn bad(h: *Loose) -> i32                                      // error SC394E
+```
+
+`@layout(declared)` is the one to write for a Kairo record that needs a fixed order and owns data, such as a record that is serialized field by field:
+
+```kairo
+@layout(declared) struct Entry { var kind: u8; var name: string; var size: u64 }   // ok
+@layout(c) struct Raw { var kind: u8; var name: string }                           // error SC397E
+```
+
+`ffi` on a record Kairo defines declares the record's linkage; it does not say what the fields may be, so a `string` field is accepted there and `@layout(c)` refuses it.
+
+A header's own type, imported with `ffi "c"` or `ffi "c++"`, is defined by the C or C++ compiler, and Kairo adopts its layout. A type you write in Kairo is a new definition even inside an `ffi` block, and it must match the C side by hand. The header that Kairo generates for a module is the same whichever of the four forms a record uses. See [The `ffi` keyword](https://www.kairolang.org/docs/language/c-cpp-calling/#the-ffi-keyword).
 
 ### `@relocatable`
 
@@ -228,17 +267,6 @@ fn f(n: i32) -> i32 {
     @assume(n > 0)             // warning at -O1 and above
     unsafe { @assume(n > 1) }  // acknowledged: no warning
     return n
-}
-```
-
-### `@unreachable`
-
-`@unreachable` is reserved for a branch that never executes. It is not implemented: it is rejected with [SC116E](https://www.kairolang.org/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported).
-
-```kairo
-fn body(x: i32) -> i32 {
-    @unreachable if x == 0 { return 0 }   // error: '@unreachable' is not yet supported
-    return 3
 }
 ```
 
@@ -453,7 +481,7 @@ error [SC144E]: unknown arch level 'x86-64-v5' for x86-64
   note: the levels are x86-64, x86-64-v2, x86-64-v3 and x86-64-v4
 ```
 
-**Where it goes.** A free function, a method or static method with a body, an `inline` function, a generic function (every instance carries it), and the bodiless prototype of an imported function (it states how that function was built). It is an error (SC143E) on `main`, an `eval fn`, an `async` function or a generator, a virtual method or override, a method that implements an interface requirement, a `@crash_handler`, `@oom_handler` or `@signal_handler` function, and anything that is not a function: each of those is entered with no call that could check the CPU. Every declaration of a function states the same `@target` (SC462E otherwise), and two functions that differ only in `@target` are a redefinition. There is no automatic choice between versions: a program picks one by its own check.
+**Where it goes.** A free function, a method or static method with a body, an `inline` function, a generic function (every instance carries it), and the bodiless prototype of an imported function (it states how that function was built). It is an error (SC143E) on `main`, an `eval fn`, an `async` function or a generator, a virtual method or override, a method that implements an interface requirement, a `@handler(crash)`, `@handler(oom)` or `@handler(signal)` function, and anything that is not a function: each of those is entered with no call that could check the CPU. Every declaration of a function states the same `@target` (SC462E otherwise), and two functions that differ only in `@target` are a redefinition. There is no automatic choice between versions: a program picks one by its own check.
 
 **Calling it.** A call from a function without all of the callee's features is allowed only in an `unsafe` context: the programmer states that the CPU was checked, and running it on a CPU without them is an illegal instruction. Outside one it is an error with an `unsafe` fix-it. An imported function that is always inlined (the vendor intrinsics) needs its features in the caller and cannot be called without them even in `unsafe`. Operator syntax, constructors, destructors, copies and moves are calls with no place to write `unsafe`, so reaching one that needs features the caller lacks is an error. Taking a `@target` function as a value (a function pointer or closure) drops its features and needs `unsafe`. A closure inside a `@target` function does not carry the attribute.
 
@@ -463,7 +491,7 @@ Detecting the CPU is the program's job: `std::sys::cpu` reports only the feature
 
 A 256-bit or 512-bit lane vector passed by value between two functions with different features is an error; pass a pointer, or give both the same `@target`. See [Passing a vector by value](https://www.kairolang.org/docs/language/lane-vectors/#passing-a-vector-by-value).
 
-`@set_file_target("avx2,fma")` does the same for a whole file. It is not an attribute of the declaration after it: it stands on a line of its own and is the first item of the file, with only comments and blank lines before it, as `@set_global_allocator` stands at file scope. The string has the grammar of `@target`, `arch=` included. One per file; inside a `module` block or a function, or after another item, is S116E, and a second time is S115E.
+`@set_file_target("avx2,fma")` does the same for a whole file. It is not an attribute of the declaration after it: it stands on a line of its own and is the first item of the file, with only comments and blank lines before it, as `@global_allocator` stands at file scope. The string has the grammar of `@target`, `arch=` included. One per file; inside a `module` block or a function, or after another item, is S116E, and a second time is S115E.
 
 ```kairo
 @set_file_target("avx2,fma")
@@ -630,26 +658,27 @@ Anywhere else (`var y: @inout i32`, `var @inout z: i32`) is S069E; before a func
 
 ### The allocation attributes
 
-Each allocation attribute is an expression attribute, and none needs an import. `@create` and `@try_create` allocate a block for the object and build it there; the others stand for a call of a function in the builtin allocation library. Every form takes `in: A` to name the allocator; without it the allocator in effect is used (the innermost open [scoped allocator](https://www.kairolang.org/docs/language/allocators/#scoped-allocator), else the global one).
+Each allocation attribute is an expression attribute, and none needs an import. `@create` and `@try_create` allocate a block for the object and build it there; the others stand for a builtin allocation function, which is not called by name; the table says what each one does. Every form takes `in: A` to name the allocator; without it the allocator in effect is used (the innermost open [scoped allocator](https://www.kairolang.org/docs/language/allocators/#scoped-allocator), else the global one).
 
 | Attribute | Without `in:` | With `in: A` |
 |---|---|---|
 | `@create Box(1)`, `@create P { x: 1 }`: `*Box` | builds the object in a block from the allocator in effect | builds it in a block from `A` |
 | `@try_create Box(1)`: `*Box`, raises `AllocError` | the same, raising instead of the out-of-memory hook | the same, from `A` |
-| `@destroy p`, `@destroy(p)` | `destroy(p)` | `destroy_with<A>(p)` |
-| `@alloc Box`: `Uninitialized<Box>?` | `alloc_storage<T>()` | `alloc_in<T, A>()` |
+| `@destroy p`, `@destroy(p)` | destroys the object and frees its block, from the allocator in effect | the same, from `A` |
+| `@alloc Box`: `Uninitialized<Box>?` | uninitialized storage for one `Box`, from the allocator in effect | the same, from `A` |
 | `@alloc(count: n) Box`: `UninitializedSlice<Box>?` | storage for `n` objects from the allocator in effect | storage for `n` objects from `A` |
-| `@alloc(size: n, align: 8)` | `alloc_raw(n, 8)` | `alloc_bytes<A>(n, 8)` |
-| `@alloc_zeroed(size: n, align: 8)` | `alloc_raw_zeroed(n, 8)` | `alloc_zeroed<A>(n, 8)` |
-| `@free p` | `free_storage(p)` | `free_storage_with<A>(p)` |
-| `@free(size: n, align: 8) p` | `free_raw(p, n, 8)` | `free_bytes<A>(p, n, 8)` |
-| `@resize(size: old, new_size: n, align: 8) p` | `resize_raw(...)` | `resize_bytes<A>(...)` |
-| `@resize_in_place(size: old, new_size: n, align: 8) p`: `bool` | `resize_raw_in_place(...)` | `resize_in_place<A>(...)` |
-| `@try_resize_in_place(size: old, new_size: n, align: 8) p`: raises `AllocError` | `try_resize_raw_in_place(...)` | `try_resize_in_place<A>(...)` |
+| `@alloc(size: n, align: 8)` | `n` bytes at alignment 8, from the allocator in effect | the same, from `A` |
+| `@alloc_zeroed(size: n, align: 8)` | `n` zeroed bytes at alignment 8, from the allocator in effect | the same, from `A` |
+| `@free p` | frees the storage of `p`, from the allocator in effect | the same, from `A` |
+| `@free(size: n, align: 8) p` | frees the `n`-byte block `p` points at, from the allocator in effect | the same, from `A` |
+| `@resize(size: old, new_size: n, align: 8) p` | resizes the block to `new_size` bytes, moving it if it must | the same, from `A` |
+| `@resize_in_place(size: old, new_size: n, align: 8) p`: `bool` | resizes the block without moving it; `false` if it cannot | the same, from `A` |
 
 `@free p` takes a `*T`, an `Uninitialized<T>` or an `UninitializedSlice<T>`. `size:` and `align:` describe the block as it is; `new_size:` is the size asked for.
 
 `@create T(args)` builds `T(args)` in the block it allocates, so the arguments bind to T's constructor exactly as in a direct `T(args)`: an `@inout` parameter takes the caller's object (`@create Holder(&b)`), a move-only argument is handed over once and destroyed once, and a value that cannot be passed to `T(args)` cannot be passed to `@create T(args)`. `@create T { field: value }` builds the initializer in the block itself, so its value is never moved from a temporary. Two forms have no constructor call: `@create T(v)` where `v` is already a `T` builds `v` in the block as `var x: T = v` takes it: a copyable value is copied, a move-only local or parameter is moved (a later read is SC052E), and a temporary is built there directly, which is how an enum value or a class with no constructor taking a `T` is put on the heap, and a primitive converts its one value as `as` does (`@create i64(5)`). The block is allocated after every argument or field value that can panic has run, so one that panics leaves no block behind.
+
+`@create unsafe T(args)` builds with the constructor a direct `unsafe T(args)` selects. The `unsafe` is written once, directly on the construction: `@create unsafe (T(args))` is SC364E. `@try_create unsafe T(args)` and `@cxx::new unsafe T(args)` select the constructor the same way.
 
 The allocation attributes have no function form. A call of `create<T>(args)`, `create_in<T, A>(args)`, `try_create<T>(args)`, `try_create_in<T, A>(args)`, `create_slice<T>(n)` or `create_slice_in<T, A>(n)` is an error, with a fix-it that writes the attribute (`@create T(args)`, `@create(in: A) T(args)`, `@try_create T(args)`, `@alloc(count: n) T`, ...).
 
@@ -674,14 +703,33 @@ fn main() -> i32 {
 An explicit allocator:
 
 ```kairo
-var *a = @create(in: A) Box(1)
-var *b = try @try_create(in: A) Box(2) catch e: AllocError => a   // A is out of memory
-@destroy(in: A) a
+import builtin::base::alloc::*
+
+class Counting {
+    pub static fn alloc(size: usize, align: usize) -> unsafe *u8 { return System::alloc(size, align) }
+    pub static fn free(ptr: unsafe *u8, size: usize, align: usize) { System::free(ptr, size, align) }
+    static fn resize(ptr: unsafe *u8, o: usize, nn: usize, align: usize) -> bool { return nn <= o }
+    static fn realloc(ptr: unsafe *u8, o: usize, nn: usize, align: usize) -> unsafe *u8 { return realloc_by_copy<Counting>(ptr, o, nn, align) }
+    static fn alloc_zeroed(size: usize, align: usize) -> unsafe *u8 { return System::alloc_zeroed(size, align) }
+}
+
+class Box {
+    pub var v: i32
+    fn Box(self, v: i32) { self.v = v }
+}
+
+fn main() -> i32 {
+    var *a = @create(in: Counting) Box(1)
+    var *b = try @try_create(in: Counting) Box(2) catch e: AllocError => a   // Counting is out of memory
+    var r = a->v + b->v
+    @destroy(in: Counting) a
+    return r
+}
 ```
 
 `@create` is fatal when memory runs out. `@try_create` follows the [`X` and `try_X` rule](https://www.kairolang.org/docs/library/core/string/#fallible-operations-x-and-try_x): it returns the object, or raises `AllocError` with nothing constructed. `AllocError` is a builtin name and carries the request: `size()`, `align()`, and the message `allocation failed: N bytes at alignment A`.
 
-`@resize_in_place` resizes a block without moving it and gives `true` on success. `@try_resize_in_place` raises `AllocError` (the size asked for) where that gives `false`, and leaves the block as it was.
+`@resize_in_place` resizes a block without moving it and gives `true` on success. Where the block cannot grow in place it gives `false`, and the block is left as it was.
 
 ```kairo
 import std::io
@@ -702,40 +750,79 @@ fn main() -> i32 {
     }
     var unsafe *p = @alloc(size: 64, align: 8)
     var shrunk = @resize_in_place(size: 64, new_size: 32, align: 8) p
-    try {
-        @try_resize_in_place(size: 32, new_size: 1 << 40, align: 8) p
-    } catch e: AllocError {
-        io::println(f"{shrunk} {e.size()} {e.align()}")
+    var left: usize = 64
+    if shrunk {
+        left = 32
+        io::println("shrunk in place")
+    } else {
+        io::println("the block stayed as it was")
     }
-    @free(size: 32, align: 8) p
+    @free(size: left, align: 8) p
     @destroy a
     return 0
 }
 ```
-
 `@resize_in_place` is the `bool` form (code written for 0.2 renames `@try_resize` to it), and `@try_create` raises `AllocError` instead of returning null.
 
 See [Heap Allocation](https://www.kairolang.org/docs/language/pointers/#heap-allocation) and [Allocators](https://www.kairolang.org/docs/language/allocators/).
 
-### `@set_scoped_allocator`
+### `@allocator`
 
-`@set_scoped_allocator(A)` takes one argument, the allocator type, and goes on a function, a block, a class or a struct.
+`@allocator(A)` takes one argument, the allocator type, and goes on a function, a block, a class or a struct.
 
 On a **function** or a **block**, a scope of `A` opens at the start and closes on every exit (a `return`, the end of the block, a `break` or `continue` out of it, a panic). Everything allocated in the body through the allocator in effect comes from `A`. `A` must be a `ScopedFullAllocator`: the five static allocator functions plus `enter`, `leave` and `range`. Several attributes on one node open one scope each; the last one written is the innermost.
 
 ```kairo
-@set_scoped_allocator(ArenaA)
-fn build() -> i64 {
-    var *n = @create Node(1i64)      // from ArenaA
-    ...
+import builtin::base::alloc::*
+
+static buf_a: [u8; 4096]
+static buf_a_at: usize = 0
+class ArenaA {
+    pub static fn alloc(size: usize, align: usize) -> unsafe *u8 { var p = (buf_a_at + align - 1) / align * align; buf_a_at = p + size; unsafe { return (&buf_a[0] as unsafe *u8) + p } }
+    pub static fn free(ptr: unsafe *u8, size: usize, align: usize) { }
+    pub static fn resize(ptr: unsafe *u8, o: usize, n: usize, align: usize) -> bool { return n <= o }
+    pub static fn realloc(ptr: unsafe *u8, o: usize, n: usize, align: usize) -> unsafe *u8 { return realloc_by_copy<ArenaA>(ptr, o, n, align) }
+    pub static fn alloc_zeroed(size: usize, align: usize) -> unsafe *u8 { return ArenaA::alloc(size, align) }
+    pub static fn enter() -> usize { return buf_a_at }
+    pub static fn leave(m: usize) { buf_a_at = m }
+    pub static fn range() -> (unsafe *u8, unsafe *u8) { unsafe { return (&buf_a[0] as unsafe *u8, (&buf_a[0] as unsafe *u8) + 4096) } }
 }
 
-fn work() {
-    @set_scoped_allocator(ArenaB) {
+static buf_b: [u8; 4096]
+static buf_b_at: usize = 0
+class ArenaB {
+    pub static fn alloc(size: usize, align: usize) -> unsafe *u8 { var p = (buf_b_at + align - 1) / align * align; buf_b_at = p + size; unsafe { return (&buf_b[0] as unsafe *u8) + p } }
+    pub static fn free(ptr: unsafe *u8, size: usize, align: usize) { }
+    pub static fn resize(ptr: unsafe *u8, o: usize, n: usize, align: usize) -> bool { return n <= o }
+    pub static fn realloc(ptr: unsafe *u8, o: usize, n: usize, align: usize) -> unsafe *u8 { return realloc_by_copy<ArenaB>(ptr, o, n, align) }
+    pub static fn alloc_zeroed(size: usize, align: usize) -> unsafe *u8 { return ArenaB::alloc(size, align) }
+    pub static fn enter() -> usize { return buf_b_at }
+    pub static fn leave(m: usize) { buf_b_at = m }
+    pub static fn range() -> (unsafe *u8, unsafe *u8) { unsafe { return (&buf_b[0] as unsafe *u8, (&buf_b[0] as unsafe *u8) + 4096) } }
+}
+
+class Node {
+    pub var v: i64
+    fn Node(self, v: i64) { self.v = v }
+}
+
+@allocator(ArenaA)
+fn build() -> i64 {
+    var *n = @create Node(1i64)      // from ArenaA
+    return n->v
+}
+
+fn work() -> i64 {
+    var total: i64 = 0
+    @allocator(ArenaB) {
         var *n = @create Node(2i64)  // from ArenaB
+        total = n->v
         @destroy n
     }                                // the scope closes here
+    return total
 }
+
+fn main() -> i32 { return (build() + work()) as i32 }
 ```
 
 An expression-bodied function needs a written return type (`fn size() -> usize = 4`), because the scope opens in a block body and a block body does not infer the return type.
@@ -743,7 +830,7 @@ An expression-bodied function needs a written return type (`fn size() -> usize =
 On a **class** or **struct**, each object owns an arena of `A`, and every method of the type allocates from it: the constructors, the destructor's body, operators, `const`, generic and out-of-line methods, and the methods of an `extend` of the type. A static method does not. The arena is freed when the object is destroyed. `A` must implement `ArenaAllocator` (see [Allocators](https://www.kairolang.org/docs/language/allocators/#arena-allocators)).
 
 ```kairo
-@set_scoped_allocator(Arenas)
+@allocator(Arenas)
 class Log {
     pub var text:  string
     pub var items: [i32]
@@ -761,7 +848,7 @@ class Log {
 
 Errors: SC366E for an attribute with no argument, several arguments, a keyword argument or a non-type argument, for a function with no body, for an expression body with no written return type (a method of an arena type included), for an `extend`, and for a second attribute on one type. SC367E for a `yield` inside a scoped function or block, or in a generator method of an arena type. SC143E where the attribute does not apply at all. An `extend` method of an arena type whose `A` is the type's own generic parameter is SC116E.
 
-A value that owns arena memory and leaves its object (returning a copy of a field, moving a field out of the object) outlives the arena: this is the scoped-allocator escape, undefined behaviour with no diagnostic. A pointer from a function or block scope that visibly outlives it is SC225W.
+A value that owns arena memory and leaves its object by a return or a store to a static is SC368E, with a note where the object's arena is made. A pointer from a function or block scope that visibly outlives it is SC225W. Other routes out of the object are not followed by the check, and what they reach is undefined behaviour.
 
 ## Interop
 
@@ -841,9 +928,9 @@ Both attributes change how Tether checks the declaration and nothing about how i
 
 ## Other
 
-### `@set_global_allocator`
+### `@global_allocator`
 
-`@set_global_allocator(A)` makes `A` the program's global allocator. It is not an attribute of a declaration: it stands on a line of its own at file scope. Written before a declaration, or inside a function, it is SC139E; a second one in the same file is SC138E.
+`@global_allocator(A)` makes `A` the program's global allocator. It is not an attribute of a declaration: it stands on a line of its own at file scope. Written before a declaration, or inside a function, it is SC139E; a second one in the same file is SC138E.
 
 ```kairo
 import builtin::base::alloc::*
@@ -858,11 +945,11 @@ class Counting {
     static fn alloc_zeroed(size: usize, align: usize) -> unsafe *u8 { return System::alloc_zeroed(size, align) }
 }
 
-@set_global_allocator(Counting)
+@global_allocator(Counting)
 
 fn main() -> i32 {
     var *p = @create i64(1i64)
-    destroy<i64>(p)
+    @destroy p
     return n   // 1: the allocation went through Counting
 }
 ```
@@ -887,27 +974,27 @@ var plain = load()
 fn release_cache() -> bool { return false }   // the program's own helpers
 fn halt() -> ! { while true {} }
 
-@oom_handler
+@handler(oom)
 fn on_oom(size: usize, align: usize) -> bool {
     return release_cache()      // true: the allocation is tried again
 }
 
-@crash_handler
+@handler(crash)
 fn on_crash(msg: *const u8, len: usize, code: i32) -> ! {
     halt()
 }
 
-@signal_handler
+@handler(signal)
 fn on_signal(msg: *const u8, len: usize, signal: i32) -> ! {
     halt()
 }
 ```
 
-A program has at most one of each (a second is SC390E). The signatures are fixed; another one is SC389E. `@oom_handler` may also be declared `-> !`. Without an `@oom_handler` a failed allocation crashes as before, and the optimizer still removes unused allocations; with one, a failed allocation retries.
+A program has at most one of each (a second is SC390E). The signatures are fixed; another one is SC389E. `@handler(oom)` may also be declared `-> !`. Without an `@handler(oom)` a failed allocation crashes as before, and the optimizer still removes unused allocations; with one, a failed allocation retries.
 
 A handler must not recurse or allocate, and neither may any Kairo function it calls; the compiler reports either as SC391E. A call to a C function, a function value or a virtual function cannot be checked and is SC391W, which `@no_warn(SC391W)` on the handler turns off.
 
-On a target with no operating system and no runtime, a program must define a `@crash_handler`, and one that can run out of memory an `@oom_handler` (SC392E; the fix-it adds a stub), unless the target supplies the handler. UEFI and x86 with no operating system supply one, `--freestanding` included: a crash writes its message to the firmware console or the serial port (COM1 and port `0xE9`), linked only when the program uses it. On x86 a program whose `main` can crash, raise a signal or run out of memory without defining the handler gets a warning that the default runs (SC392W); a UEFI application enters at `efi_main`, which the check does not read. A handler the program defines replaces the default. `--no-oslib` takes the default away. A thread's stack overflow on these targets (a canary hit or a guard page) reaches the program's `@signal_handler` with SIGSEGV, or its `@crash_handler`, with the message `kairo: stack overflow on thread <id>`, as a CPU fault does. Under `--freestanding` CPU faults are not routed to a `@signal_handler`, since no start code installs the vectors. Other targets with no operating system (aarch64, riscv and Arm bare metal) and a hosted triple under `--freestanding` have no default and need the handler (SC392E). A UEFI application built with `--freestanding` for an architecture other than x86 has no start code and no system table, so a crash stops the processor without a message. Hosted targets need no handler; there a program with a `@signal_handler` also gets the fatal signals the system raises (SIGSEGV, SIGBUS, SIGFPE, SIGILL, a stack overflow included).
+On a target with no operating system, a program that can crash needs a crash handler, and one that can run out of memory an out-of-memory handler. On UEFI and on x86, aarch64 and riscv64 with no operating system the os layer supplies both, `--freestanding` included: a crash writes its message to the firmware console or a serial port, linked only when the program uses it, and a program whose entry point can crash, raise a signal or run out of memory without defining the handler gets a warning that the default runs (SC392W). A handler the program defines replaces the default. A target with no os layer (32-bit Arm with no operating system), and a build with neither it nor the builtin library (`--no-oslib --no-builtins`), has no default: the program must define a `@handler(crash)`, and one that can run out of memory a `@handler(oom)` (SC392E; the fix-it adds a stub). A hosted triple built with `--freestanding` keeps the default and gets the warning, and needs the handler when those two flags are given too. `--freestanding` keeps the os layer's start code, which installs the fault vectors, so a CPU fault reaches a `@handler(signal)` as it does without the flag. A thread's stack overflow on these targets (a canary hit or a guard page) reaches the program's `@handler(signal)` with SIGSEGV, or its `@handler(crash)` with the message `kairo: stack overflow on thread <id>`, as a CPU fault does. An image that enters at its own `--entry` gets no start code: on UEFI aarch64 and loongarch64, where the crash default is a silent trap, it needs a `@handler(crash)` (SC392E). Hosted targets need no handler; there a program with a `@handler(signal)` also gets the fatal signals the system raises (SIGSEGV, SIGBUS, SIGFPE, SIGILL, a stack overflow included).
 
 A program compiled in parts states that a handler exists with `-D__KAIRO_OOM_HANDLER_SET__`, `-D__KAIRO_CRASH_HANDLER_SET__` or `-D__KAIRO_SIGNAL_HANDLER_SET__` on every part, and C++ code sees the handlers as the C functions `kairo_oom_handler`, `kairo_crash_handler` and `kairo_signal_handler`.
 

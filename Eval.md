@@ -15,7 +15,7 @@ eval MAX_BUFFER = 1024 * 1024
 eval HEADER_SIZE = sizeof u32 + sizeof u16 + sizeof u8
 ```
 
-`eval` bindings are implicitly `const` they cannot be reassigned (writing `eval const` or `const eval` is accepted and means the same). The initializer must be a compile-time evaluable expression.
+`eval` bindings are implicitly `const` they cannot be reassigned (writing `eval const` or `const eval` is accepted and means the same). The initializer must be a compile-time evaluable expression. Taking `&` of an `eval` binding gives a `*const T` pointer; see [Pointers](https://www.kairolang.org/docs/language/pointers/#the-address-of-a-const-binding).
 
 An `eval` binding or `eval fn` can be declared anywhere a declaration can: at file scope, inside a `module`, as a class member, or in a function body. An imported `eval` binding is a compile-time constant in the importing module too (`eval NEXT = lib::N + 1`), and so is it to C++ code that includes the module.
 
@@ -57,6 +57,8 @@ eval fn factorial(n: i32) -> i32 {
 
 eval FACT_10 = factorial(10)   // computed at compile time: 3628800
 ```
+
+Called from run-time code, an `eval fn` still runs at compile time: an argument that reads a parameter or a `var` is an error (SC192E).
 
 ### Calling other eval functions
 
@@ -149,7 +151,7 @@ eval if defined!(__linux__) {
 
 A chain may also continue with `else eval if`: `eval if a { } else eval if b { } else { }` is the nested `else { eval if b { } else { } }`, and each condition is decided as in that form. In a function body it may follow a run-time `if`: in `if n > 5 { } else eval if MODE == 2 { } else { }` the `eval if` part is decided inside the `else` branch.
 
-Outside a function body the condition decides which declarations exist. It may use literals, `eval` constants (including ones an earlier `eval if` declared), `!`, `&&`, `||`, comparisons, integer arithmetic, [`defined!`](https://www.kairolang.org/docs/language/macros-builtin/#conditional), and type facts: `sizeof` and `alignof` of builtins (lane vectors and masks included), pointers, arrays, and plain enums and structs of them, the five [lane vector queries](https://www.kairolang.org/docs/language/lane-vectors/#generic-code) of a concrete type, and `is_trivially_copyable!(T)` / `is_trivially_destructible!(T)` of any concrete type. A condition that reads a type fact is decided once types are known, and the branch kept matches the size and alignment the program has at run time. Its branches may declare functions, constants and fields, not types. Calling an `eval fn` there is an error, and so is a type fact that depends on a generic parameter: a generic's members are the same for every instantiation, so select a type instead, with a partial specialization chosen by a `requires` clause. Inside a function body a condition that depends on a generic parameter (`sizeof T`) is decided per instance, and only the taken branch is instantiated. A `compile_error!` in such a branch is reported for each instance that takes it, when the program is built, and for no other instance. A function-body condition on a type fact of a concrete type (`sizeof`, `alignof`, `is_trivially_copyable!`, `is_trivially_destructible!`) discards its untaken branch.
+Outside a function body the condition decides which declarations exist. It may use literals, `eval` constants (including ones an earlier `eval if` declared), `!`, `&&`, `||`, comparisons, integer arithmetic, [`defined!`](https://www.kairolang.org/docs/language/macros-builtin/#conditional), and type facts: `sizeof` and `alignof` of builtins (lane vectors and masks included), pointers, arrays, and plain enums and structs of them, the five [lane vector queries](https://www.kairolang.org/docs/language/lane-vectors/#generic-code) of a concrete type, and `is_trivially_copyable!(T)` / `is_trivially_destructible!(T)` of any concrete type, and a `typeof A == B` comparison of primitives, type names and aliases. A condition that reads a type fact is decided once types are known, and the branch kept matches the size and alignment the program has at run time. Its branches may declare functions, constants and fields, not types. Calling an `eval fn` there is an error, and so is a type fact that depends on a generic parameter: a generic's members are the same for every instantiation, so select a type instead, with a partial specialization chosen by a `requires` clause. Inside a function body a condition that depends on a generic parameter (`sizeof T`) is decided per instance, and only the taken branch is instantiated. A `compile_error!` in such a branch is reported for each instance that takes it, when the program is built, and for no other instance. A function-body condition on a type fact of a concrete type (`sizeof`, `alignof`, `is_trivially_copyable!`, `is_trivially_destructible!`) discards its untaken branch. In the taken branch of `eval if T impl I` (one for each `&&` conjunct), `T` has the bound `I`: it can be passed where an `I` is required, not only used for method calls.
 
 ```kairo
 eval if sizeof usize == 8 {
@@ -208,6 +210,18 @@ fn <T> serialize(value: T) -> [byte] {
 ```
 
 The unselected branches are not type-checked, so they can contain code that would be invalid for the current `T`. This is the mechanism for writing type-specialized generic code without separate [overloads](https://www.kairolang.org/docs/language/functions-overloading/).
+
+`eval if T impl I` asks whether `T` implements the interface `I` for each instance. In the taken branch `T` has the bound `I`, so `==` compiles there when `T` implements `Eq`. Each `&&` conjunct gives one more bound:
+
+```kairo
+fn <T> same(a: T, b: T) -> bool {
+    eval if T impl Eq && T impl Hash {
+        return a == b
+    } else {
+        return false
+    }
+}
+```
 
 > [!NOTE]
 > Not yet: today a generic body is checked once against its bounds, so both branches are type-checked and the example above does not compile. See [Status](https://www.kairolang.org/docs/status/).
@@ -371,7 +385,7 @@ fn main() -> i32 {
 
 An operation gives, lane for lane, the bits it gives at run time, on every target and CPU level: integer lanes wrap and shift as at run time, float lanes round once per operation, `__builtin_simd_fma` is fused and `__builtin_simd_sqrt` correctly rounded, and reductions use the fixed tree of the run-time form. No operation is refused for its value. The exceptions are the NaN's bits (above) and the multiply-and-add fusion above, so `a * b + c` on lanes can differ from the run-time result by one rounding at a CPU level that has a fused multiply-add; `__builtin_simd_fma` is one rounding in both.
 
-A constant lane index outside the vector is SC291E. A variable index that is out of range while an `eval fn` runs is an error at the call that started the evaluation, as for a fixed array. A pointer, `&v` and a run-time operand are errors as in any `eval` context, and so is an f-string, a lane hole included (SC116E). A lane vector or mask as the type of a generic value parameter is SC116E, as a float is.
+A constant lane index outside the vector is SC291E. A variable index that is out of range while an `eval fn` runs is an error at the call that started the evaluation, as for a fixed array. A pointer, `&v` and a run-time operand are errors as in any `eval` context, and so is an f-string, a lane hole included (SC116E).
 
 ### Structs (trivially constructible)
 

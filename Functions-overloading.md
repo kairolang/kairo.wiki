@@ -20,6 +20,8 @@ A candidate matches each argument either exactly or through a conversion, and it
 5. **More constrained generic.** Among generic candidates still tied, with the same parameter lists, the one whose `requires` clause includes the other's wins (see [Requires Clauses](https://www.kairolang.org/docs/language/requires/#choosing-among-overloads)).
 6. **Pointer conversion.** A pointer to a class converted to a pointer to its base beats the same pointer converted to `const void*`, and `*T` beats `*const T`.
 
+An untyped literal that reaches the overloads through a generic call returning its own parameter (`id(1)` with `fn <T> id(x: T) -> T`) competes only among the candidates of its own kind: integer types for an integer literal, floating-point types for a float literal. One such candidate is called, whatever its type; with several the call is ambiguous, except that `f64` wins among floating-point candidates, as in tie-break 2. So `kind(id(1))` calls `kind(i32)` beside `kind(f64)`, and beside `kind(i32)` and `kind(i64)` it is ambiguous: `kind(id(1 as i64))` or `kind(id<i64>(1))` chooses.
+
 Apart from the pointer conversions of tie-break 6, these tie-breaks never order conversions. For a list literal argument, a `[T; N]` parameter with the same element count is an exact match, while `[T;]` and `[T]` parameters both need a conversion:
 
 ```kairo

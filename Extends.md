@@ -412,7 +412,7 @@ extend Color impl Draw {
 
 The blocks of one type in one file share one member list: declaring the same member in two of them is an error (R041E), as it is inside one block.
 
-Extensions of `V<*T>` and `V<unsafe *T>` extend one class in C++: a member both declare with one signature is an error (R052E). Members with different names coexist, and each applies only to its own pointer kind.
+Extensions of `V<*T>` and `V<unsafe *T>` extend one class in C++: a member both declare with one signature is an error (R052E). Members with different names coexist, and each applies only to its own pointer kind. Two instances of one generic type each keep their own statics: `extend Box<i32>` and `extend Box<i64>` may both declare `static fn make() -> i32`, and `Box<i64>::make()` calls the `Box<i64>` one.
 
 ---
 

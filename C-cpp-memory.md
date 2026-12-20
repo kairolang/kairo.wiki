@@ -48,7 +48,7 @@ The invariant that makes this sound: **objects reachable from C++ were allocated
 
 ### Memory that belongs to C++: `@cxx::new` and `@cxx::delete`
 
-`@create` and `@destroy` use Kairo's allocator. Memory that crosses into or comes from C++ code and must follow C++'s own allocation (a type a C++ library allocates and frees itself, a pointer a C++ API takes ownership of) uses the `@cxx::` forms, which call C++'s own `operator new` and `operator delete`:
+`@create` and `@destroy` use Kairo's allocator. Memory that crosses into or comes from C++ code and must follow C++'s own allocation (a type a C++ library allocates and frees itself, a pointer a C++ API takes ownership of) uses the `@cxx::` forms, which are C++'s own `new` and `delete` of the type:
 
 | Kairo | C++ equivalent | Result |
 |---|---|---|
@@ -63,7 +63,7 @@ hand_to_cxx_owner(p)
 @cxx::delete p                // C++ delete, for memory C++ gave back
 ```
 
-Pair them: `@cxx::new` memory is freed with `@cxx::delete`, never `@destroy`, and `@create` memory with `@destroy`, never `@cxx::delete`. The `@cxx::` forms are for C++ types: a Kairo record's heap storage is `@create` / `@destroy` on the Kairo side and C++'s `new` / `delete` on the C++ side (a `@cxx::new` of a Kairo record does not yet pair with a C++ `delete` of it).
+Pair them: `@cxx::new` memory is freed with `@cxx::delete`, never `@destroy`, and `@create` memory with `@destroy`, never `@cxx::delete`. The `@cxx::` forms are for memory that crosses to C++. For a C++ type they use C++'s heap. For a Kairo class, struct or enum with payloads they use the global allocator, as C++'s `new` and `delete` of that type do, so `@cxx::new` pairs with a C++ `delete` and a C++ `new` with `@cxx::delete`. Storage that stays in Kairo is `@create` / `@destroy`. A type declared in a function, nested in a generic type, or nested as `priv` or `prot` stays on C++'s heap and must be freed by `@cxx::delete`.
 
 ### What is still an error
 
@@ -80,10 +80,10 @@ These are what the [ownership annotations](#ownership-annotations-in-generated-h
 For code that wants Kairo's *own* allocations to follow C++'s allocation path, so that a global `operator new` override does apply to them, `core` is to provide `CxxNewAllocator`. Not yet: it does not exist. `core::CxxNewAllocator` is an unknown name today (R021E); only a stub sits in a draft file of the standard library.
 
 ```kairo
-@set_global_allocator(core::CxxNewAllocator)
+@global_allocator(core::CxxNewAllocator)
 ```
 
-This will be the unusual case, not the default. A global allocator that does exist is a class with the static allocator functions of `builtin::base::alloc` (`alloc`, `free`, `resize`, `realloc`, `alloc_zeroed`). `@set_global_allocator` with such a class works and routes `@create` and `@destroy` through it. Like any [global allocator](https://www.kairolang.org/docs/language/allocators/#global-allocator) it is chosen once per program: one file sets it, and every file and library linked in follows.
+This will be the unusual case, not the default. A global allocator that does exist is a class with the static allocator functions of `builtin::base::alloc` (`alloc`, `free`, `resize`, `realloc`, `alloc_zeroed`). `@global_allocator` with such a class works and routes `@create` and `@destroy` through it. Like any [global allocator](https://www.kairolang.org/docs/language/allocators/#global-allocator) it is chosen once per program: one file sets it, and every file and library linked in follows.
 
 ### Ownership annotations in generated headers
 

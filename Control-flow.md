@@ -1,7 +1,7 @@
 
 # Control Flow
 
-Kairo's control flow is block-scoped and brace-delimited. Every statement-form branch, loop, and error-handling construct uses `{ ... }` there are no single-statement bodies. The value forms of `if`, `match`, and `try` write each arm as `=> expr` instead. Conditions are bare expressions (no parentheses required, though permitted for clarity).
+Kairo's control flow is block-scoped and brace-delimited. Every statement-form branch, loop, and error-handling construct uses `{ ... }` there are no single-statement bodies. The value forms of `if`, `match`, and `try` write each arm as `=> expr` instead. Conditions are bare expressions (no parentheses required, though permitted for clarity). A struct literal may be used in a condition, as in `if P { a: 1 }.a == 1 { }`.
 
 `=>` introduces exactly one value; `{ }` after a control keyword is always a statement block.
 
@@ -417,29 +417,11 @@ assert index < len, "index out of bounds"
 assert count > 0
 ```
 
-What an assert does depends on the build:
-
-| Build | Behavior |
-|---|---|
-| Debug | The condition is evaluated. If it is false, the program aborts with the message or a generated diagnostic |
-| Release | Asserts are removed. The condition is not evaluated |
-
-Because a release build drops the condition entirely, don't put side effects the program depends on inside an `assert`.
+An `assert` is checked in every build, at every optimization level. The condition is evaluated; if it is false, the program aborts with the message or a generated diagnostic. Where a check must cost nothing in an optimized build, use [`@assume`](#assume).
 
 The message is evaluated once, only when the condition is false, and printed after the source location and the condition. It must be a `string` (SC028E otherwise).
 
-The `-fassert-mode` compiler flag replaces the default failure behavior:
-
-| Mode | Behavior |
-|---|---|
-| `crash`  | Crashes with the provided message or a generated diagnostic: prints it with the source location and terminates, like [`crash!()`](https://www.kairolang.org/docs/language/panic/#main-and-crash). A failed assert is never a [panic](https://www.kairolang.org/docs/language/panic/): it joins no panic set and cannot be caught |
-| `return` | Returns a default-constructed value of the function's return type |
-| `log` | Logs the assertion failure and continues execution |
-
-> [!WARNING]
-> `return` mode silently swallows assertion failures and produces a default-constructed value. This can mask bugs and produce incorrect results downstream.
-
-Asserts cannot appear at file scope they are only valid inside function bodies.
+An `assert` is a statement, so it stands wherever a statement may: in a function body, or at the top level of a [script](https://www.kairolang.org/docs/language/modules/#scripts).
 
 ---
 
@@ -581,7 +563,6 @@ Kairo provides [attributes](https://www.kairolang.org/docs/language/attributes-b
 | `@likely` | The condition is expected to be true in the common case |
 | `@unlikely` | The condition is expected to be false in the common case |
 | `@unpredictable` | The condition follows no pattern; the optimizer may select between both sides instead of branching |
-| `@unreachable` | Reserved: rejected with SC116E; use `__builtin_unreachable()` |
 
 ### Hints on `else` and `else if`
 
@@ -644,7 +625,7 @@ fn f(n: i32) -> i32 {
 }
 ```
 
-`@unreachable` is reserved for a branch that never executes. It is not implemented: it is rejected with [SC116E](https://www.kairolang.org/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported). See [`@unreachable`](https://www.kairolang.org/docs/language/attributes-builtin/#unreachable). To tell the optimizer a point is never reached, call `__builtin_unreachable()`; reaching it is undefined behavior, and outside `unsafe` it warns from `-O1` up (SC362W).
+To tell the optimizer a point is never reached, call `__builtin_unreachable()`; reaching it is undefined behavior, and outside `unsafe` it warns from `-O1` up (SC362W).
 
 Branch hints cannot be applied to `eval if` branches compile-time branches are resolved before codegen and have no runtime cost to optimize.
 

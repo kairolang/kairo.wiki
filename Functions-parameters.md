@@ -95,7 +95,7 @@ Pass the earlier argument explicitly when its default is not a constant.
 
 ## Void parameters
 
-A parameter of type `void` takes no register or stack slot: a call passes nothing for it, but the argument expression is still evaluated, in order. A value of any zero-sized type, such as an empty struct, can be passed for a `void` parameter; it is evaluated and discarded. A runtime-sized array is never zero-sized, so it is not accepted there.
+A parameter of type `void` takes no register or stack slot: a call passes nothing for it, but the argument expression is still evaluated, in order. A value of any zero-sized type, such as an empty struct, can be passed for a `void` parameter; it is evaluated and discarded. A runtime-sized array is never zero-sized, so it is not accepted there. A constructor or a virtual method takes a `void` parameter the same way, in a direct call too; a call through the vtable still passes it.
 
 ```kairo
 import std::io
@@ -154,6 +154,19 @@ fn sum(...xs: i32) -> i32 {
 sum(1, 2, 3)        // 6
 sum(10, 20, 30, 40) // 100
 sum()               // 0: an empty pack is a zero-length slice
+```
+
+With a generic `T` that is not a pack (`fn <T> count(...xs: T)`), `T` is deduced from the arguments: `count(1, 2)` is `T = i32`, and an untyped literal takes the type a typed argument gave (`count(1, u)` with a `u8` is `T = u8`).
+
+```kairo
+fn <T> count(...xs: T) -> usize { return xs.size() }
+
+fn main() -> i32 {
+    var u: u8 = 7
+    var a = count(1, 2)       // T is i32
+    var b = count(1, u)       // T is u8
+    return 0
+}
 ```
 
 Parameters after a pack are keyword-only, since every positional argument goes into the pack:

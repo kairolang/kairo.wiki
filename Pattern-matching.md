@@ -30,6 +30,8 @@ match is_valid {
 }
 ```
 
+A match operand is a value. A type name there is [SC094E](https://www.kairolang.org/docs/language/diagnostics/#sc094e-p-is-a-type-not-a-value), so `match P { case 1 { } default { } }` with `P` a class is an error.
+
 ## Enum variant matching
 
 For [plain enums](https://www.kairolang.org/docs/language/enums-plain/), use the [`.Variant` shorthand](https://www.kairolang.org/docs/language/enums/#shorthand-syntax) when the type is inferred from the match operand:

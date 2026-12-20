@@ -3,6 +3,8 @@
 
 Classes inherit from other classes using `derives`, and opt into dynamic dispatch with `virtual`.
 
+A method with type parameters of its own cannot be `virtual` or `override` (SC375E).
+
 ## Inheritance
 
 Classes inherit from other classes using `derives`:

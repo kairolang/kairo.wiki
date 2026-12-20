@@ -134,7 +134,7 @@ The difference between explicit and implicit conformance is when the check happe
 
 ### Signature matching
 
-A generic method requirement is matched by a method with the same number of generic parameters and the same bounds, whose signature is identical once its parameters are renamed: `fn <U> liz(self)` satisfies `fn <T> liz(self)`.
+A generic method requirement is matched by a method with the same number of generic parameters and the same bounds, whose signature is identical once its parameters are renamed: `fn <U> liz(self)` satisfies `fn <T> liz(self)`. A method that takes by value what the requirement passes `const` matches only if the type can be copied: a move-only class with `fn op ==(const self, o: Self)` against a requirement `fn op ==(const self, const o: Self)` is SC162E.
 
 ```kairo
 interface Serialize {
@@ -410,7 +410,7 @@ More requirements make an interface harder to satisfy, so `X + Y` is the stricte
 Two requirements are the same requirement when they have the same name, the same receiver (none, `self` or `const self`), the same generic parameters with the same bounds, and the same parameter types. The return type is not part of that identity:
 
 - In a union, the same requirement from two sides is one requirement. Two with the same name and different parameters are both kept, as overloads. The same requirement with two different return types is a compile error.
-- `-` and `&` match requirements by that identity alone, whatever they return.
+- `-` and `&` match requirements by that identity too; the same requirement with two different return types is SC167E, as `+` is.
 - Generic bounds count: `fn <T> process(self, v: T)` and `fn <T impl Serialize> process(self, v: T)` are different requirements, so subtracting the second from an interface that has the first keeps it.
 
 [Associated types](#associated-types) are matched by name:
@@ -466,8 +466,8 @@ Inside `fn <T impl Foo>`, a value of type `T` supports exactly what `Foo` (and e
 - `x.method()` resolves against `Foo`'s methods.
 - A generic method requirement is called with explicit arguments, `x.liz<i32>()`, or with deduced ones.
 - `T(args)` constructs a `T`; it requires a constructor requirement taking those arguments in some bound (see [Constructors in Interfaces](https://www.kairolang.org/docs/language/interfaces-requirements/#constructors-in-interfaces)).
-- `var x: T` with no initializer requires a constructor requirement `fn Foo(self)` in some bound.
-- An operator on `x` (`x == y`, `x + y`, `-x`, `x += y`, `x[i]`, and the `!=`, `<` or `+` derived from `op ==`, `op <=>` or `op +=`), `x as string` and `f"{x}"` resolve against the bounds' requirements (`fn op ==(const self, other: Self) -> bool`, `fn op as(const self) -> string`, `fn repr(const self) -> string`) and call them through the bound. An operator on a `T derives Base` resolves against `Base`'s operators too (its own, its bases' and its extensions'), and calls the base's operator directly. With no requirement that grants it, each is a compile error in the generic (R051E for an unbounded `T`, R025E when no bound declares it), even if every type it is used with has the operator. A base operator whose parameter is the base by value (`fn op ==(self, o: Base)`) does not take a `T`, as it does not take a derived class's value.
+- `var x: T` with no initializer builds a `T` from nothing only when some bound declares a constructor requirement `fn Foo(self)`. Without one, `T` has no default value: the local holds no object until a whole assignment builds it, and a use on a path that has not assigned it is an error at the use ([Default Initialization](https://www.kairolang.org/docs/language/variables/#default-initialization)). The body is checked once, against its bounds.
+- An operator on `x` (`x == y`, `x + y`, `-x`, `x += y`, `x[i]`, and the `!=`, `<` or `+` derived from `op ==`, `op <=>` or `op +=`), `x as string` and `f"{x}"` resolve against the bounds' requirements (`fn op ==(const self, const o: Self) -> bool`, `fn op as(const self) -> string`, `fn repr(const self) -> string`) and call them through the bound. An operator on a `T derives Base` resolves against `Base`'s operators too (its own, its bases' and its extensions'), and calls the base's operator directly. With no requirement that grants it, each is a compile error in the generic (R051E for an unbounded `T`, R025E when no bound declares it), even if every type it is used with has the operator. A base operator whose parameter is the base by value (`fn op ==(self, o: Base)`) does not take a `T`, as it does not take a derived class's value.
 - `T` is never nullable: `x?`, `x == null` and `unwrap!(x)` are errors (write the parameter as `T?`). `===` on a `T?` compares the values with the bounds' `op ==`.
 - `match x` can bind `x` (`case var v`), guard it (`case var v where ...`) or ignore it (`case _`, `default`). A variant, literal, range, tuple or struct pattern is an error: no bound gives `T` variants or values to compare.
 - `T::Name` names an [associated type](#associated-types). A value of it has nothing but what the associated type's own bounds declare. `T::Name()` / `T::Name{}` builds one only through a constructor requirement in one of those bounds (`type Node impl Default`); a field list (`T::Name{x: 1}`) never compiles, since no bound can promise fields.
@@ -488,7 +488,7 @@ fn <T impl Shape> describe(s: T) -> f64 {
 ```
 
 > [!NOTE]
-> The current compiler does not report `var x: T` without a constructor bound yet. See [Status](https://www.kairolang.org/docs/status/#not-diagnosed).
+> The current compiler does not report `var x: T` without a constructor bound yet. See [Status](https://www.kairolang.org/docs/status-unchecked/#declarations).
 
 See [Generic Classes](https://www.kairolang.org/docs/language/generics/#type-parameter-constraints) for the implicit destroy and move capabilities and how instantiation reports them.
 
@@ -499,7 +499,7 @@ See [Generic Classes](https://www.kairolang.org/docs/language/generics/#type-par
 An interface declared `virtual interface` can also be used for runtime dispatch. A pointer to it, `*Heap`, can point at a value of any conforming type; calls through the pointer go through a witness table built for each conforming type, so the caller doesn't need to know at compile time which type it holds:
 
 > [!NOTE]
-> Virtual interfaces are not compiled yet. See [Status](https://www.kairolang.org/docs/status/#not-compiled-yet).
+> Virtual interfaces are not compiled yet. See [Status](https://www.kairolang.org/docs/status/#planned).
 
 Only a `virtual interface` has a pointer type: `*Shape` for a plain interface is an error (SC332E). Use a generic parameter bounded by it.
 
@@ -599,7 +599,7 @@ interface <T impl Ord> SortedContainer {
 interface Arithmetic {
     fn op +(self, other: Self) -> Self
     fn op -(self, other: Self) -> Self
-    fn op ==(const self, other: Self) -> bool
+    fn op ==(const self, const o: Self) -> bool
 }
 
 // Interface inheritance

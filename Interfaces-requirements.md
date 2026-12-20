@@ -11,7 +11,7 @@ Interfaces can require operator overloads:
 
 ```kairo
 interface Eq {
-    fn op ==(const self, other: Self) -> bool
+    fn op ==(const self, const o: Self) -> bool
 }
 
 interface Convert {
@@ -19,7 +19,7 @@ interface Convert {
 }
 ```
 
-`Self` in an interface signature refers to the conforming type. A class that `impl Eq` must provide `fn op ==(const self, other: Self) -> bool` where `Self` resolves to that class.
+`Self` in an interface signature refers to the conforming type. A class that `impl Eq` must provide `fn op ==(const self, const o: Self) -> bool` where `Self` resolves to that class.
 
 See [Operators](https://www.kairolang.org/docs/language/operator-overloading/) for the full list of overloadable operators.
 
@@ -74,11 +74,59 @@ class Holder {
 var h = Holder(3)    // error SC162E: 'i32' does not conform to 'Bytes'
 ```
 
-Inside a generic body, `T(args)` constructs a `T` when one of `T`'s bounds has a constructor requirement taking that many arguments:
+Inside a generic body, `T(args)` constructs a `T` when one of `T`'s bounds has a constructor requirement taking that many arguments, and is an error otherwise (R025E when some bound lacks one, R051E when `T` has no bound):
 
 ```kairo
+interface Default { fn Default(self) }
+
 fn <T impl Default> fresh() -> T {
     return T()
+}
+```
+
+The arguments are checked against the requirement's parameters as at any call, with `Self` as `T`: one that no requirement takes is SC063E.
+
+```kairo
+interface Sized {
+    fn Sized(self, n: i32)
+}
+
+class Hold impl Sized {
+    var n: i32
+    fn Hold(self, n: i32) { self.n = n }
+}
+
+fn <T impl Sized> make() -> T {
+    return T(5)                  // the requirement takes one i32
+}
+
+fn main() -> i32 {
+    var h = make<Hold>()
+    return h.n
+}
+```
+
+With that bound, `T(1, 2)` in the same body is SC063E: no requirement takes two arguments.
+
+`T{}` with empty braces is the same construction as `T()`. A field list never compiles, since no bound promises fields: `T { n: 1 }` is SC088E.
+
+```kairo
+interface Blank {
+    fn Blank(self)
+}
+
+class Plain impl Blank {
+    var n: i32 = 3
+    fn Plain(self) { }
+}
+
+fn <T impl Blank> fresh() -> T {
+    return T{}                   // the same as T()
+}
+
+fn main() -> i32 {
+    var p = fresh<Plain>()
+    return p.n
 }
 ```
 
@@ -238,7 +286,7 @@ fn <T impl Source<IOError>> twice(src: T) panic -> i32 {   // panics with IOErro
 }
 ```
 
-A static requirement may panic and return `Self`. A conformer's result is the requirement's with `Self` replaced by the conformer. A panic set that names `Self`, and a method (non-static) requirement that panics and returns `Self`, are [SC116E](https://www.kairolang.org/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported).
+A requirement may panic and return `Self`, static or not. A conformer's result is the requirement's with `Self` replaced by the conformer. A panic set that names `Self` is [SC116E](https://www.kairolang.org/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported).
 
 ```kairo
 struct BadInput {

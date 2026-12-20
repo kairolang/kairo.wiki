@@ -2,82 +2,91 @@
 
 ---
 
-**1. Fundamentals**
+**1. Basics**
 - [Primitives](Primitives)
   - [Lane Vectors](Lane-vectors)
-- [Variables](Variables)
-  - [Comments & Documentation](Comments)
-  - [Collections](Collections)
-  - [Type Aliases](Type-aliases)
-  - [Nullables](Nullables)
-- [Pointers](Pointers)
-- [Type System](Type-system)
-  - [Primitive Conversion Lattice](Conversion-lattice)
-- [Casting](Casting)
-  - [Implicit Conversions](Casting-implicit)
+- [Collections](Collections)
+- [Variables & Bindings](Variables)
+- [Nullables](Nullables)
+- [Operators](Operators)
+- [Value Categories](Value-categories)
+- [Comments & Documentation](Comments)
 
-**2. Functions & Control Flow**
+**2. Statements & expressions**
+- [Control Flow](Control-flow)
+- [Pattern Matching](Pattern-matching)
 - [Functions](Functions)
-  - [Function Declarations](Functions-declarations)
   - [Default, Named, and Variadic Parameters](Functions-parameters)
   - [Parameter Passing Modes](Functions-parameter-modes)
   - [Function Overloading](Functions-overloading)
   - [Generators](Functions-generators)
+  - [Function Declarations](Functions-declarations)
 - [Closures](Closures)
-- [Control Flow](Control-flow)
-- [Operators](Operators)
-  - [Operator Overloading](Operator-overloading)
-  - [Pattern Matching](Pattern-matching)
 
 **3. Types**
-- [Classes](Classes)
-  - [Inheritance and Virtual Dispatch](Classes-inheritance)
-  - [Class Lifecycle](Classes-lifecycle)
-  - [Out-of-Line Definitions](Classes-out-of-line)
+- [Type System](Type-system)
+  - [Type Aliases](Type-aliases)
 - [Structures](Structures)
 - [Enums](Enums)
   - [Plain Enums](Enums-plain)
   - [ADT Enums](Enums-adt)
 - [Unions](Unions)
+- [Classes](Classes)
+  - [Class Lifecycle](Classes-lifecycle)
+  - [Inheritance and Virtual Dispatch](Classes-inheritance)
+  - [Forward Declarations and Out-of-Line Definitions](Classes-out-of-line)
+
+**4. Abstraction**
 - [Interfaces](Interfaces)
   - [Interface Requirements](Interfaces-requirements)
-- [Where](Where)
-- [Requires](Requires)
 - [Extends](Extends)
+- [Generics](Generics)
+- [Requires Clauses](Requires)
+- [Where Clauses](Where)
+- [Operator Overloading](Operator-overloading)
 
-**4. Modules & Metaprogramming**
-- [Modules](Modules)
-  - [Imports](Imports)
-- [Macros](Macros)
-  - [Built-in Macros](Macros-builtin)
-- [Attributes](Attributes)
-  - [Built-in Attributes](Attributes-builtin)
-- [Eval](Eval)
+**5. Conversions**
+- [Casting](Casting)
+  - [Implicit Conversions](Casting-implicit)
+  - [Kairo Primitive Conversion Lattice](Conversion-lattice)
 
-**5. Memory & Safety**
+**6. Memory & concurrency**
+- [Pointers & Raw Pointers](Pointers)
 - [Ownership](Ownership)
-  - [Moves](Moves)
-  - [Allocators](Allocators)
-  - [Generics](Generics)
-- [Panic](Panic)
-- [Unsafe](Unsafe)
+- [Moves](Moves)
 - [Tether](Tether)
+  - [Proof Model](Tether-proof-model)
   - [Bounds and Provenance](Tether-bounds)
   - [Ownership and Promotion](Tether-promotion)
   - [Threading](Tether-threading)
   - [Tether Internals](Tether-internals)
-  - [Proof Model](Tether-proof-model)
-
-**6. Interop & Concurrency**
+- [Allocators](Allocators)
+- [Unsafe](Unsafe)
 - [Concurrency](Concurrency)
+
+**7. Errors**
+- [Panic](Panic)
 - [Diagnostics](Diagnostics)
-- [C and C++](C-cpp)
+
+**8. Compile time**
+- [Compile-Time Eval](Eval)
+- [Macros](Macros)
+  - [Built-in Macros](Macros-builtin)
+- [Attributes](Attributes)
+  - [Built-in Attributes](Attributes-builtin)
+
+**9. Program structure**
+- [Modules](Modules)
+- [Imports](Imports)
+
+**10. Interop**
+- [C & C++ Interoperability](C-cpp)
+  - [kairo, kcc & Cross-compilation](C-cpp-toolchain)
   - [Calling C and C++ from Kairo](C-cpp-calling)
   - [Using Kairo in C++](C-cpp-exposing)
   - [Allocators & Ownership](C-cpp-memory)
   - [Exceptions & Panics](C-cpp-exceptions)
   - [ABI Contract & Verification](C-cpp-abi)
-  - [kairo, kcc & Cross-compilation](C-cpp-toolchain)
 
 ---
 

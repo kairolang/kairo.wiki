@@ -79,7 +79,7 @@ fn main() {
 }
 ```
 
-An [`inline "asm"`](https://www.kairolang.org/docs/language/c-cpp/) block is also only allowed inside an `unsafe` block or an unsafe function; anywhere else it is an error (SC296E) with a fix-it that wraps it. Code generation does not emit `inline "asm"` yet: a program containing one stops with an internal compiler error (see [Calling C/C++](https://www.kairolang.org/docs/language/c-cpp-calling/)).
+An [`inline "asm"`](https://www.kairolang.org/docs/language/c-cpp/) block is also only allowed inside an `unsafe` block or an unsafe function; anywhere else it is an error (SC296E) with a fix-it that wraps it. See [Inline ASM](https://www.kairolang.org/docs/language/c-cpp-calling/#inline-asm).
 
 ### When unsafe blocks are NOT required
 
@@ -133,7 +133,7 @@ fn init_engine() {
 ```
 
 > [!CAUTION]
-> `forget!()` does not free memory it tells Tether to stop tracking the pointer. If the pointer is not freed by other means (C++ code, manual `std::free()`, etc.), the memory leaks. On Linux, do not pass a Kairo block of 128 KiB or more to C's `free` or `realloc` ([Sharing the heap with C and C++](https://www.kairolang.org/docs/language/allocators/#sharing-the-heap-with-c-and-c)); hand it back to Kairo to free. Use `forget!()` only when transferring ownership across the FFI boundary.
+> `forget!()` does not free memory it tells Tether to stop tracking the pointer. If the pointer is not freed by other means (C++ code, a manual `@free`, etc.), the memory leaks. On Linux, do not pass a Kairo block of 128 KiB or more to C's `free` or `realloc` ([Sharing the heap with C and C++](https://www.kairolang.org/docs/language/allocators/#sharing-the-heap-with-c-and-c)); hand it back to Kairo to free. Use `forget!()` only when transferring ownership across the FFI boundary.
 
 ---
 
@@ -149,10 +149,10 @@ var raw: unsafe *i32 = unsafe &some_value
 Raw pointers do not require an `unsafe` block to dereference or use. The `unsafe` is part of the type itself by declaring the pointer as `unsafe *T`, the programmer has already opted out of safety for that pointer.
 
 ```kairo
-var buf: unsafe *u8 = unsafe std::alloc<u8>(1024)
+var buf: unsafe *u8 = @alloc(size: 1024, align: 1)
 buf[0] = 0xFF      // no bounds check
 buf[100] = 0x00    // no bounds check UB if out of allocation
-unsafe std::free(buf)
+@free(size: 1024, align: 1) buf
 ```
 
 See [Pointers](https://www.kairolang.org/docs/language/pointers/#raw-pointers-unsafe-t) for the full pointer model.
@@ -168,6 +168,27 @@ Reading or writing through an `unsafe *T` whose `T` is an integer wider than a b
 The `unsafe` modifier after a function's parameters makes its whole body an unsafe context, as if it were wrapped in an `unsafe` block. It is also an overload axis of its own, separate from the parameter types: a call reaches an unsafe function only when the call asks for it.
 
 A call asks for it with the `unsafe` prefix written directly before the call: `unsafe f(x)`, `unsafe obj.m(x)`, `unsafe T(x)`. The prefix selects among the unsafe overloads that take the arguments; when `f` has none, it selects among the safe ones as a plain call does. Parentheses end the selection: `unsafe (f(x))` makes the expression an unsafe context and selects nothing. In `unsafe a.f().g()` only `g` is the prefixed call.
+
+A constructor may be declared safe and unsafe with the same parameters. An allocation's construction takes the prefix where it is written, and selects the constructor a direct `unsafe T(x)` does:
+
+```kairo
+struct T {
+    var v: i32
+    fn T(self, x: i32) { self.v = x }
+    fn T(self, x: i32) unsafe { self.v = x + 1 }
+}
+
+fn main() -> i32 {
+    var *a = @create unsafe T(1)              // the unsafe constructor
+    var *b = try @try_create unsafe T(2) catch => crash!()
+    var c = unsafe T(3)
+    @destroy(a)
+    @destroy(b)
+    return 0
+}
+```
+
+A prefix in front of the allocation, `unsafe @create T(x)`, belongs to the allocation: `T(x)` is then a call in unsafe scope, and it selects the safe constructor with a warning (SC469W). A lone unsafe constructor without the prefix is SC467E.
 
 ```kairo
 import std::io
@@ -244,7 +265,7 @@ fn main() {
 ```
 
 > [!NOTE]
-> **Not yet:** a safe and an unsafe constructor with the same parameter types are one signature (R052E), as are two members of one type declared in different `extend` blocks.
+> **Not yet:** a safe and an unsafe method of a generic type in two `extend` blocks are rejected (R041E); declare both in one block.
 
 ### Modifier restrictions
 

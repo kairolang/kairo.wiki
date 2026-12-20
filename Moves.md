@@ -3,6 +3,8 @@
 
 A move hands a value from one place to another without duplicating it. The source gives the value up and holds nothing afterwards. This is the part of Kairo's memory model that works like **affine types**: a value of a move-only type is used, in the sense of being moved out of, at most once. The compiler checks this in every build, debug and release. The check needs no annotations and has no runtime cost.
 
+[Value categories](https://www.kairolang.org/docs/language/value-categories/) names the kinds of expression a move takes a value from (a place) and gives it to (a consumed value or a temporary).
+
 This page covers what a move is, which values move, what the compiler catches, what it does not catch, and what happens to a moved-from object. [Ownership](https://www.kairolang.org/docs/language/ownership/) covers the rest of the model: categories, aliasing, closure captures and destruction order.
 
 The examples use this class. It owns a file descriptor, so it can be moved but not copied:
@@ -31,7 +33,7 @@ Kairo has no `move` keyword and no move marker at the call site. Whether a trans
 | a struct, a primitive, a pointer | copies |
 | an enum with payloads, a tuple | the weakest category of its parts |
 | a nullable `T?` | as its `T`; a nullable pointer copies |
-| a fixed-size array | is not transferred whole (SC083E: initialize it from a list literal, or view it through a slice or a pointer; see [Collections](https://www.kairolang.org/docs/language/collections/#arrays-t-n)) |
+| a fixed-size array | is not transferred whole (SC083E: initialize it from a list literal, or view it through a slice or a pointer; see [Collections](https://www.kairolang.org/docs/language/collections/#arrays-t-n)). A closure that captures one by copy copies it when its elements can be copied ([Closures](https://www.kairolang.org/docs/language/closures/#capture-modes)) |
 | an imported C++ class | follows its C++ copy and move constructors |
 
 A transfer by value is any of these: initializing a variable, assigning, passing to a by-value parameter, returning, capturing in a closure by value, and the value of an `if` expression arm. A `const` parameter, a C++ `T&` or `const T&` parameter, and a pointer borrow the value instead: nothing moves.

@@ -217,7 +217,7 @@ If a `const` member has an initializer at the declaration site, it cannot be rea
 
 ### Fields without a default
 
-A field with no initializer whose type has no default value (`bool`, a mask, a safe pointer `*T`, an [enum with payloads](https://www.kairolang.org/docs/language/enums-adt/), a class with no default constructor, or an array of any of these; see [Variables](https://www.kairolang.org/docs/language/variables/#default-initialization)) must be initialized by every constructor, like a `const` member. In a class that declares no constructor, a `bool`, mask or safe pointer field with no initializer stays unset until it is set, and reading it before that is an error at the read (see [Variables](https://www.kairolang.org/docs/language/variables/#fields-left-unset)); a field of an enum with payloads or of a class with no default constructor is an error at the class, and needs an initializer. The constructor's first write of the whole field is its initialization; later writes are ordinary assignments:
+A field with no initializer whose type has no default value (`bool`, a mask, a safe pointer `*T`, a closed enum with no variant of value 0, an [enum with payloads](https://www.kairolang.org/docs/language/enums-adt/), a class with no default constructor, or an array of any of these; see [Variables](https://www.kairolang.org/docs/language/variables/#default-initialization)) must be initialized by every constructor, like a `const` member. In a class that declares no constructor, a `bool`, mask or safe pointer field with no initializer stays unset until it is set, and reading it before that is an error at the read (see [Variables](https://www.kairolang.org/docs/language/variables/#fields-left-unset)); a field of an enum with payloads or of a class with no default constructor is an error at the class, and needs an initializer. The constructor's first write of the whole field is its initialization; later writes are ordinary assignments:
 
 ```kairo
 enum Frame {
@@ -564,7 +564,7 @@ See [Operators](https://www.kairolang.org/docs/language/operator-overloading/) f
 
 Class layout follows the platform's C++ ABI:
 
-- **Non-polymorphic classes**: members stored in the order that leaves the least padding, with standard padding and alignment; `sizeof`, `alignof` and field addresses report the stored layout, while initializers, defaults and destruction keep declared order. A class with a base or a virtual method, an `@packed`, `@align` or `@pack(N)` class, a class with a `@bitfield` field, and an `@layout(declared)` class keep declared order.
+- **Non-polymorphic classes**: members stored in the order that leaves the least padding, with standard padding and alignment; `sizeof`, `alignof` and field addresses report the stored layout, while initializers, defaults and destruction keep declared order. A class with a base or a virtual method, an `@packed`, `@align` or `@pack(N)` class, a class with a `@fieldwidth` field, and an `@layout(declared)` class keep declared order.
 - **Polymorphic classes** (at least one `virtual` method): vtable pointer at offset 0 (8 bytes on 64-bit), followed by members.
 - **Inheritance**: base class subobject precedes derived members.
 

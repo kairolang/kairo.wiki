@@ -12,7 +12,7 @@ var count: i32? = null           // explicitly null
 
 `null` is a real value: the one constant of the empty type `null_t`. `Null<T>` has exactly two constructors, one from `null_t` and one from `T`, and every implicit conversion to `T?` is one of them: `var c: i32? = 5` constructs from the `i32`, `= null` from the `null_t`. A bare `null` is only ever a nullable's null: it never converts to a pointer, so `var p: unsafe *i32 = null` is a compile error. The null raw pointer is spelled `&null` (see [Pointers and nullability](#pointers-and-nullability)).
 
-The storage depends on `T`. A nullable [safe pointer](#pointers-and-nullability) is the pointer itself, the same size, with `0x0` meaning null. A nullable closed [enum](https://www.kairolang.org/docs/language/enums-plain/#closed-and-open-enums) is the enum itself, with a value it does not declare meaning null, when its underlying type has a value to spare: `Direction?` is one byte for four variants, and `Full?` is two for an enum whose values run from 0 to 255. Every other `T?` stores the value and a presence flag, so `bool?` is two bytes, and `T?` of a zero-sized `T` is one byte, the flag alone; a one-byte `bool?` is planned ([Status](https://www.kairolang.org/docs/status/#not-compiled-yet)). `Null` is not writable as a type name in Kairo; the `?` suffix is the only spelling (see [Type System](https://www.kairolang.org/docs/language/type-system/#nullable-types-in-the-type-system)). From C++ it is `::builtin::Null<T>`; see [Using Kairo in C++](https://www.kairolang.org/docs/language/c-cpp-exposing/#nullables-across-the-boundary).
+The storage depends on `T`. A nullable [safe pointer](#pointers-and-nullability) is the pointer itself, the same size, with `0x0` meaning null. A nullable closed [enum](https://www.kairolang.org/docs/language/enums-plain/#closed-and-open-enums) is the enum itself, with a value it does not declare meaning null, when its underlying type has a value to spare: `Direction?` is one byte for four variants, and `Full?` is two for an enum whose values run from 0 to 255. Every other `T?` stores the value and a presence flag, so `bool?` is two bytes, and `T?` of a zero-sized `T` is one byte, the flag alone; a one-byte `bool?` is planned ([Status](https://www.kairolang.org/docs/status-language/#layout)). `Null` is not writable as a type name in Kairo; the `?` suffix is the only spelling (see [Type System](https://www.kairolang.org/docs/language/type-system/#nullable-types-in-the-type-system)). From C++ it is `::builtin::Null<T>`; see [Using Kairo in C++](https://www.kairolang.org/docs/language/c-cpp-exposing/#nullables-across-the-boundary).
 
 ### Shorthand declaration
 
@@ -278,7 +278,7 @@ The steps after a `?.` act on the value, up to the next `?.`: `user?.address.cit
 
 ### Null coalescing (`??`)
 
-`??` provides a fallback value when the left side is null. Both sides must be the same underlying type. The result is `T`, or `T?` when the right side is itself nullable, and `??` chains to the right:
+`??` provides a fallback value when the left side is null. Both sides must be the same underlying type. An untyped literal on the right takes the left's underlying type when it fits: `i32? ?? 1` is `i32`, and `i32? ?? 1.5` is SC033E. The result is `T`, or `T?` when the right side is itself nullable, and `??` chains to the right:
 
 ```kairo
 var value = get_f32() ?? 0.212             // value is f32, not f32?
@@ -301,7 +301,9 @@ When the result of `??` is only read, as in `(user.nick ?? user.name).size()` or
 var x = unwrap!(maybe_value)   // aborts the program if null
 ```
 
-`unwrap!(x)` reads as `if x? => x else <abort>`. On null it writes a message naming the expression and its source location to stderr (`unwrap!(maybe_value) on null at /home/me/app/main.k:12:13`: the source file's full path, line and column), then aborts the process (like C++ `std::abort`). Since the program cannot continue past a null, `x` itself is known non-null after `unwrap!(x)`, and on a variable or field `unwrap!(x)` is that variable: `unwrap!(cfg).port = 80` writes `cfg`'s value. `unwrap!` on a value that cannot be null is a compile error. It is not a [panic](https://www.kairolang.org/docs/language/panic/): nothing can catch it, so it needs no `try` and no `panic` specifier, and it is not part of a function's panic set. Use it where a null value means the program itself is wrong; where null is an outcome to handle, use `if x?`, `??` or `?.`.
+`unwrap!(x)` reads as `if x? => x else <abort>`. On null it writes a message naming the expression and its source location to stderr (`unwrap!(maybe_value) on null at /work/app/main.k:12:13`: the source file's full path, line and column), then aborts the process (like C++ `std::abort`). Since the program cannot continue past a null, `x` itself is known non-null after `unwrap!(x)`, and on a variable or field `unwrap!(x)` is that variable: `unwrap!(cfg).port = 80` writes `cfg`'s value. `unwrap!` on a value that cannot be null is a compile error. It is not a [panic](https://www.kairolang.org/docs/language/panic/): nothing can catch it, so it needs no `try` and no `panic` specifier, and it is not part of a function's panic set. Use it where a null value means the program itself is wrong; where null is an outcome to handle, use `if x?`, `??` or `?.`.
+
+For a payload that cannot be copied, `unwrap!(x)` moves it out of `x`; using `x` again is SC052E until it is assigned.
 
 ### Const interaction
 

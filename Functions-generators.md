@@ -46,7 +46,7 @@ These functions cannot be generators ([SC112E](https://www.kairolang.org/docs/la
 
 ## Generator lifetimes
 
-A generator can do one thing an ordinary function cannot: its suspended body keeps references to `self` and to [`@inout` arguments](https://www.kairolang.org/docs/language/functions-parameter-modes/) after the call that created it has returned.
+A generator can do one thing an ordinary function cannot: its suspended body keeps references to `self`, to [`@inout` arguments](https://www.kairolang.org/docs/language/functions-parameter-modes/), and to `@move` and `const` record arguments after the call that created it has returned.
 
 - A loop like `for x in xs.gen()` keeps `xs` alive for the whole loop, so it is safe.
 - A generator stored in a variable can outlive what it refers to, and then dangles.
@@ -59,7 +59,7 @@ for x in it { }              // it reads a destroyed list
 ```
 
 > [!NOTE]
-> The compiler reports a generator kept longer than what it borrows where the whole lifetime is in one function: a generator over a temporary that initializes a variable, is assigned or is returned, and a generator over a local or a by-value parameter that is returned or stored where it outlives the local. `var g = walk([1, 2])` is an error; `for x in walk([1, 2])` is fine. A generator handed to a function that stores it is not reported. See [Implementation Status](https://www.kairolang.org/docs/status/#not-diagnosed).
+> The compiler reports a generator kept longer than what it borrows where the whole lifetime is in one function: a generator over a temporary that initializes a variable, is assigned or is returned, and a generator over a local or a by-value parameter that is returned or stored where it outlives the local. `var g = walk([1, 2])` is an error; `for x in walk([1, 2])` is fine. See [Implementation Status](https://www.kairolang.org/docs/status-unchecked/#slices-closures-and-arenas).
 
 ## Special return types
 

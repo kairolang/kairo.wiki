@@ -32,6 +32,8 @@ A parameter cannot be written with a C++ alias of a reference (`using IntRef = i
 
 `@inout` and `@move` are only allowed on parameters of a `fn` declaration. They cannot appear on locals, fields, return types, generic arguments, tuple elements, or in any other type position. No type `@inout T` exists, and a mode cannot be stored or returned.
 
+A `@move` parameter must be movable. A class that declares `@copy` and no `@move` constructor cannot be one: SC001E. In a generic function the check runs for each instance, and the error is at the call that picks the class.
+
 ```kairo
 var y: @inout i32  // compile error: '@inout' is a parameter mode, not a type
 var @inout y: i32  // compile error
@@ -138,11 +140,11 @@ Overload resolution by mode and overloading on mode are covered in [Function Ove
 
 Modes don't exist in return position. A C++ function that returns a reference is written, on the Kairo side, with one of three return spellings:
 
-| C++ return | Kairo return | Value category of a call |
+| C++ return | Kairo return | What a call is |
 | ---------- | ------------ | ------------------------ |
-| `T&`       | `ffi::ref<T>`        | lvalue |
-| `const T&` | `ffi::ref<const T>`  | lvalue |
-| `T&&`      | `ffi::mref<T>`       | xvalue |
+| `T&`       | `ffi::ref<T>`        | a [place](https://www.kairolang.org/docs/language/value-categories/#place) |
+| `const T&` | `ffi::ref<const T>`  | a place |
+| `T&&`      | `ffi::mref<T>`       | a [consumed value](https://www.kairolang.org/docs/language/value-categories/#consumed-value) |
 
 These are not types: nothing in Kairo can hold a reference, so a variable, parameter, field, alias or generic argument can't be one, and `typeof(f())` is `T`. They appear only as the whole return type of a Kairo definition of a function C++ declares (an out-of-line `fn Widget::at`, or a `fn ns::f` for a function in a C++ namespace) and of an override of a C++ virtual method. The return type must match the C++ declaration exactly; the compiler's fix-it gives the right spelling. The body returns the place itself, with no `&` (`return self.items[i]`); returning a temporary or a local is an error, because the caller would hold a reference to nothing.
 
@@ -191,7 +193,7 @@ In every case the call counts as the consuming use, and any later use of the arg
 
 Some C++ forms can be imported and called from Kairo but can't be declared in Kairo source, including as out-of-line definitions:
 
-- `const T&&` parameters. They bind rvalues without consuming them, and C++ uses them almost only as deletion targets.
+- `const T&&` parameters. They bind temporaries and consumed values without consuming them, and C++ uses them almost only as deletion targets.
 - Functions returning a reference. Kairo has no `std::move`, because whether a transfer moves is decided by the type, not by the expression, so it never needs to return one.
 
 Kairo also deliberately has no call-site marker for `@move` and no separate mode for `const T&`.

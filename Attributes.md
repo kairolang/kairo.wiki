@@ -93,7 +93,7 @@ After expansion:
 
 Arguments are passed in parentheses after the attribute name at the use site. The node parameter is implicit it is always the declaration or block the attribute is attached to. The type of that parameter (`*AST::FunctionDecl`, `*AST::ClassDecl`, `*AST::Block`) is what decides where the attribute applies; there are no separate target keywords, and a name such as `@any` or `@stmt` is an unknown attribute.
 
-An attribute's argument may be a type, written where the argument goes: `@name(Type)`. The built-in [`@set_global_allocator(A)`](https://www.kairolang.org/docs/language/attributes-builtin/#set_global_allocator) already takes one, an allocator type.
+An attribute's argument may be a type, written where the argument goes: `@name(Type)`. The built-in [`@global_allocator(A)`](https://www.kairolang.org/docs/language/attributes-builtin/#global_allocator) already takes one, an allocator type.
 
 ---
 
@@ -166,7 +166,7 @@ var old_config: Config
 
 An attribute can also be applied to an expression: `@name operand`, or `@name(args) operand`. The operand is one unary expression, including its calls, member accesses and initializers, so `@create Config(8080)` applies to the whole constructor call. Binary operators bind looser (`@a x + 1` is `(@a x) + 1`), and a member access on the result needs parentheses: `(@create Config(8080))->port`. At the start of a statement, an `@name` is an expression attribute when an expression follows it on the same line (`@destroy p`, `@create Config(8080)`); it attaches to the statement or declaration instead when what follows is a declaration (`@deprecated var`, `@copy fn`), a keyword statement (`@likely if`), a block (`@repeat(3) { ... }`), a loop label, or a line break.
 
-> The [allocation attributes](https://www.kairolang.org/docs/language/attributes-builtin/#the-allocation-attributes) (`@create`, `@try_create`, `@destroy`, `@alloc`, `@alloc_zeroed`, `@free`, `@resize`, `@resize_in_place`, `@try_resize_in_place`) have a meaning, in both construction forms (`@create T(args)`, `@create T { ... }`). Every other expression attribute parses but is rejected with [SC116E](https://www.kairolang.org/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported). See [Status](https://www.kairolang.org/docs/status/).
+> The [allocation attributes](https://www.kairolang.org/docs/language/attributes-builtin/#the-allocation-attributes) (`@create`, `@try_create`, `@destroy`, `@alloc`, `@alloc_zeroed`, `@free`, `@resize`, `@resize_in_place`) have a meaning, in both construction forms (`@create T(args)`, `@create T { ... }`). Every other expression attribute parses but is rejected with [SC116E](https://www.kairolang.org/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported). See [Status](https://www.kairolang.org/docs/status/).
 
 ---
 

@@ -71,10 +71,7 @@ Overflow produces `inf`, underflow produces `0.0`. Operations that produce `NaN`
 | `<=>` | Three-way comparison (spaceship) | `a <=> b` |
 | `===` | Null-aware equality | `a === b` |
 
-`<=>` returns an `Ordering`, matching the C++20 spaceship operator.
-
-> [!NOTE]
-> `<=>` on two floating-point values does not yet produce a usable `Ordering` (a NaN has no ordering). On integers, characters and booleans, and on types that define `op <=>`, it does. Compare floats with `<`, `==` and `>` for now.
+`<=>` returns an `Ordering`, matching the C++20 spaceship operator. It works on floats too: a NaN operand answers `Equal`.
 
 ### `==` vs `===`
 
@@ -156,6 +153,8 @@ Every type, value and count has exactly one result, on every target, at every op
 ---
 
 ## Assignment
+
+The left side of an assignment must be a mutable [place](https://www.kairolang.org/docs/language/value-categories/#place).
 
 | Operator | Description |
 |---|---|
@@ -430,6 +429,7 @@ For C++ developers the following C++ operators have no equivalent in Kairo:
 
 ## See also
 
+- [Value Categories](https://www.kairolang.org/docs/language/value-categories/) (which expressions can be assigned to or addressed)
 - [Operator Overloading](https://www.kairolang.org/docs/language/operator-overloading/)
 - [Control Flow](https://www.kairolang.org/docs/language/control-flow/)
 - [Casting](https://www.kairolang.org/docs/language/casting/)

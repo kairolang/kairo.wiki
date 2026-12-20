@@ -86,6 +86,33 @@ Only integer types (`u8`, `u16`, `u32`, `u64`, `i8`, `i16`, `i32`, `i64`, `usize
 
 ---
 
+## Default value
+
+A variable or field of a plain enum type that is declared without an initializer holds the variant of value 0, wherever that variant stands:
+
+```kairo
+enum Level derives i8 { Low = -1, Normal = 0, High = 1 }
+
+fn main() -> i32 {
+    var l: Level            // Level::Normal
+    return l as i8 as i32
+}
+```
+
+A [closed](#closed-and-open-enums) enum with no variant of value 0 has no default value. A local of one may be declared first and assigned later, and reading it before an assignment is [SC179E](https://www.kairolang.org/docs/language/diagnostics/). A field of one holds no value until it is set, as a `bool` field does; see [Default Initialization](https://www.kairolang.org/docs/language/variables/#default-initialization).
+
+```kairo
+enum Color { Red = 1, Green = 5 }
+
+fn pick(b: bool) -> Color {
+    var c: Color            // no value yet
+    if b { c = .Red } else { c = .Green }
+    return c
+}
+```
+
+`Color()` (SC250E) and `Color{}` (SC088E) are errors for such an enum. An `@open` enum may hold any value of its underlying type, and its default is 0 even when no variant has that value.
+
 ## No Associated Data in Variants (Plain Enums Only)
 
 For plain enums without the `{ field: Type }` payload syntax, variants are strictly integer constants. If you need per-variant data, use an [ADT enum](https://www.kairolang.org/docs/language/enums-adt/#adt-enums).

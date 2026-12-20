@@ -5,7 +5,7 @@ How type parameters of [generic classes](https://www.kairolang.org/docs/language
 
 ## Type parameter constraints
 
-A generic body may use only what its bounds grant. The body is checked once, where it is defined, against its bounds, never per instantiation. Calling a method no bound declares, copying a `T` without a copy bound, or declaring `var x: T` without a constructor bound is a compile error in the generic itself. So is an operator or a conversion on a `T` (`a == b`, `a + b`, `a as string`) that no bound declares, a null test on a `T` (only a `T?` can be null), and a `match` pattern other than a binding or `_` on a `T`. So is passing a `T` (or forwarding a pack) to a generic whose bound it does not carry: in `fn <T> fwd(x: T) = one(x)` with `fn <T impl Named> one(x: T)`, `fwd`'s `T` must be bounded by `Named` or by an interface that derives it (R051E when `T` has no bound, with a fix-it adding it; R025E when its bounds do not include one). The callee's own `requires` clause is what is checked, so the rule holds for a function or constructor from an imported module too (a library's `string` constructor that takes an `impl ByteRange`, `std::copy`), and for `a as R` or `R(a)` with `a: T`, which names a generic constructor of `R` only when `T`'s bounds grant that constructor's bound; otherwise the error is the unmet bound (R051E or R025E). A bound that declares the operator (`fn op ==(const self, other: Self) -> bool`) makes it a call through the bound, and a `derives` bound whose base declares it makes it a call of the base's operator. See [Generic Bodies](https://www.kairolang.org/docs/language/interfaces/#generic-bodies).
+A generic body may use only what its bounds grant. The body is checked once, where it is defined, against its bounds, never per instantiation. Calling a method no bound declares, copying a `T` without a copy bound, or declaring `var x: T` without a constructor bound is a compile error in the generic itself. So is an operator or a conversion on a `T` (`a == b`, `a + b`, `a as string`) that no bound declares, a null test on a `T` (only a `T?` can be null), and a `match` pattern other than a binding or `_` on a `T`. So is passing a `T` (or forwarding a pack) to a generic whose bound it does not carry: in `fn <T> fwd(x: T) = one(x)` with `fn <T impl Named> one(x: T)`, `fwd`'s `T` must be bounded by `Named` or by an interface that derives it (R051E when `T` has no bound, with a fix-it adding it; R025E when its bounds do not include one). The callee's own `requires` clause is what is checked, so the rule holds for a function or constructor from an imported module too (a library's `string` constructor that takes an `impl ByteRange`, `std::copy`), and for `a as R` or `R(a)` with `a: T`, which names a generic constructor of `R` only when `T`'s bounds grant that constructor's bound; otherwise the error is the unmet bound (R051E or R025E). A bound that declares the operator (`fn op ==(const self, other: Self) -> bool`) makes it a call through the bound, and a `derives` bound whose base declares it makes it a call of the base's operator. See [Generic Bodies](https://www.kairolang.org/docs/language/interfaces/#generic-bodies). Naming a bounded generic record at a `T` in a type (a local, a parameter, a result or a field type, `*Box<T>` included) is held to the same rule.
 
 A generic slice parameter deduces its element from an array, slice or vector argument.
 
@@ -60,6 +60,8 @@ Two type parameters or associated types are distinct types in the body, and conv
 
 A concrete value does not convert into a type parameter either: no bound converts a value to the parameter, so `return b` with `b: i32` in `fn <A> f(b: i32) -> A`, a literal passed where another argument already bound a checked `U` (`add(u, 2)` with `u: U`), and `self.put(5)` where `put` takes the receiver's `T` are each SC028E at the definition, with a note at the parameter. Construct the value through a bound's constructor requirement, `A(b)`.
 
+In a generic body, a `T?` takes a `T`, `null` or a `T?`, and nothing else. With `x: T`, `f<T>(x)` and `f<T>(null)` both convert to the parameter; the type argument is written, because `T` is not deduced through a `T?`.
+
 See [Requires Clauses](https://www.kairolang.org/docs/language/requires/) for the full constraint system.
 
 ### Mixins: a base that calls its derived class
@@ -85,6 +87,21 @@ A generic class can also derive its own type parameter (`class <A derives Base> 
 
 A failed bound on one overload of several removes that overload, like a false `requires`. A call whose overloads differ only in `requires` clauses is resolved by the bounds too; if the bounds do not decide every candidate's clause, it is SC320E.
 
+A construction infers the generic arguments it does not write, by the rule a generic function call has, however it is spelled: `Box(4)`, through an alias (`type <T> B3 = Box<T>`; `B3(4)` is a `Box<i32>`), by braces (`Bx { v: 4 }`), through an instance of the enclosing class (`Outer<i32>::Gin(4)`), and with some arguments written (`P<i64>(1, 2.5)` is `P<i64, f64>`). An argument that is itself an instance is deduced as any value is: `Box(a)` with `a: Box<i32>` is a `Box<Box<i32>>`. A parameter nothing deduces takes its default. A copy of a `Box<i32>` is `Box<i32>(a)` when the class declares a copy constructor.
+
+```kairo
+class <T> Box {
+    var v: T
+    fn Box(self, v: T) { self.v = v }
+}
+
+fn main() -> i32 {
+    var a = Box(4)            // Box<i32>
+    var b = Box(a)            // Box<Box<i32>>
+    return b.v.v
+}
+```
+
 ## Value parameters
 
 A generic parameter can be a compile-time **value** instead of a type: `eval N: T`. Its argument must be [evaluable at compile time](https://www.kairolang.org/docs/language/eval/), a literal, an `eval` constant, or arithmetic over them, and inside the generic `N` is a constant of type `T`, usable as an array length:
@@ -107,6 +124,26 @@ A class's `eval` constant is a value argument through its path, `Ring<Grid::W, i
 
 A function's value parameter is given explicitly (`scaled<4>()`) or deduced from an array argument's length (`fn <eval N: usize> sum(const a: [i32; N])` called with a `[i32; 3]`). A `const` binding is not evaluable at compile time, so it cannot be a value argument; `const N: T` is not a parameter spelling either (write `eval N: T`).
 
+The type of a value parameter is an integer, `bool`, `char`, `byte`, a float from `f16` to `f128`, an enum, an `eval` class, a lane vector or mask, or an array or tuple of those. A lane vector or mask parameter compiles once the function is instantiated; a declaration that is never instantiated, in a program with no other lane operation, fails code generation with CL001E (see [Status](https://www.kairolang.org/docs/status/)). A pointer, a function type, a nullable and a `string` are not accepted yet: SC116E, and SC183E for a `string`.
+
+A literal takes the parameter's type, so `Gain<3>` and `Gain<1.5 * 2.0>` are the same type for `eval F: f32`. A float is compared by its bits: `Gain<0.0>` and `Gain<-0.0>` are two types. A value the type cannot hold is an error.
+
+```kairo
+class <eval F: f32> Gain { }
+
+fn check() {
+    var g: Gain<3> = Gain<1.5 * 2.0>()
+}
+
+fn <eval B: bool> flag() -> bool { return B }
+fn <eval M: i32> val() -> i32 { return M }
+fn <eval N: i32> over() -> bool { return flag<N > 8>() }
+fn <eval N: i32> half() -> i32 { return val<N >> 1>() }
+fn <eval N: i32, eval M: i32> paren() -> bool { return flag<(N > (M + 1))>() }
+```
+
+A `>` or `>>` in an argument compares or shifts when an operand follows it and a later `>` closes the list. Before a `(`, `*` or `&` it closes the list, so write `flag<(N > (M + 1))>()`.
+
 ### Computed lengths and arguments
 
 An array length or value argument can be computed from value parameters, `eval` constants and calls of `eval` functions:
@@ -125,7 +162,7 @@ fn table() {
 }
 ```
 
-Once the parameters have values the length is a number again: `Buf<3>`'s `data` is a `[i32; 4]`, the same type as any other `[i32; 4]`. A length the compiler does not compute itself, because it calls an `eval fn` or reads an `eval` constant that does, is identified by how it is written: `[i32; twice(3)]` is one type wherever it is written, but it is not `[i32; 6]`, even though `twice(3)` is 6 (as in C++, where a dependent expression is compared by its form). A computed length is not deduced: `fn <eval N: usize> f(a: [i32; N + 1])` needs `N` from somewhere else, such as `f<3>(a)`.
+Once the parameters have values the length is a number again: `Buf<3>`'s `data` is a `[i32; 4]`, the same type as any other `[i32; 4]`. A length or argument that calls an `eval` fn, or an `eval` binding computed by one, is its value: `[i32; twice(3)]` is `[i32; 6]`. One the compiler cannot compute keeps its form, which is its identity. A computed length is not deduced: `fn <eval N: usize> f(a: [i32; N + 1])` needs `N` from somewhere else, such as `f<3>(a)`.
 
 A computed length or argument works in any type: a local's, a field's, a parameter's or return type, a file-scope variable's (`var a: [i32; twice(2)]` as a field). The functions and constants it reads are compiled ahead of the declaration that uses them. What cannot work is a cycle: a field of `R` whose length calls an `eval fn` that itself needs `R` complete (`sizeof R`, a local `R`, a method of `R`) is an error, since `R` does not exist yet where its own field is laid out.
 
@@ -152,7 +189,7 @@ class <eval C: Config> Widget {
 var w = Widget<SMALL>()
 ```
 
-The argument is an `eval` binding of the class or a call of its `eval` constructor (`Grid<Pt(2, 3)>`, `Widget<Config(4, "small")>`, string literals included). Two arguments with the same value are the same type: `Widget<Config(4, "small")>` is `Widget<SMALL>`, because `SMALL` is that same constructor call over the same literals. A binding computed by an `eval fn` is compared by its name instead, as a computed length is. A class that breaks a rule is an error naming the first field or constructor at fault.
+The argument is an `eval` binding of the class or a call of its `eval` constructor (`Grid<Pt(2, 3)>`, `Widget<Config(4, "small")>`, string literals included). Two arguments with the same value are the same type: `Widget<Config(4, "small")>` is `Widget<SMALL>`, because `SMALL` is that same constructor call over the same literals. A binding computed by an `eval fn` is compared by its value, as a computed length is. A class that breaks a rule is an error naming the first field or constructor at fault.
 
 ## Function specializations
 

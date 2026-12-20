@@ -88,7 +88,7 @@ var x = 42
 var raw: unsafe *i32 = unsafe &x
 
 // From heap allocation
-var raw: unsafe *i32 = unsafe std::alloc<i32>(sizeof i32)
+var raw: unsafe *i32 = unsafe (@alloc(size: sizeof i32, align: alignof i32) as unsafe *i32)
 
 // From an integer address (requires an unsafe block: fabricates provenance)
 unsafe {
@@ -152,6 +152,43 @@ var *p = const &x     // *const i32
 ```
 
 Passing a plain `&x` where a `*const T` is expected warns (SC310W); the fix-it writes `const &x`. `const &x` is never the `&` marker of an `@inout` argument.
+
+### The address of a const binding
+
+`&x` of a `const` binding or of an `eval` binding is a `*const T` with no `const &` written. The binding's const carries into the pointer, so the pointer cannot write through the pointee. A `const` local works the same way.
+
+```kairo
+struct SecretBox {
+    pub var v: i32
+}
+
+pub eval BOX = SecretBox { v: 4 }
+
+fn main() {
+    var *p = &BOX                  // p is *const SecretBox
+    var v = p->v
+    std::io::println(f"{v}")       // 4
+}
+```
+
+Each of these is rejected:
+
+```kairo hints
+struct SecretBox {
+    pub var v: i32
+}
+
+pub eval BOX = SecretBox { v: 4 }
+
+fn main() {
+    var *p = &BOX                // p is *const SecretBox
+    p->v = 5                     // error SC071E: 'p' points to const
+    var q: *SecretBox = &BOX     // error SC028E: cannot convert '*const SecretBox' to '*SecretBox'
+    BOX.v = 3                    // error SC071E: 'BOX' is const
+}
+```
+
+A plain `as *T` cast does not remove the const: `&BOX as *SecretBox` is SC030E. The const comes off only through `as unsafe *T` inside an `unsafe` block.
 
 ## Pointer Arithmetic
 
@@ -297,10 +334,12 @@ var *heap_ptr = @create Config(8080)        // heap-allocated, Tether chooses po
 For raw heap allocation without Tether tracking:
 
 ```kairo
-var unsafe *raw = unsafe std::alloc<i32>(sizeof i32 * 10)   // raw allocation, 10 i32s
+var unsafe *raw = unsafe (@alloc(size: sizeof i32 * 10, align: alignof i32) as unsafe *i32)   // raw allocation, 10 i32s
 // must be manually freed
-unsafe std::free(raw)
+unsafe { @free(size: sizeof i32 * 10, align: alignof i32) (raw as unsafe *u8) }
 ```
+
+`@free` takes the `unsafe *u8` that `@alloc` returns, so a typed pointer is cast back to `unsafe *u8` inside `unsafe` ([the allocation attributes](https://www.kairolang.org/docs/language/attributes-builtin/#the-allocation-attributes)).
 
 A type that cannot be destroyed can still be created with `@create` and held through the pointer.
 

@@ -138,9 +138,13 @@ ffi "c" fn add(x: i32, y: i32) -> i32 {
 
 The language string is matched without case: `ffi "C"` is `ffi "c"`, and `ffi "c++"` may also be written `"cpp"` or `"cxx"`.
 
+`ffi` and `@layout` are separate. `ffi` says which language's linkage a declaration has. On a struct Kairo defines it only keeps the fields in declared order, and it checks nothing about C. To check that every field is plain data, use `@layout(c)`; see [`@layout` and `ffi`](https://www.kairolang.org/docs/language/attributes-builtin/#layout-and-ffi). A header's own struct, imported with `ffi "c"`, is laid out by the C compiler and Kairo adopts that layout.
+
 Name mangling is covered in [ABI Contract & Verification](https://www.kairolang.org/docs/language/c-cpp-abi/#name-mangling).
 
 ---
+
+An `ffi "c"` function cannot be generic (SC369E): a C function is one symbol, and a generic function is one per instance.
 
 ## Macro constants
 
@@ -322,6 +326,57 @@ fn lib::detail::twice(const it: lib::Item) -> i32 {
 
 The object file exports `lib::detail::twice(lib::Item const&)`, and a C++ file that includes `x.h` links against it. The parameter and return types must match the declaration: a different return type is R037E, and a qualified name that matches no declaration is R031E. Types from the header are named with their namespace (`lib::Item`). A `module lib { module detail { ... } }` block does not reopen the C++ namespace: inside it `lib::Item` is R025E. A file inside a search directory at `lib/detail.k` has the module path `lib::detail`, so its functions land in that namespace. The qualified form defines the header's function there too. A plain `fn twice(const it: lib::Item) -> i32` in that file has the C++ signature of the header's declaration without being its definition, which is R091E, with the qualified name as the fix-it. The C++ parameter types decide the match: a `const` parameter of a class type is `const T&`, and a plain one of a `pub` function is `T` (see [How `x: T` is passed](https://www.kairolang.org/docs/language/functions-parameter-modes/#how-x-t-is-passed)). So `pub fn twice(it: lib::Item)` is `twice(lib::Item)`, a Kairo overload beside the header's `twice(const lib::Item&)`, and R091E against a header that declares `twice(lib::Item)`. See [Modules](https://www.kairolang.org/docs/language/modules/#module-paths-are-c-namespaces). A C++ global function (no namespace) cannot be defined from Kairo.
 
+The definition has the exception specification of the C++ function the header declares: a C++ exception passes through it unless the header says `noexcept`, with no `@unwind` needed, and one that reaches a `noexcept` definition terminates the program.
+
+```cpp
+// lib.h
+#pragma once
+namespace lib {
+int parse(int x);            // may throw
+int size(int x) noexcept;
+}
+int checked(int x);          // throws for a negative x
+int call_parse();
+```
+
+```kairo
+ffi "c++" import "lib.h"
+
+fn lib::parse(x: i32) -> i32 {
+    return checked(x)        // the exception passes through: lib.h has no noexcept
+}
+
+fn lib::size(x: i32) -> i32 {
+    return x * 2             // noexcept, as lib.h declares it
+}
+
+fn main() -> i32 {
+    return call_parse()
+}
+```
+
+```cpp
+// lib.cpp
+#include "lib.h"
+#include <cstdio>
+
+int checked(int x) {
+    if (x < 0) throw x;
+    return x;
+}
+
+int call_parse() {
+    try {
+        return lib::parse(-1);
+    } catch (int e) {
+        std::printf("caught %d\n", e);
+        return 0;
+    }
+}
+```
+
+Built with `kairo main.k lib.cpp -o app`, the program prints `caught -1` and exits 0.
+
 ### Moves out of a `T&` or `T*`
 
 A C++ `T&` or `T*` parameter borrows its argument. C++ can still move out of one with nothing in the signature showing it, so the compiler reads the callee's body when the header you import by name contains it: if the body binds the argument to a `T&&`, directly or through a function it passes the argument on to, the argument is moved-from after the call.
@@ -346,48 +401,119 @@ A C++ copy constructor, move constructor or destructor that is private or protec
 
 ## Inline ASM
 
-For cases where you need to embed hardware-specific instructions, use `inline "asm"` blocks. Kairo uses the extended assembly syntax (outputs, inputs, and clobbers) to allow safe interaction between assembly and Kairo variables.
-
-> [!NOTE]
-> Not yet: an `inline "asm"` block parses and type-checks, but code generation does not emit it. A program containing one stops with an internal compiler error (`EmitIR: inline foreign block; not emitted yet`). The examples below show the intended syntax.
+To embed hardware-specific instructions, use an `inline "asm"` block inside `unsafe`. The text is the assembly; the operands follow it, written in words.
 
 ```kairo
-fn get_timestamp() -> u64 {
-    var low: u32
-    var high: u32
-
-    // The syntax follows: "instruction" : outputs : inputs : clobbers
-    unsafe {
-        inline "asm" {
-            "rdtsc"
-            : "=a"(low), "=d"(high)
-            :
-            :
-        }
-    }
-
-    return (high as u64 << 32) | (low as u64)
-}
-
-fn syscall_example(fd: i32, buf: *u8, len: usize) -> isize {
+fn write_x86_64(fd: i32, buf: *u8, len: usize) -> isize {
     var ret: isize
     unsafe {
         inline "asm" {
-            "syscall"
-            : "=a"(ret)
-            : "a"(1), "D"(fd), "S"(buf), "d"(len)
-            : "rcx", "r11", "memory"
+            "syscall",
+            in("rax") 1,
+            in("rdi") fd,
+            in("rsi") buf,
+            in("rdx") len,
+            out("rax") ret,
+            clobber("rcx", "r11")
         }
     }
     return ret
 }
+
+fn write_arm64(fd: i32, buf: *u8, len: usize) -> isize {
+    var ret: isize
+    unsafe {
+        inline "asm" {
+            "svc #0",
+            in("x8") 64,
+            in("x0") fd,
+            in("x1") buf,
+            in("x2") len,
+            out("x0") ret
+        }
+    }
+    return ret
+}
+
+fn write_riscv64(fd: i32, buf: *u8, len: usize) -> isize {
+    var ret: isize
+    unsafe {
+        inline "asm" {
+            "ecall",
+            in("a7") 64,
+            in("a0") fd,
+            in("a1") buf,
+            in("a2") len,
+            out("a0") ret
+        }
+    }
+    return ret
+}
+
+fn add(a: u32, b: u32) -> u32 {
+    var r: u32
+    unsafe {
+        inline "asm" {
+            "movl %{a}, %{r}",
+            "addl %{b}, %{r}",
+            out(reg) r,
+            in(reg) a,
+            in(reg) b,
+            nomem
+        }
+    }
+    return r
+}
 ```
 
-### Constraints and Safety
+The syntax is the same on every target. The instructions and the register names are the target's own.
 
-- **Volatile**: the `volatile` modifier (`inline "asm" volatile { ... }`), meant for assembly with side effects the optimizer might otherwise remove, is not accepted yet: the parser rejects it (S056E).
-- **Clobbers**: Always list registers modified by the assembly (like `memory` or specific registers) to prevent the [Tether analysis](https://www.kairolang.org/docs/language/tether-internals/#cc-interop) and LLVM from making incorrect assumptions about the state of the machine.
-- **Unsafe**: Assembly code is inherently unsafe and must be inside an `unsafe` block or an unsafe function (SC296E otherwise); it is wrapped in an [`unsafe` block](https://www.kairolang.org/docs/language/unsafe/#unsafe-blocks) to indicate that the programmer is responsible for ensuring the correctness of the assembly.
+### Text
+
+The text is one string, or several separated by commas, each one a line. Plain and raw strings both work. `%{name}` stands for the operand called `name`, written as the register or address the compiler picked. `%{name:32}` prints the register at that width (8, 16, 32, 64, 128, 256 or 512). Every other character belongs to the assembler: `%rax`, `{%k1}` and `%hi(x)` are written as they are. On x86 the text is AT&T syntax. Use numeric labels (`1:`, `jnz 1b`), because the compiler may copy a block.
+
+### Operands
+
+| Operand | Meaning |
+|---|---|
+| `in(where) x` | the block reads `x` |
+| `out(where) x` | the block writes `x`, which must be a place you may assign to |
+| `inout(where) x` | both |
+| `out(where) _` | a scratch register or place, no variable |
+| `clobber("rcx", "r11")` | registers the block changes and no operand names |
+
+`where` is one of:
+
+- `reg`: any free register of the kind the type lives in. An integer, bool, char or pointer gets a general register, a float or lane vector gets a float or vector register. A value narrower than the register is widened by its type, and `%{x}` prints the register name for that type.
+- `mem`: the place itself, as an address operand. Any type that is copied as bytes.
+- `imm`: a compile-time integer, written into the text as a bare number.
+- a string: the register of that name, such as `"rax"` or `"x0"`.
+
+A variable is named by its own name in the text. Any other expression needs a name: `n = in(reg) a + 1`, then `%{n}`. Operands are evaluated once, left to right, before the block, and outputs are stored left to right after it. The same register may be an `in` and an `out`, as `"rax"` is in the syscall above, and a register may be both an `in` and a `clobber` when the block destroys it. An `out(reg)` never shares a register with an input.
+
+### What the compiler assumes
+
+Without any word added, a block may read and write any memory, change the flags, use the stack, and have effects: it is never removed. Two words at the end of the block opt out:
+
+- `nomem`: the block touches no memory except its `mem` operands.
+- `pure`: `nomem`, and only the inputs decide the outputs, so the compiler may remove the block or merge two of them. A `pure` block needs an output. A `@pure` function may contain only `pure` blocks.
+
+The compiler does not read the instructions. You must list every other register the text changes as a `clobber`, restore the stack pointer, the direction flag and the current section, never unwind out of a block, and give the block no labels that are not numeric.
+
+### Where a target limits operands
+
+Operands and named registers work on each target the compiler has operand support for, with these limits:
+
+- `wasm32` has no named registers; its operands are local numbers.
+- A 128-bit vector operand in `reg` is not available on riscv, mips, sparc, 32-bit powerpc and `wasm32`.
+- A `u64` or `i64` does not fit one register of a 32-bit target: it is an error, as is an `f64` in a named integer register.
+- A target without operand support accepts text and `clobber` only; an operand there is an error that names the target.
+
+An operand the text never uses, a name the text uses that no operand has, a register name the target does not have, and the same register used twice as an input or twice as an output are errors.
+
+### Unsafe
+
+Assembly must be inside an [`unsafe` block](https://www.kairolang.org/docs/language/unsafe/#unsafe-blocks) or an unsafe function (SC296E otherwise). You are responsible for the instructions and for the clobber list.
 
 ---
 
@@ -449,7 +575,7 @@ An override of a C++ virtual must return what the virtual returns; a mismatch is
 
 A C++ `operator[]` that returns by value gives a temporary: `c[0] = x` on it is an error. One that returns a reference is a place. `std::pair` of a move-only Kairo class is move-only: it moves, and copying it is SC182E. `std::optional`, `std::tuple`, `std::variant` and `std::expected` of a move-only Kairo class are move-only too: they move, and copying one is SC182E. A `std::span` of one is a view and copies. A field of a temporary (`f().x`, `v[0].x` through a by-value `operator[]`) is not assignable, and its address cannot be taken.
 
-Such a call is an lvalue of the referenced type (an xvalue for `T&&`): `&v.at(0)` is a `*i32`, and `var x = v.at(0)` copies. Editor hovers show these functions with the return spelling a Kairo definition uses, `-> ffi::ref<i32>`. To define or override a C++ function that returns a reference, see [Reference returns from C++](https://www.kairolang.org/docs/language/functions-parameter-modes/#reference-returns-from-c).
+Such a call is a [place](https://www.kairolang.org/docs/language/value-categories/#place) of the referenced type (a [consumed value](https://www.kairolang.org/docs/language/value-categories/#consumed-value) for `T&&`): `&v.at(0)` is a `*i32`, and `var x = v.at(0)` copies. Editor hovers show these functions with the return spelling a Kairo definition uses, `-> ffi::ref<i32>`. To define or override a C++ function that returns a reference, see [Reference returns from C++](https://www.kairolang.org/docs/language/functions-parameter-modes/#reference-returns-from-c).
 
 See [Reference returns from C++](https://www.kairolang.org/docs/language/functions-parameter-modes/#reference-returns-from-c) for how these calls are typed.
 
@@ -491,13 +617,32 @@ Passing the safe `*i32` straight to an `int*` parameter is a no-matching-overloa
 > [!WARNING]
 > `unsafe *T` pointers can be null. Dereferencing a null `unsafe *T` is undefined behavior. The compiler will not insert a null check.
 
+### Pointers to const arrays
+
+A C pointer to a const array, `const int (*)[2]`, imports as `unsafe *const [i32; 2]`. The const belongs to the pointee, so it holds for every value of that type: a result, a parameter and a field alike.
+
+```kairo
+ffi "c" import "grid.h"   // const int (*ca_rows(void))[2];
+
+fn main() -> i32 {
+    unsafe {
+        var unsafe *p = ca_rows()
+        // (*p)[0] = 3                          // error SC071E: a write through a pointer to const
+        // var m: unsafe *[i32; 2] = ca_rows()  // error SC028E: the conversion drops const
+        return (*p)[0] + (*p)[1]
+    }
+}
+```
+
+Since 0.3.4, a write through such a pointer is SC071E. Converting it to `unsafe *[i32; 2]` is SC028E too: only a cast drops the const, `as unsafe *[i32; 2]`, as it does for any const object. The cast takes the write out of the compiler's view, so the C side must allow it.
+
 ### Strings and `const char*`
 
 C's `char` is [`std::c_char`](https://www.kairolang.org/docs/language/primitives/#cs-char-stdc_char), so a C++ `const char*` is `*const c_char` in Kairo, and back: a function returning one can be stored, compared with `&null`, indexed and passed on to any C or C++ parameter of that type. `char`, `signed char` and `unsigned char` are three types, as in C++, so a header that overloads on them gives three Kairo overloads (`c_char`, `i8`, `u8`). Likewise `wchar_t`, `char16_t` and `char8_t` are `c_wchar`, `c_char16` and `c_char8`, so `f(wchar_t)` beside `f(int)` is two overloads, and a `const wchar_t*` is `*const c_wchar`.
 
 A string **literal** passed to an imported C or C++ function's `const char*` parameter (`*const c_char`, safe or `unsafe`) is the C string itself: the compiler passes the literal's static, NUL-terminated bytes, and no `string` is made. The same holds for a `const unsigned char*` (`*const u8`) parameter and for the `...` of a variadic C function such as `printf`. The parameter must be `const`: a literal's bytes are read-only, so a `char*` parameter does not take one.
 
-Any other [`string`](https://www.kairolang.org/docs/language/primitives/#strings) passes its bytes with `s.c_str()`, which returns `unsafe *const c_char`. It costs nothing: a Kairo string keeps a NUL after its last byte, a literal's and an owned string's alike. The pointer is valid until the string is next changed or destroyed. Passing the `string` itself is an error whose fix-it inserts `.c_str()`:
+Any other [`string`](https://www.kairolang.org/docs/language/primitives/#strings) passes its bytes with `s.c_str()`, which returns a [`CStr`](https://www.kairolang.org/docs/library/core/string/#cstr) that converts to `unsafe *const c_char` where the C parameter takes it. It costs nothing: a Kairo string keeps a NUL after its last byte, so its bytes are borrowed. The pointer is valid until the string is next changed or destroyed. Write `s.c_str()` inside the call: a `CStr` bound to a variable first is SC491E, since the pointer would outlive it. Passing the `string` itself is an error whose fix-it inserts `.c_str()`:
 
 ```kairo
 ffi "c" import "string.h"
@@ -513,9 +658,11 @@ fn main() {
     s += ", world"
     var m = strlen(s.c_str())               // 12
     // strlen(s)          // error SC063E: a string other than a literal passes its bytes with '.c_str()'; fix-it: `.c_str()`
-    // printf("%s\n", s)  // error: a 'string' cannot pass through C's '...'; fix-it: `.c_str()`
+    // printf("%s\n", s)  // error SC245E: a 'string' cannot pass through C's '...'; fix-it: `.c_str().c_ptr()`
 }
 ```
+
+C's variadic tail (`printf`'s `...`) takes plain values, pointers and classes of plain fields. A class with a destructor of its own, a container such as `[i32]`, a `fn` value that holds a closure, and a nullable or tuple holding a class with a destructor cannot pass through it (SC245E). Pass a pointer instead: `s.c_str().c_ptr()` for a `string`, or a pointer cast written out, such as `(&b as *const Box)`; the error names the choices.
 
 The `string`'s bytes are also `data` (`*const u8`). Bytes and C chars are unrelated types, so passing `data` to a `const char*` parameter needs an `as unsafe *const c_char` cast inside an `unsafe` block ([pointer cast rules](https://www.kairolang.org/docs/language/casting/#pointer-cast-rules)); passing the `*u8` itself is an error whose fix-it inserts the cast.
 
@@ -589,7 +736,7 @@ Overloaded C++ function templates are chosen as C++ chooses them, SFINAE include
 
 A C++ method with a ref-qualifier is called only on the object it accepts: `int q() &` on a variable, `int q() &&` on a temporary (`make().q()`), and with both declared a temporary calls the `&&` one. A method without a ref-qualifier can be called on either.
 
-A template body is compiled for the arguments a Kairo call gives it only when that call is compiled, after type checking. If it does not compile (a member the type lacks, a copy it cannot make), the error is reported at the Kairo call (CL002E), with clang's message as the reason and its place in the header as a note. When a call such as `make_shared` or `emplace_back` cannot reach a `priv` constructor, the reason is that the constructor is private, with a note at it. When the body copies a Kairo value whose type cannot be copied, such as a `const` string passed to `push_back`, the error is SC182E at the argument, with a `.copy()` fix-it where the type has a `copy` method. `--type-check-only` does not see into the C++ body and reports neither. `--diag-cxx-chain` prints every instantiation step. C++ reports a failing instantiation once, at its first use.
+A template body is compiled for the arguments a Kairo call gives it only when that call is compiled, after type checking. If it does not compile (a member the type lacks, a copy it cannot make), the error is reported at the Kairo call (CL002E), with clang's message as the reason and its place in the header as a note. When a call such as `make_shared` or `emplace_back` cannot reach a `priv` constructor, the reason is that the constructor is private, with a note at it. When the body copies a Kairo value whose type cannot be copied, such as a `const` string passed to `push_back`, the error is SC182E at the argument, with a `.copy()` fix-it where the type has a `copy` method. `--type-check-only` reports a copy of a borrowed Kairo value that cannot be copied as SC182E at the argument when the C++ body certainly makes it (`T c = t`, `auto c = t`, `return t`, `T(t)`, `new T(t)`, a member initialiser, or a copy inside a library container such as `push_back`); any other copy inside the body is found only when the program is built. `--diag-cxx-chain` prints every instantiation step. C++ reports a failing instantiation once, at its first use.
 
 ## See also
 

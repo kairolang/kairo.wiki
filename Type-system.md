@@ -457,6 +457,8 @@ fn <T> process(x: T) {
 }
 ```
 
+`typeof A == B` is a compile-time `bool` in `eval` and `eval if`.
+
 See [Eval](https://www.kairolang.org/docs/language/eval/) for compile-time evaluation and [Control Flow](https://www.kairolang.org/docs/language/control-flow/#compile-time-branching) for `eval if`.
 
 ---

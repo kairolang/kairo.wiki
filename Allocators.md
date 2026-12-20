@@ -5,7 +5,7 @@ Allocation goes through [`@create T()`](https://www.kairolang.org/docs/language/
 
 ### Global allocator
 
-The default for [`@create T()`](https://www.kairolang.org/docs/language/pointers/#heap-allocation) and all standard-library heap operations. Out of the box it is `System`, the runtime's bundled [mimalloc](https://github.com/microsoft/mimalloc) (see [Sharing the heap with C and C++](#sharing-the-heap-with-c-and-c)). A program replaces it with `@set_global_allocator`, on a line of its own at file scope:
+The default for [`@create T()`](https://www.kairolang.org/docs/language/pointers/#heap-allocation) and all standard-library heap operations. Out of the box it is `System`, the runtime's bundled [mimalloc](https://github.com/microsoft/mimalloc) (see [Sharing the heap with C and C++](#sharing-the-heap-with-c-and-c)). A program replaces it with `@global_allocator`, on a line of its own at file scope:
 
 ```kairo
 class Arena {
@@ -16,7 +16,7 @@ class Arena {
     static fn alloc_zeroed(size: usize, align: usize) -> unsafe *u8 { ... }
 }
 
-@set_global_allocator(Arena)
+@global_allocator(Arena)
 ```
 
 The choice is made when the program **links**, not per file: every file's allocations, and those of every library linked in, go to `Arena` without any of them mentioning it. The argument must be a class or struct with the five static functions above (the `FullAllocator` interface); a missing one is an error at the attribute.
@@ -27,9 +27,9 @@ How it works, and what is fixed for compatibility, is under [The global allocato
 
 ### Scoped allocator
 
-An allocator with RAII semantics it frees everything it allocated when it leaves scope.
+A scoped allocator has RAII semantics: its `leave` runs when the scope closes. Whether that frees each block or resets the whole region at once is up to the allocator.
 
-`@create`, `alloc_raw` / `free_raw` and `string` follow the open scope. The vector, the hash map and the hash set do too:
+The allocation attributes and `string` follow the open scope. The vector, the hash map and the hash set do too:
 
 - A container built inside an open scope takes its block from the innermost scope, and grows and frees through it.
 - A container whose block came from elsewhere keeps that allocator when it grows inside another scope: growth, a rehash and replacing a block go to the owner of the old block.
@@ -43,7 +43,7 @@ A pointer allocated through a scoped allocator that escapes the allocator's scop
 
 ### Arena allocators
 
-`@set_scoped_allocator(A)` on a [function or block](https://www.kairolang.org/docs/language/attributes-builtin/#set_scoped_allocator) opens a scope of `A` for its body. On a class or struct, each object owns an arena of `A`, freed when the object is destroyed, and every method of the type allocates from it. For that, `A` implements `ArenaAllocator`: the five static allocator functions plus static `arena_open`, `arena_close`, `arena_enter`, `arena_leave` and `arena_range`.
+`@allocator(A)` on a [function or block](https://www.kairolang.org/docs/language/attributes-builtin/#allocator) opens a scope of `A` for its body. On a class or struct, each object owns an arena of `A`, freed when the object is destroyed, and every method of the type allocates from it. For that, `A` implements `ArenaAllocator`: the five static allocator functions plus static `arena_open`, `arena_close`, `arena_enter`, `arena_leave` and `arena_range`.
 
 | Function | Job |
 |---|---|
@@ -54,14 +54,14 @@ A pointer allocated through a scoped allocator that escapes the allocator's scop
 | `arena_range(arena) -> (unsafe *u8, unsafe *u8)` | The half-open address range `[lo, hi)` of the arena's blocks, fixed for its life |
 
 ```kairo
-@set_scoped_allocator(Arenas)
+@allocator(Arenas)
 class Log {
     pub var text: string
     fn add(self, s: string) { self.text.push_str(s) }   // allocates from this Log's arena
 }
 ```
 
-The object carries two hidden fields (16 bytes) and is move-only unless it writes a `@copy` constructor. A derived class does not inherit the arena. Nested scopes of one allocator type work: a function that calls itself under `@set_scoped_allocator(A)` opens one scope per call, and a single range serves them all.
+The object carries two hidden fields (16 bytes) and is move-only unless it writes a `@copy` constructor. A derived class does not inherit the arena. Nested scopes of one allocator type work: a function that calls itself under `@allocator(A)` opens one scope per call, and a single range serves them all.
 
 **The escape.** A value that owns arena memory and leaves its object (a copy of a string or vector field returned, a field moved out) is error [SC368E](https://www.kairolang.org/docs/language/diagnostics/#sc368e-a-value-that-owns-memory-leaves-its-allocator-scope-or-arena). A field changed from outside the class's methods is SC368E too, unless the scope in effect uses the class's allocator and the object lives inside that scope. Keep such values inside the object, or `.copy()` them into the caller's memory. Growing a field of `self` inside a scope opened in one of the class's methods is SC368E as well: the scope, not the object's arena, serves the growth, whatever allocator it names, and frees the block when it closes while the object keeps it.
 
@@ -72,7 +72,7 @@ A scoped-allocator variant for embedded and bare-metal targets, conforming throu
 `StaticHeap` is the allocator the library supplies for a program with no operating system. Blocks are freed in any order, a freed block joins its free neighbours, and `resize` grows a block in place when the block after it is free.
 
 ```kairo
-@set_global_allocator(StaticHeap)
+@global_allocator(StaticHeap)
 ```
 
 The heap starts with a static buffer of `-DKAIRO_STATIC_HEAP=<bytes>` bytes (64 KiB by default; under eight words, no static pool). `StaticHeap::add_region(ptr, len)` gives it more memory. `StaticHeap::set_grow(hook)` installs a function of type `unsafe fn(usize) -> (unsafe *u8, usize)` that the heap calls with the bytes it needs when a request fits nowhere; it returns a region or `(&null, 0)`. When the hook has nothing, the allocation returns `&null` and `create` runs the out-of-memory handler. `StaticHeap` is single-threaded.
@@ -81,7 +81,7 @@ The heap starts with a static buffer of `-DKAIRO_STATIC_HEAP=<bytes>` bytes (64 
 
 ## The Allocator Interface
 
-A type passed to `@set_global_allocator`, or used as a freestanding allocator, must satisfy `Allocator` (and `@set_global_allocator` needs the whole `FullAllocator`: `Resizer`, `Reallocator` and `ZeroAllocator` too). Conformance is [structural](https://www.kairolang.org/docs/language/interfaces/#structural-conformance) and goes through static functions only, so an allocator carries no instance state and no vtable:
+A type passed to `@global_allocator`, or used as a freestanding allocator, must satisfy `Allocator` (and `@global_allocator` needs the whole `FullAllocator`: `Resizer`, `Reallocator` and `ZeroAllocator` too). Conformance is [structural](https://www.kairolang.org/docs/language/interfaces/#structural-conformance) and goes through static functions only, so an allocator carries no instance state and no vtable:
 
 ```kairo
 interface Allocator {
@@ -113,7 +113,7 @@ unsigned char *kairo_global_alloc_zeroed(size_t size, size_t align);
 ```
 
 - The runtime defines all five **weakly**, as `System`: mimalloc's allocation, free, realloc and zeroed allocation up to an alignment of `2 * sizeof(void *)`, its aligned variants past it. `resize` grows a block in place within mimalloc's block, or within a large block's mapping, and keeps any shrink. It refuses (`false`) a shrink from above 128 words to 128 words or less, so `realloc` moves the block: mimalloc's small free cannot release a block from a large page. On Linux, a block of 128 KiB or more may be a mapping, and a shrink of one to below 128 KiB is refused too.
-- The file that writes `@set_global_allocator(A)` defines all five **strongly**, each a forwarder to `A`'s static function of the same name. A strong definition beats a weak one, so the program gets `A`. Two strong definitions are the duplicate-symbol error described above.
+- The file that writes `@global_allocator(A)` defines all five **strongly**, each a forwarder to `A`'s static function of the same name. A strong definition beats a weak one, so the program gets `A`. Two strong definitions are the duplicate-symbol error described above.
 - C or C++ code can supply the global allocator the same way: define the five symbols (with C linkage) in any object of the link.
 - Without LTO, a call through `Global` is one direct call to the symbol. With LTO the forwarder, and `A`'s functions where they are inline, inline into the caller.
 
@@ -140,7 +140,7 @@ The four functions are the allocator's static functions, with the same contract 
 
 ### Sharing the heap with C and C++
 
-On ELF targets (Linux and FreeBSD) and on WebAssembly, the bundled mimalloc also replaces `malloc` and `free` for the whole program, so C, C++ and Kairo share one heap and a block may cross between them: a block `System` allocated may be released by C's `free`, with one exception. On Linux a Kairo block of 128 KiB or more may be a mapping of its own, outside mimalloc, so that it can grow without a copy; C's `free` or `realloc` of such a block crashes. Release a large Kairo block with Kairo (`free_raw`, `@destroy`, or by dropping its owner). Kairo freeing a block C allocated, of any size, works everywhere. On Windows, Apple and NetBSD targets it does not (Windows and Apple keep the CRT heap and malloc zones; NetBSD keeps its libc's jemalloc): there a block Kairo allocates is freed by Kairo, and a block C or C++ allocates is freed by C or C++.
+On ELF targets (Linux and FreeBSD) and on WebAssembly, the bundled mimalloc also replaces `malloc` and `free` for the whole program, so C, C++ and Kairo share one heap and a block may cross between them: a block `System` allocated may be released by C's `free`, with one exception. On Linux a Kairo block of 128 KiB or more may be a mapping of its own, outside mimalloc, so that it can grow without a copy; C's `free` or `realloc` of such a block crashes. Release a large Kairo block with Kairo (`@free(size: n, align: a)`, `@destroy`, or by dropping its owner). Kairo freeing a block C allocated, of any size, works everywhere. On Windows, Apple and NetBSD targets it does not (Windows and Apple keep the CRT heap and malloc zones; NetBSD keeps its libc's jemalloc): there a block Kairo allocates is freed by Kairo, and a block C or C++ allocates is freed by C or C++.
 
 The `-heaplib=kairo|libc` flag of [kcc](https://www.kairolang.org/docs/toolchain/kcc/#-heaplib) (`--heaplib=` on `kairo`) chooses whether mimalloc serves `malloc` and `operator new`. With `libc`, a link that holds Kairo code leaves them to the C and C++ libraries while Kairo's allocations still come from mimalloc, so a block Kairo allocated must not be passed to C's `free`. With `kairo`, a C or C++ link without Kairo code gets the same shared heap.
 
@@ -155,7 +155,7 @@ In the C++ an including file sees (a `kcc` `#include "x.k"`, an `--emit-headers`
 - [Ownership](https://www.kairolang.org/docs/language/ownership/)
 - [Allocators & Ownership (C++)](https://www.kairolang.org/docs/language/c-cpp-memory/)
 - [Unsafe](https://www.kairolang.org/docs/language/unsafe/)
-- [Built-in Attributes](https://www.kairolang.org/docs/language/attributes-builtin/#create-and-destroy)
+- [Built-in Attributes](https://www.kairolang.org/docs/language/attributes-builtin/#the-allocation-attributes)
 
 ## Optimisation
 

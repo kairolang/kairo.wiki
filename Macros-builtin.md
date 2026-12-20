@@ -63,6 +63,22 @@ first!(rest!(a, b, c))   // b
 std::io::println(f"logged from {file!}:{line!}")
 ```
 
+## Reported line and file
+
+A generator can make errors in its output point at its input:
+
+```kairo
+@file("shapes.def")
+@line(12)
+fn area(w: i32, h: i32) -> i32 {
+    return w * h        // reported as shapes.def:13
+}
+```
+
+`@line(N)` gives the next source line the number N, and counting goes on from there. `@file("path")` sets the file reported for the lines after it. Each holds until the next one or the end of the file. They apply to diagnostics and to `line!` and `file!`. Module paths and imports do not change.
+
+Write each on a line of its own, where a declaration, a member or a statement can start. `N` is an integer literal from 1 to 2147483647 and the path is a plain string literal. A directive inside an expression is an error (SC143E).
+
 ## Diagnostics
 
 | Macro | Description |

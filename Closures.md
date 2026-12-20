@@ -44,6 +44,8 @@ x = 999
 add_x(5)   // 15, uses the copied value of x (10), not 999
 ```
 
+A fixed array captured by copy is copied in full, so its elements must be copyable. A closure that captures an array of elements that cannot be copied is [SC083E](https://www.kairolang.org/docs/language/collections/#arrays-t-n); capture it by pointer (`|*a|`) instead.
+
 ### Capture by Pointer `|*|`
 
 To capture all variables by pointer, append `|*|` after the parameter list. The closure can read and modify the original variables through explicit dereference:
@@ -148,15 +150,18 @@ The defaults belong to the variable the closure is written into, while that vari
 Closures can be [generic](https://www.kairolang.org/docs/language/generics/), declaring type parameters before the parameter list:
 
 > [!NOTE]
-> Not yet: a generic closure is rejected with [SC116E](https://www.kairolang.org/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported). Use a named generic function. See [Status](https://www.kairolang.org/docs/status/).
+> A generic closure compiles as the initializer of a local `var` or `const` with no written type, and it is called by its name in the body that declares it. Passing it as an argument, using it other than by calling it, or declaring it at file scope is [SC116E](https://www.kairolang.org/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported). Use a named generic function there. See [Status](https://www.kairolang.org/docs/status/).
 
 ```kairo
-var identity = fn <T>(x: T) -> T {
-    return x
-}
+fn main() -> i32 {
+    var identity = fn <T>(x: T) -> T {
+        return x
+    }
 
-identity(42)        // i32
-identity("hello")   // string
+    var a = identity(42)        // i32
+    var b = identity("hello")   // string
+    return a
+}
 ```
 
 ---
@@ -196,7 +201,7 @@ var divergent = fn () -> ! {
 > Closures cannot be `eval`, `const`, `unsafe`, `virtual`, `override`, `inline`, or `final`.
 
 > [!NOTE]
-> An `async` closure that is also `panic`, like `all_three`, is not supported yet ([SC116E](https://www.kairolang.org/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported)). See [Status](https://www.kairolang.org/docs/status/#not-compiled-yet).
+> An `async` closure that is also `panic`, like `all_three`, is not supported yet ([SC116E](https://www.kairolang.org/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported)). See [Status](https://www.kairolang.org/docs/status-language/#panics).
 
 See [Panic](https://www.kairolang.org/docs/language/panic/) for the full panic model.
 
