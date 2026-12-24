@@ -23,7 +23,7 @@ The body contains field declarations (`var`, `const`, `eval`, `static`), nested 
 
 ## Aggregate Initialization
 
-Structs are constructed with brace-delimited field assignment. A field left out of the brace initializer takes the default value written at its declaration, or else its type's default (an omitted `i32` field is `0`). A field whose type has no default value (`bool`, an [enum with payloads](https://www.kairolang.org/docs/language/enums-adt/), a record without a default constructor, or an array of these) must have an initializer at its declaration; the struct is an error otherwise. A brace initializer may still replace that value:
+Structs are constructed with brace-delimited field assignment. A field left out of the brace initializer takes the default value written at its declaration, or else its type's default (an omitted `i32` field is `0`). A field whose type has no default and no value to assume (an [enum with payloads](https://www.kairolang.org/docs/language/enums-adt/), a record without a default constructor, a tuple with such an element, or an array of these) must have an initializer at its declaration; the struct is [SC371E](https://www.kairolang.org/docs/language/diagnostics/#sc371e-a-field-of-a-record-with-no-constructor-has-no-default-and-no-value-to-assume) otherwise. A brace initializer may still replace that value. In a struct with no constructor, a field of type `bool`, a mask, a safe pointer, a closed enum with no variant of value 0 or an array of these needs no initializer: it [stays unset](https://www.kairolang.org/docs/language/variables/#fields-left-unset) until it is set, and reading it before that is [SC179E](https://www.kairolang.org/docs/language/diagnostics/#sc179e-a-variable-used-before-it-is-initialized).
 
 ```kairo
 struct Color {
@@ -39,9 +39,9 @@ var blue = Color { r: 0, g: 0, b: 255, a: 128 } // explicit alpha
 
 A field's default may read fields declared before it, and no others. Defaults run in declaration order, so a later field, or the field itself, is not built yet. A default that gives away a move-only field moves it; a later default that reads it is SC052E.
 
-Field names are required in the initializer positional initialization is not supported. The order of fields in the initializer does not need to match the declaration order. Each field is named at most once: a second `a: ...` is an error. The fields run in the order written.
+Field names are required in the initializer positional initialization is not supported. The order of fields in the initializer does not need to match the declaration order. Each field is named at most once: a second `a: ...` is [SC489E](https://www.kairolang.org/docs/language/diagnostics/#sc489e-a-field-is-given-twice-in-an-initializer). The values in the braces are evaluated in the order written.
 
-When a field whose type can be neither copied nor moved is written after a field declared ahead of it, the value is built in place, field by field: for a variable's initializer (array variables and C-style `for` variables included) and for a value only lent to a call (a `const` argument, a method's receiver, a record a field is read from). Temporaries the field values make live to the end of the declaration or statement. A global is built in place the same way a local is: its fields run in the order written. Anywhere else (a value returned, stored in a nullable, or made in a range `for` header) write the fields in declaration order; the compiler reports SC480E. A value passed by value is built in place too, so its fields may be written in any order. A `thread` global, an array global, a global with an attribute such as `@align`, and a record's `static` field still report SC480E.
+When the braces write a field whose type can be neither copied nor moved before a field that is declared ahead of it, the value is built in place, field by field: for a variable's initializer (array variables and C-style `for` variables included) and for a value only lent to a call (a `const` argument, a method's receiver, a record a field is read from). Temporaries the field values make live to the end of the declaration or statement. A global is built in place the same way a local is: its fields run in the order written. Anywhere else (a value returned, passed by value, stored in a nullable, or made in a range `for` header) write the fields in declaration order; the compiler reports [SC480E](https://www.kairolang.org/docs/language/diagnostics/#sc480e-an-initializer-field-cannot-run-in-the-order-written). A `thread` global, an array global, a global with an attribute such as `@align`, and a record's `static` field still report SC480E.
 
 A struct may declare constructors in its body. A constructor is called by name; braces still build the struct field by field, and no constructor runs:
 
@@ -57,7 +57,7 @@ var raw = Celsius { deg: 21.5 }   // the constructor does not run
 
 A struct that declares constructors builds its braces the same way: every field is built in place, and a field that can be neither copied nor moved follows the order rule above.
 
-A field the braces leave out takes its default; one of type `bool`, a mask, a safe pointer or a closed enum with no variant of value 0 stays unset until it is set, and one with no default otherwise is SC371E at the braces. Braces on a [class](https://www.kairolang.org/docs/language/classes/) that declares a constructor are an error (SC088E).
+In a struct that declares a constructor, a field the braces leave out takes its default, and one whose type has none is SC371E at the braces, a `bool`, a mask, a safe pointer and a closed enum with no variant of value 0 included. An instance of a generic struct reports SC371E at the braces too; every other struct reports it at the declaration. Braces on a [class](https://www.kairolang.org/docs/language/classes/) that declares a constructor are an error (SC088E).
 
 A factory function extended onto the struct is a way to offer construction logic beside the braces:
 
@@ -92,7 +92,7 @@ struct Packet {
 
 ## Const and `mutable` Members
 
-`const` members must be initialized at the declaration site or in the aggregate initializer. Unlike class `const` members, there is no constructor body to provide a one-shot assignment:
+`const` members must be initialized at the declaration site or in the aggregate initializer. A constructor assigns a `const` member that has no initializer exactly once on every path, as a class's does: twice is SC172E, and not at all is [SC173E](https://www.kairolang.org/docs/language/diagnostics/#sc173e-a-constructor-does-not-initialize-a-field-that-has-no-default).
 
 ```kairo
 struct Config {
@@ -101,7 +101,7 @@ struct Config {
 }
 
 var cfg = Config { name: "app" }
-// cfg.VERSION = 2   // compile error: VERSION is const
+// cfg.VERSION = 2   // compile error SC171E: VERSION is const
 ```
 
 `mutable` works the same as in classes the member can be modified even through a `const` reference:
@@ -112,9 +112,11 @@ struct Metrics {
     mutable var cache_hits: i32
 }
 
-fn report(const self: Metrics) {
-    self.cache_hits += 1   // ok: mutable
-    // self.total += 1     // compile error: total is not mutable, self is const
+extend Metrics {
+    fn report(const self) {
+        self.cache_hits += 1   // ok: mutable
+        // self.total += 1     // compile error SC071E: total is not mutable, self is const
+    }
 }
 ```
 
@@ -124,7 +126,7 @@ See [Classes](https://www.kairolang.org/docs/language/classes/#mutable-members) 
 
 ## Copy, Move and Destruction
 
-A struct has no copy constructor, move constructor or destructor of its own. Copying one copies each field, moving one moves each field, and destroying one destroys each field in declared order, so what a struct does follows what its fields do. `=` is not an overloadable operator on any type (SC055E):
+A struct has no copy constructor, move constructor or destructor of its own. Copying one copies each field, moving one moves each field, and destroying one destroys each field in the reverse of declared order, so what a struct does follows what its fields do. `=` is not an overloadable operator on any type (SC055E):
 
 ```kairo
 struct Point { var x: f64; var y: f64 }
@@ -323,7 +325,7 @@ If you need polymorphism or a type hierarchy, use [classes](https://www.kairolan
 
 ## Destructuring
 
-Destructuring a struct by field name is not yet supported ([SC116E](https://www.kairolang.org/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported)). Read the fields one at a time:
+A struct is destructured by field name:
 
 ```kairo
 struct Color {
@@ -333,19 +335,17 @@ struct Color {
 }
 
 var color = Color { r: 255, g: 128, b: 0 }
-var r = color.r
-var g = color.g
-var b = color.b
+var {r, g, b} = color
 // r = 255, g = 128, b = 0
 ```
 
-Tuples can be destructured; see [Variables](https://www.kairolang.org/docs/language/variables/#destructuring).
+Tuples are destructured by position. See [Variables](https://www.kairolang.org/docs/language/variables/#destructuring) for both forms.
 
 ---
 
 ## Memory Layout
 
-Struct layout follows the platform's C++ ABI padding and alignment rules. The compiler stores the fields in the order that leaves the least padding (by alignment, then size, widest first; fields that tie keep their declared order), so `sizeof`, `alignof` and field addresses report the stored layout, not the written one. Initializers, defaults, patterns and destruction keep declared order. A struct keeps its declared order when it is `ffi`, `@packed`, `@align`, `@pack(N)`, has a `@fieldwidth` field, holds a field with a constructor or a destructor, or is `@layout(declared)` or `@layout(c)`. Control layout with [attributes](https://www.kairolang.org/docs/language/attributes-builtin/#layout):
+Struct layout follows the platform's C++ ABI padding and alignment rules. The compiler stores the fields in the order that leaves the least padding (by alignment, then size, widest first; fields that tie keep their declared order), so `sizeof`, `alignof` and field addresses report the stored layout, not the written one. The order in which fields are stored does not change these: the written values run in the order written, the defaults in declared order, patterns bind by declared order, and destruction runs in the reverse of it. A struct keeps its declared order when it is `ffi`, `@packed`, `@align`, `@pack(N)`, has a `@fieldwidth` field, has a nullable field, holds a field with a constructor or a destructor, or is `@layout(declared)` or `@layout(c)`. Control layout with [attributes](https://www.kairolang.org/docs/language/attributes-builtin/#layout):
 
 ```kairo
 @packed
@@ -383,7 +383,7 @@ See [Pointers](https://www.kairolang.org/docs/language/pointers/) and [Tether](h
 
 ### Zero-sized structs
 
-A struct or class with no fields, and one whose fields are all zero-sized, takes no storage: `sizeof` is 0, a field of such a type adds nothing to its record, and an array of them is 0 bytes too. The same holds for a union with no fields and for `void`. Two zero-sized variables may share an address, so comparing their addresses is unspecified ([SC405W](https://www.kairolang.org/docs/language/diagnostics/#sc405w-an-address-comparison-of-two-zero-sized-objects)), and the address of a zero-sized field is its record's address plus its `offsetof`. `p + n` and `p[i]` over zero-sized elements stay where they are, and `p - q` is an error ([SC404E](https://www.kairolang.org/docs/language/diagnostics/#sc404e-a-pointer-difference-over-a-zero-sized-type)). A zero-sized type does not cross into C: a parameter, result or field of that type in an `@export` or `ffi "c"` function is SC369E.
+A struct, or a class with no base and no virtual method, takes no storage when it has no fields or when its fields are all zero-sized: `sizeof` is 0, a field of such a type adds nothing to its record, and an array of them is 0 bytes too. The same holds for a union with no fields and for `void`. It does not hold for a derived class: with `class Base { }`, `class Derived derives Base { }` takes 1 byte. An `ffi "c"` struct with no fields and an empty class imported from C++ take 1 byte too. Two zero-sized variables may share an address, so comparing their addresses is unspecified ([SC405W](https://www.kairolang.org/docs/language/diagnostics/#sc405w-an-address-comparison-of-two-zero-sized-objects)), and the address of a zero-sized field is its record's address plus its `offsetof`. `p + n` and `p[i]` over zero-sized elements stay where they are, and `p - q` is an error ([SC404E](https://www.kairolang.org/docs/language/diagnostics/#sc404e-a-pointer-difference-over-a-zero-sized-type)). A zero-sized type does not cross into C: a parameter, result or field of that type in an `@export` or `ffi "c"` function is SC369E.
 
 `offsetof` of a zero-sized field in a class with a base or a virtual method is [SC441E](https://www.kairolang.org/docs/language/diagnostics/#sc441e-offset-of-a-zero-sized-field-in-a-record-the-compiler-cannot-lay-out). A field after a field that is zero-sized and aligned above 1 in only some instances of a generic record is [SC442E](https://www.kairolang.org/docs/language/diagnostics/#sc442e-field-after-a-parameter-typed-field-zero-sized-and-over-aligned-in-this-instance).
 
@@ -410,7 +410,7 @@ struct Node {
 }
 ```
 
-A forward declaration and its definition are one type, wherever each sits in the scope (the definition may even come first), and they must use the same keyword: `struct Node` followed by `class Node { ... }` is an error, with a fix-it to the definition's keyword. A type that is only forward-declared and never defined can be used through a pointer only: a field, base or variable holding it by value is an error, since its size is unknown.
+A forward declaration and its definition are one type, wherever each sits in the scope (the definition may even come first), and they must use the same keyword: `struct Node` followed by `class Node { ... }` is an error (R063E), with a fix-it to the definition's keyword. A type that is only forward-declared and never defined can be used through a pointer only: a field, base, by-value parameter or variable holding it by value is an error, since its size is unknown (SC227E for a field, a base and a by-value parameter).
 
 A generic type may be declared without a body and given bodies only by partial specializations (`struct <T, V> F`, then `struct <T, V> F<*T, V> { ... }`). An instance a partial serves is complete. Every generic parameter of a partial specialization must appear in its pattern: `struct <P, U> Store<*P>` is an error (SC466E), because no use of `Store` can say what `U` is. A pattern may hold any type form, tuples and `[T]` included, at any depth. One no partial serves has no body and, like any forward-declared type, is usable through a pointer only.
 

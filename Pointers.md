@@ -13,7 +13,7 @@ Kairo has two pointer types: safe pointers (`*T`) with compiler-tracked lifetime
 var x = 42
 var p: *i32 = &x     // p points to x
 *p = 100              // dereference and assign, no null check
-std::io::println(*p)      // 100
+std::io::println(f"{*p}")      // 100
 ```
 
 ### Non-Null Guarantee
@@ -36,7 +36,7 @@ If you need a pointer that might be absent, use `*T?`, a nullable pointer (see [
 var p: *i32? = get_pointer()   // might be null
 
 if p? {
-    std::io::println(*p)   // safe: compiler has verified p is non-null
+    std::io::println(f"{*p}")   // safe: compiler has verified p is non-null
 }
 ```
 
@@ -45,7 +45,7 @@ For a raw pointer with no compiler tracking, use `unsafe *T`. It is the only poi
 ```kairo
 var raw: unsafe *i32 = &null   // ok: raw pointers can be null
 if raw != &null {
-    std::io::println(*raw)
+    std::io::println(f"{*raw}")
 }
 ```
 
@@ -219,7 +219,7 @@ for var *it = first; it != last; ++it { sum += *it }   // 6
 
 A pointer to `void` has no element size and cannot be stepped. A nullable pointer (`*T?`) must be checked first.
 
-A safe pointer must always stay within its allocation or exactly one past its end. Forming one outside that range (`&arr[0] - 1`, `&arr[0] + 5`) is a compile error (SC363E, below) when the offset is a constant. A runtime offset is unchecked: the runtime check comes with Tether (targeted for 0.5.0), and a predicate that does it is never run on elements ahead of a scan. See [Forming versus dereferencing](https://www.kairolang.org/docs/language/tether-bounds/#forming-versus-dereferencing-and-one-past-the-end).
+A safe pointer must always stay within its allocation or exactly one past its end. Forming one outside that range (`&arr[0] - 1`, `&arr[0] + 5`) is a compile error (SC363E, below) when the offset is a constant and the pointer is `&arr[i]` with a constant `i`, written in place or held in a local that nothing assigns afterwards. A runtime offset is unchecked: the runtime check comes with Tether (targeted for 0.5.0). A predicate that forms a pointer at a runtime offset is never run by `std::iter` on elements past the one that ends a scan. See [Forming versus dereferencing](https://www.kairolang.org/docs/language/tether-bounds/#forming-versus-dereferencing-and-one-past-the-end).
 
 Pointer-to-pointer arithmetic (`p1 - p2`) is not permitted on safe pointers use `unsafe *T` for that.
 
@@ -229,9 +229,11 @@ Pointer-to-pointer arithmetic (`p1 - p2`) is not permitted on safe pointers use 
 A constant offset from the address of a fixed-array element that lands before the first element or past one past the last is an error (SC363E):
 
 ```kairo
-var a: [i32; 4] = [1, 2, 3, 4]
-var *p = &a[1]
-var *q = p + 5    // error SC363E: offset 6 is outside 0..4
+fn main() {
+    var a: [i32; 4] = [1, 2, 3, 4]
+    var *p = &a[1]
+    var *q = p + 5    // error SC363E: offset 6 is outside 0..4
+}
 ```
 
 ### On raw pointers (`unsafe *T`)
@@ -273,7 +275,7 @@ Bounds checking follows the same rules as pointer arithmetic Tether checks when 
 var handle: unsafe *void = get_opaque_handle()
 
 // *handle             // compile error: cannot dereference void pointer
-var unsafe *typed = handle as unsafe *i32
+var unsafe *typed = unsafe (handle as unsafe *i32)
 var value = *typed     // ok: typed pointer
 ```
 
@@ -306,7 +308,7 @@ const pp: *const *i32 = &p
 
 ## Smart Pointer Promotion
 
-Smart pointer promotion is part of [Tether](https://www.kairolang.org/docs/language/tether/), which is not in 0.3.3. The types below are not in the standard library yet: naming `std::Unique`, `std::Shared` or `std::Weak` is R021E (unknown type name), and `-ftether-writes` is rejected as an unknown flag. A pointer that escapes with an owner is not diagnosed; ownership is written with a class that owns its allocation and frees it in its destructor. See [Status](https://www.kairolang.org/docs/status/).
+Smart pointer promotion is part of [Tether](https://www.kairolang.org/docs/language/tether/), which is not in 0.3.4. The types below are not in the standard library yet: naming `std::Unique`, `std::Shared` or `std::Weak` is R021E (unknown type name), and `-ftether-writes` is rejected as an unknown flag. A pointer that escapes with an owner is not diagnosed; ownership is written with a class that owns its allocation and frees it in its destructor. See [Status](https://www.kairolang.org/docs/status/).
 
 The design is that Tether analyzes pointer usage and determines when a safe pointer needs smart pointer ownership semantics. That situation is a hard error naming the type to annotate, in every build mode, and under `-ftether-writes` Tether performs the promotion in the compiled program and warns. The smart pointer types are exposed through the standard library:
 
@@ -363,7 +365,7 @@ See [Tether](https://www.kairolang.org/docs/language/tether/) for how allocation
 |---|---|
 | `==` | Compares addresses do both pointers point to the same location? |
 | `!=` | Negation of `==` |
-| `<` `<=` `>` `>=` | Address order. On safe pointers, both operands must point into the same allocation (one-past included); otherwise it is a compile error (diagnosed with Tether, targeted for 0.5.0; not diagnosed in 0.3.3) |
+| `<` `<=` `>` `>=` | Address order. On safe pointers, both operands must point into the same allocation (one-past included); otherwise it is a compile error (diagnosed with Tether, targeted for 0.5.0; not diagnosed in 0.3.4) |
 | `===` | Null-aware equality on nullable pointers (`*T?`): true when both are non-null and the values they point to are equal (one level: on `(**T)?` it compares the `*T` addresses) |
 
 ```kairo
@@ -430,7 +432,7 @@ var q: *i32? = find_ptr()   // might be null must check before use
 var r: unsafe *i32 = &null  // raw pointer, may hold &null, no tracking
 
 if q? {
-    std::io::println(*q)         // compiler knows q is non-null here
+    std::io::println(f"{*q}")         // compiler knows q is non-null here
 }
 
 var *val = q ?? &fallback    // *i32: use fallback pointer if q is null
@@ -455,7 +457,7 @@ var raw: unsafe *i32 = unsafe &x
 // Nullable pointer (*T itself is never null)
 var maybe: *i32? = null
 if maybe? {
-    std::io::println(*maybe)
+    std::io::println(f"{*maybe}")
 }
 
 // Const pointer
@@ -472,7 +474,7 @@ var *heap = @create Config(8080)
 
 // Void pointer
 var opaque: unsafe *void = get_handle()
-var unsafe *typed = opaque as unsafe *i32
+var unsafe *typed = unsafe (opaque as unsafe *i32)
 
 // Double pointer
 var pp: **i32 = &p

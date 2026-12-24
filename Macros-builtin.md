@@ -102,7 +102,7 @@ A diagnostic macro in an `eval if` branch is reported only if that branch is kep
 | Macro | Description |
 |---|---|
 | `include!(path)` | Paste file contents as tokens. Not yet supported: SC116E |
-| `embed_str!(path)` | File contents as a string literal |
+| `embed_str!(path)` | File contents as a string literal. Not yet supported: SC116E |
 | `embed!(path)` | File contents as a byte array (`[byte]`). Not yet supported: SC116E |
 | `unique_id!` / `unique_id!(tag)` | Generate a unique identifier |
 | `todo!(msg)` | Placeholder that crashes at runtime, with an optional message |

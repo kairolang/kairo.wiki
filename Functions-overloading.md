@@ -22,6 +22,8 @@ A candidate matches each argument either exactly or through a conversion, and it
 
 An untyped literal that reaches the overloads through a generic call returning its own parameter (`id(1)` with `fn <T> id(x: T) -> T`) competes only among the candidates of its own kind: integer types for an integer literal, floating-point types for a float literal. One such candidate is called, whatever its type; with several the call is ambiguous, except that `f64` wins among floating-point candidates, as in tie-break 2. So `kind(id(1))` calls `kind(i32)` beside `kind(f64)`, and beside `kind(i32)` and `kind(i64)` it is ambiguous: `kind(id(1 as i64))` or `kind(id<i64>(1))` chooses.
 
+A construction or a generic call that infers its type arguments can take the parameter type of each candidate the same way. Beside `fn pick(b: Box<i32>)` and `fn pick(b: Box<i64>)`, `pick(Box(7))` is ambiguous (SC064E): write the argument, `pick(Box<i64>(7))`, or pass a typed value.
+
 Apart from the pointer conversions of tie-break 6, these tie-breaks never order conversions. For a list literal argument, a `[T; N]` parameter with the same element count is an exact match, while `[T;]` and `[T]` parameters both need a conversion:
 
 ```kairo

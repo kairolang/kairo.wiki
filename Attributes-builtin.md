@@ -18,10 +18,12 @@ A built-in attribute is one the compiler handles itself, with no `macro @name` d
 | [`@likely`](#likely-unlikely-and-unpredictable) | `if`, or the `else` after a branch | none | The branch is expected to run |
 | [`@unlikely`](#likely-unlikely-and-unpredictable) | `if`, or the `else` after a branch | none | The branch is expected not to run |
 | [`@unpredictable`](#likely-unlikely-and-unpredictable) | `if` | none | The condition follows no learnable pattern |
+| [`@unchecked`](#unchecked) | `eval if` | none | An import in an untaken branch is not resolved |
 | [`@assume(cond)`](#assume) | a statement of its own | `cond`: a `bool` | The optimizer may take `cond` as true |
 | [`@deprecated`](#deprecated) | any declaration | none, or one string | A warning at every use |
 | [`@no_warn(CODE, ...)`](#no_warn) | any declaration | one or more warning codes | Drop those warnings inside the declaration |
 | [`@unavailable`](#unavailable) | function, method, eval constant, enum variant, field | one string | Every use is an error |
+| [`@must_use`](#must_use) | function, method | none | A warning at a call that drops the result |
 | [`@unwind`](#unwind-and-no_unwind) | function, method | none | Let a C++ exception pass through |
 | [`@no_unwind`](#unwind-and-no_unwind) | function, method | none | Keep the function non-unwinding, even under `-funwind` |
 | [`@hot_path`](#hot_path-and-cold_path) | function, method | none | Optimize for speed |
@@ -31,7 +33,7 @@ A built-in attribute is one the compiler handles itself, with no `macro @name` d
 | [`@always_inline`](#always_inline) | function, method | none | Inline every call; a call that cannot be inlined is an error |
 | [`@target("...")`](#target-and-set_file_target) | free function, method, static method with a body | one string of CPU feature names | Build the function with extra CPU features |
 | [`@preserve_most`](#calling-conventions) | `priv` function, method | none | The callee saves nearly every general-purpose register |
-| [`@preserve_all`](#calling-conventions) | `priv` function, method | none | As `@preserve_most`, plus floating-point and vector registers |
+| [`@preserve_all`](#calling-conventions) | `priv` function, method | none | As `@preserve_most`, plus most floating-point and vector registers |
 | [`@preserve_none`](#calling-conventions) | `priv` function, method | none | The callee saves nothing |
 | [`@open`](#open) | plain enum | none | The enum may hold any value of its underlying type |
 | [`@implicit`](#implicit) | `fn op as` | none | The conversion applies without `as` |
@@ -50,9 +52,10 @@ A built-in attribute is one the compiler handles itself, with no `macro @name` d
 | [`@global_allocator(A)`](#global_allocator) | a line of its own at file scope | `A`: an allocator type | The program's global allocator is `A` |
 | [`@set_file_target("...")`](#target-and-set_file_target) | a line of its own, the first item of a file | one string of CPU feature names | Build every function of the file with extra CPU features |
 | [`@init_priority(N)`](#init_priority) | variable at file or module scope | `N`: an integer literal, 401 to 65534 | Initializes the global ahead of those with a larger `N` or none |
+| [`@link_section("name")`](#link_section) | free function with a body, variable at file or module scope | one string: a section name | Put the function or variable in that object-file section |
 | [`@handler(oom)`](#program-handlers) | free function | none | Runs when an allocation gets no memory; `-> bool` asks for another try |
 | [`@handler(crash)`](#program-handlers) | free function | none | Runs in place of the default when the program crashes |
-| [`@handler(signal)`](#program-handlers) | free function | none | Runs in place of raising a signal the program raises itself |
+| [`@handler(signal)`](#program-handlers) | free function | none | Runs in place of raising a signal the program raises itself, and for a fatal signal or CPU fault that the target delivers to the program |
 
 An attribute written where it does not apply is an error that says where it does, with a fix-it that removes it. An attribute that takes no arguments rejects one (SC144E).
 
@@ -97,18 +100,16 @@ See [Classes](https://www.kairolang.org/docs/language/classes/#memory-layout-and
 
 A field of a `@packed` or `@pack(N)` record is aligned to the cap (or its own `@align`). `&s.f`, `const &s.f` and passing it as an `@inout` argument are SC497E when the field's type needs more alignment than that; so is `&s.arr[0]` for a fixed array field `arr` of such a record. `unsafe &s.f` gives a raw pointer; reading and assigning a field need no reference.
 
-A field of a `@packed` or `@pack(N)` record is aligned to the cap (or its own `@align`). `&s.f` is SC497E when the field's type needs more alignment than that, and `unsafe &s.f` gives a raw pointer.
-
 ### `@fieldwidth(N)`
 
 `@fieldwidth(N)` stores a field in `N` bits. The field's type is an integer, `bool` or a plain enum (SC474E), and `N` runs from 1 to the type's width in bits, which is 1 for `bool` (SC144E). For a plain enum, N must hold every variant's value, plus a sign bit if the enum derives a signed type; otherwise it is SC144E. It applies only to a per-object field of a class, struct or union: not a `static`, `const` or `eval` field (SC143E), and not with `@align` (SC476E). A store keeps the low `N` bits of the value; reads and compound assignment (`s.f += 1`) work as on any field.
 
 A bit-field has no address. `&s.f`, `const &s.f`, `unsafe &s.f`, `offsetof` of it, and passing it as an `@inout` argument are SC475E; copy the value into a local first.
 
-The layout follows the target's C++ ABI. On Itanium targets (Linux, macOS, the BSDs, MinGW, WebAssembly) a bit-field starts at the next free bit unless it would cross a storage unit of its type's alignment, and in a `@packed` record it never moves. On MSVC a bit-field shares the open unit only when its type has the same size and there is room; otherwise it starts a new unit of its type's size, at the type's alignment. `sizeof`, `alignof` and `offsetof` report the target's layout:
+The layout is the one that the target's C and C++ compilers give. On Linux, macOS, the BSDs, WebAssembly, and UEFI on riscv64 and loongarch64, a bit-field starts at the next free bit unless it would cross a storage unit of its type's alignment, and in a `@packed` record it never moves. On Windows (MinGW and MSVC), and on UEFI on x86_64, i686 and aarch64, a bit-field shares the open unit only when its type has the same size and there is room; otherwise it starts a new unit of its type's size, at the type's alignment. `sizeof`, `alignof` and `offsetof` report the target's layout:
 
 ```kairo
-struct S { @fieldwidth(4) var a: u8; @fieldwidth(4) var b: u16; var c: u8 }   // sizeof 2 on Itanium, 6 on MSVC
+struct S { @fieldwidth(4) var a: u8; @fieldwidth(4) var b: u16; var c: u8 }   // sizeof 2 on Linux, 6 on Windows
 ```
 
 A bit-field in a record that also holds a field that may be zero-sized, or in a `@pack(N)` record when its type is aligned above `N`, is SC477E. The record keeps its declared field order.
@@ -133,7 +134,7 @@ The compiler stores the fields of a struct, a class and an enum variant's payloa
 @layout(declared) struct Wire { var kind: u8; var len: u64; var crc: u8 }   // stored kind, len, crc
 ```
 
-It applies to a class, a struct and an enum with payloads (it keeps every variant's payload in declared order). On a union, a plain enum or anything that is no record it is SC143E; any argument but the word `declared` or `c` is SC144E. On a record with `ffi` linkage, which keeps declared order already, it changes nothing and is warned (SC495W). OPT003W still reports a pinned record whose declared order wastes padding.
+It applies to a class, a struct and an enum with payloads (it keeps every variant's payload in declared order). On a union, a plain enum or anything that is no record it is SC143E; any argument but the word `declared` or `c` is SC144E. On a record with `ffi` linkage, which keeps declared order already, it changes nothing and is warned (SC495W). OPT003W still reports such a record when its declared order wastes padding.
 
 ### `@layout(c)`
 
@@ -249,6 +250,18 @@ On any other statement (`@likely while false { }`) or on a declaration, the erro
 
 See [Control Flow](https://www.kairolang.org/docs/language/control-flow/#branch-hints) for branch prediction hints.
 
+### `@unchecked`
+
+```kairo
+@unchecked eval if defined!(__kernel_build__) {
+    import kernel::console          // no error on a target that has no such module
+}
+```
+
+`@unchecked` before an [`eval if`](https://www.kairolang.org/docs/language/eval/#eval-if) skips one check: in a branch the target does not take, an `import` is not resolved and its module is not loaded, so a module or a name that exists only on another target is no error there. Without it, that `import` must resolve on every target (R011E, R015E). A taken branch is checked as usual. The attribute covers every arm of the `else if` chain and any `eval if` nested in a skipped arm; an `eval if` nested in the taken arm needs its own.
+
+It works when the condition can be decided before imports are resolved: a literal, or [`defined!`](https://www.kairolang.org/docs/language/macros-builtin/#conditional) of a Kairo macro, a `-D` name or a target macro. With a condition that reads an `eval` constant it has no effect. On anything else than an `eval if` the attribute is SC143E.
+
 ### `@assume`
 
 `@assume(cond)` tells the optimizer to take `cond` as true from here on; it is undefined behaviour if `cond` is false. It is not an attribute on anything: it is a statement on its own line.
@@ -334,6 +347,23 @@ eval if defined!(HAS_DUP) {
 fn main() -> i32 { return dup(1) }   // error without HAS_DUP: 'dup' is unavailable: this target has no dup
 ```
 
+### `@must_use`
+
+`@must_use` marks a function or method whose result must not be ignored. A call written as a statement, which drops the result, warns (SC268W).
+
+```kairo
+@must_use
+fn save(const path: string) -> bool { return path.size() > 0 }
+
+fn main() {
+    save("a.txt")               // warning SC268W: the result of 'save' is dropped
+    var _ = save("b.txt")       // dropped on purpose
+    if save("c.txt") { }        // used
+}
+```
+
+The attribute takes no arguments (SC144E) and applies only to a function or a method (SC143E on a type).
+
 ## Unwinding
 
 ### `@unwind` and `@no_unwind`
@@ -343,7 +373,7 @@ fn main() -> i32 { return dup(1) }   // error without HAS_DUP: 'dup' is unavaila
 | `@unwind` | Let a C++ exception pass through this function | Functions, methods |
 | `@no_unwind` | Keep the function non-unwinding, even under `-funwind` | Functions, methods |
 
-Every Kairo function is `nounwind` in LLVM IR: a C++ exception that reaches a Kairo frame terminates the program (`std::terminate`). `@unwind` removes `nounwind` from one function, so a C++ exception thrown by a C++ callee unwinds through it to the next frame up. The `-funwind` flag removes it from every Kairo function, closures included; `@no_unwind` keeps it on one function even then. Marking one function both is an error (SC267E), and `@no_unwind` wins.
+Every Kairo function is `nounwind` in LLVM IR: a C++ exception that reaches a Kairo frame terminates the program (`std::terminate`). `@unwind` removes `nounwind` from one function, so a C++ exception thrown by a C++ callee unwinds through it to the next frame up. The `-funwind` flag removes it from every function in your own files, closures included; `@no_unwind` keeps it on one function even then. Marking one function both is an error (SC267E), and `@no_unwind` wins.
 
 ```kairo
 fn add(a: i32, b: i32) -> i32 { return a + b }
@@ -409,6 +439,8 @@ static counter: i32 = 0
 ```
 
 Reading globals and reading through pointers is allowed; that is the difference between `@pure` and a [const function](https://www.kairolang.org/docs/language/functions-declarations/#const-functions), which may read only its own inputs. A `@pure` function whose result changes between calls with the same arguments because something else wrote the memory it reads is fine: the optimizer only merges calls when no write could have happened in between.
+
+A call that can crash, by an integer division by zero or an index out of bounds for example, is not dropped, merged or moved, even when the function is `@pure`.
 
 By default the compiler also finds the functions that keep the const or `@pure` promise without saying so, by the same rules, and gives them the same attribute, on their declaration in every file that imports them. `-fno-infer-purity` turns this off.
 
@@ -522,7 +554,7 @@ The multiply-and-add fusion of lane and scalar code is decided per function by t
 | Attribute | Description | LLVM IR | Applies to |
 |---|---|---|---|
 | `@preserve_most` | The callee saves nearly every general-purpose register: for a rarely taken slow path called from hot integer code | `preserve_mostcc` | `priv` functions and methods |
-| `@preserve_all` | As `@preserve_most`, and the callee also saves the floating-point and vector registers | `preserve_allcc` | `priv` functions and methods |
+| `@preserve_all` | As `@preserve_most`, and the callee also saves most floating-point and vector registers | `preserve_allcc` | `priv` functions and methods |
 | `@preserve_none` | The callee saves nothing: for tail-call-heavy dispatch, such as an interpreter's opcode handlers | `preserve_nonecc` | `priv` functions and methods |
 
 ```kairo
@@ -727,7 +759,7 @@ fn main() -> i32 {
 }
 ```
 
-`@create` is fatal when memory runs out. `@try_create` follows the [`X` and `try_X` rule](https://www.kairolang.org/docs/library/core/string/#fallible-operations-x-and-try_x): it returns the object, or raises `AllocError` with nothing constructed. `AllocError` is a builtin name and carries the request: `size()`, `align()`, and the message `allocation failed: N bytes at alignment A`.
+`@create` is fatal when memory runs out. `@try_create` follows the [`X` and `try_X` rule](https://www.kairolang.org/docs/library/core/string/#fromstr): it returns the object, or raises `AllocError` with nothing constructed. `AllocError` is a builtin name and carries the request: `size()`, `align()`, and the message `allocation failed: N bytes at alignment A`.
 
 `@resize_in_place` resizes a block without moving it and gives `true` on success. Where the block cannot grow in place it gives `false`, and the block is left as it was.
 
@@ -967,6 +999,18 @@ var plain = load()
 ```
 
 `@init_priority(N)` stands on a variable at file or module scope that is not `thread` or `eval`, and takes one integer literal. Globals with a lower `N` initialize first; globals without the attribute initialize after all that have it, in the [order the files and imports give](https://www.kairolang.org/docs/language/variables/#initialization-order). A program's `N` is from 401 to 65534. Values below belong to the libraries, which initialize before any of the program's globals; another `N` is [SC395E](https://www.kairolang.org/docs/language/diagnostics/#sc395e-init-priority-out-of-range), and the fix-it writes the nearest value in range. On a local, a field or a function the attribute is SC143E; an argument that is not an integer literal is SC144E.
+
+### `@link_section`
+
+```kairo
+@link_section(".fastcode")
+fn tick(n: i32) -> i32 { return n + 1 }
+
+@link_section(".boot_table")
+var table: [i32; 4] = [1, 2, 3, 4]
+```
+
+`@link_section("name")` puts a free function that has a body, or a variable at file or module scope that is not `thread` or `eval`, in the named section of the object file, where a linker script can place it. On ELF and COFF targets the name is a section name. On Apple targets it is a segment and a section separated by a comma, `"__DATA,mydata"`. The argument is one plain string literal of printable characters (SC144E). On a method, a local, a field or a function with no body the attribute is SC143E; to place a method, place a free function that calls it. A section holds functions, read-only data or writable data, not a mix. A constant counts as writable data when its value is computed at start or its type has a destructor. A mix that the compiler sees is SC144E, and so is, on Apple targets, a name that is not a segment and a section.
 
 ## Program handlers
 

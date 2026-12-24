@@ -34,7 +34,7 @@ enum HttpStatus {
 }
 ```
 
-A discriminant is an integer constant expression evaluated by the compiler: literals, `+ - * | & ^ << >>`, unary `-` and `~`, parentheses, `as` to an integer type, and earlier variants of the same enum. Inside a discriminant, an earlier variant has the enum's [underlying type](#underlying-type), so `Exec = Read << 2` and `RW = Read | Write` work. `~` works in the underlying type: `All = ~0` in a `u32` enum is `0xFFFFFFFF`. A variant without a discriminant is the previous value plus one, or 0 if it is first.
+A discriminant is an integer constant expression evaluated by the compiler: literals, `+ - * | & ^ << >>`, unary `-` and `~`, parentheses, `as` to an integer type, earlier variants of the same enum, and calls of an `eval fn` or [`eval(maybe) fn`](https://www.kairolang.org/docs/language/eval/#compile-time-or-run-time) whose arguments are literals and `eval` constants, `Else = spelling_hash("else")`. An earlier variant cannot be an argument of such a call. Inside a discriminant, an earlier variant has the enum's [underlying type](#underlying-type), so `Exec = Read << 2` and `RW = Read | Write` work. `~` works in the underlying type: `All = ~0` in a `u32` enum is `0xFFFFFFFF`. A variant without a discriminant is the previous value plus one, or 0 if it is first.
 
 A value that doesn't evaluate or doesn't fit the underlying type is [SC128E](https://www.kairolang.org/docs/language/diagnostics/#sc128e-an-enum-discriminant-does-not-evaluate-or-does-not-fit). Two variants with the same value is [SC130E](https://www.kairolang.org/docs/language/diagnostics/#sc130e-two-variants-of-an-enum-have-the-same-value); imported C++ enums are exempt.
 

@@ -69,14 +69,14 @@ The error is reported at the alias, not at each use of it. To expose a restricte
 
 ## Restrictions
 
-Type aliases must reference existing named types. Inline anonymous type definitions are not permitted:
+An alias can name any type that can be written as a type: a named type, a tuple, an array, a slice, a vector, a map, a set, a pointer, a nullable, a function type or `void`. It cannot define a new type (S053E):
 
 ```kairo
 type Pair = (i32, i32)                // ok: aliases a tuple type
-// type Anon = struct { var x: i32 }  // compile error: cannot alias anonymous type definitions
+// type Anon = struct { var x: i32 }  // compile error S053E: this defines a type
 ```
 
-If you need a named struct, [declare a struct](https://www.kairolang.org/docs/language/structures/). Type aliases are for giving new names to existing types, not for defining new ones.
+If you need a named struct, [declare a struct](https://www.kairolang.org/docs/language/structures/). Type aliases are for giving new names to existing types, not for defining new ones. `typeof` is not accepted as an alias's target (SC270E, see [Status](https://www.kairolang.org/docs/status-language/#types-and-fields)).
 
 A chain of aliases may be at most 64 links deep before the compiler stops following it. Raise the limit with `--cmax-type-alias-depth=<n>` if a generated or re-exported chain legitimately needs more.
 

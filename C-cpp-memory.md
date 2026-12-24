@@ -69,7 +69,7 @@ Pair them: `@cxx::new` memory is freed with `@cxx::delete`, never `@destroy`, an
 
 Kairo's own pairing rules and the allocation operators above make `new` / `delete` across the boundary valid. They do not make every deallocation valid:
 
-- `free()` on a pointer from [`@create`](https://www.kairolang.org/docs/language/pointers/#heap-allocation): wrong deallocator, no destructor.
+- `free()` on a pointer from [`@create`](https://www.kairolang.org/docs/language/pointers/#heap-allocation): wrong deallocator, no destructor. Raw storage from `@alloc` is different: see [Sharing the heap with C and C++](https://www.kairolang.org/docs/language/allocators/#sharing-the-heap-with-c-and-c) for where `free()` may release it.
 - `@destroy` or `@cxx::delete` on a pointer from `@alloc`: `@alloc` returns untyped storage with no constructed object.
 - `delete` on an object allocated by a C++ `operator new` override in a TU that predates the Kairo declaration.
 
@@ -88,7 +88,7 @@ This will be the unusual case, not the default. A global allocator that does exi
 ### Ownership annotations in generated headers
 
 > [!NOTE]
-> The headers of 0.3.3 carry none of the attributes in this section. No emitted declaration has `ownership_returns`, `ownership_takes`, `[[clang::lifetimebound]]` or the `[[gsl::Owner]]` / `[[gsl::Pointer]]` pair, and no header declares `kairo_alloc` or `kairo_free`.
+> The headers of 0.3.4 carry none of the attributes in this section. No emitted declaration has `ownership_returns`, `ownership_takes`, `[[clang::lifetimebound]]` or the `[[gsl::Owner]]` / `[[gsl::Pointer]]` pair, and no header declares `kairo_alloc` or `kairo_free`.
 
 The specified shape, which arrives with Tether, tags declarations emitted for the C++ side with Clang's ownership attributes, keyed to the Kairo allocator identity:
 

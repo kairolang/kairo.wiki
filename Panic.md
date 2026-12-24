@@ -32,7 +32,7 @@ struct ParseError {
 `op panic` is optional. It takes `const self` and returns `string`. A panic can never reach `main` unhandled, so Kairo itself never needs an error's message; the message is shown only on the C++ side, where [`value_or_throw`](https://www.kairolang.org/docs/language/c-cpp-exceptions/#converting-to-an-exception) turns an error into an exception whose `what()` uses it. Without `op panic`, `what()` gives the type name and source location instead. Raising, propagating and catching an error never call it.
 
 - Panicking a type that isn't movable is a compile error, at the `panic`, at a [declared set](#declared-panic-sets) or at a `catch e: T` that names it.
-- The library's raising forms use builtin error types that need no import: `ParseError`, `Utf8Error`, `KeyExists` and `AllocError`. See [the `X` and `try_X` rule](https://www.kairolang.org/docs/library/core/string/#fallible-operations-x-and-try_x).
+- The library's raising forms use builtin error types that need no import: `ParseError`, `Utf8Error`, `KeyExists` and `AllocError`. See [the `X` and `try_X` rule](https://www.kairolang.org/docs/library/core/string/#fromstr).
 - A type you don't own (a primitive, another module's type) can get `op panic` from an [`extend`](https://www.kairolang.org/docs/language/extends/).
 - A C++ type can be panicked too: it is just a value. It can't define a Kairo operator, so its `what()` is always the type name and location. Catching C++ *exceptions* is a separate mechanism; see [Exceptions](https://www.kairolang.org/docs/language/c-cpp-exceptions/#exceptions).
 
@@ -581,11 +581,11 @@ fn open(fd: i32) -> PanicYield<i32, IoError> {
 }
 ```
 
-The call `numbers(fd)` makes the handle and cannot panic. `g.next()` and each turn of the loop over `g` may panic with the set of the handle, `IoError`. The elements of a set follow the order the compiler gives a panic result's, so a handle of two errors is written `PanicYield<T, A, B>` with `A` and `B` in that order. The handle is move-only. Dropping it destroys the generator.
+The call `numbers(fd)` makes the handle and cannot panic. `g.next()` and each turn of the loop over `g` may panic with the set of the handle, `IoError`. The errors may be written in any order: `PanicYield<T, A, B>` and `PanicYield<T, B, A>` are one type. The handle is move-only. Dropping it destroys the generator.
 
 A generator whose set is inferred (a bare `panic`) has no handle that carries the set, so it is called in the header of a `for` loop and nowhere else. Write the set to hold the generator.
 
-Not supported yet: using a generator that may panic as a function value, a `panic` generator as an interface requirement or a `virtual` method, a panic set on a generator that names a generic parameter, and a `panic` `eval` generator.
+A generator with a written set can be an interface requirement, a `virtual` method or a function value, and its set may name a generic parameter (`fn <T> items(e: T) panic(T) -> yield i32`). A `panic` `eval` generator is not supported yet.
 
 ---
 

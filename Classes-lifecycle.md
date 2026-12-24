@@ -299,7 +299,7 @@ class Buffer {
 
 The body case first checks for self-assignment: `x = x` does nothing. Otherwise it destroys `self`, builds a new value in its place by running the transfer constructor on the right-hand side, and returns `self`.
 
-Member-by-member assignment needs every base and field to be assignable. If one is not, the class has no `op =`.
+Member-by-member assignment needs every base and field to be assignable. If one is not, the class has no `op =`. It assigns the bases, then the fields, in declared order. For each part, the old value is destroyed, then the new one is built in its place.
 
 A polymorphic class whose transfer constructor has a body has no `op =` either. Rebuilding it in place would give the object this class's vtable pointer, which is wrong when the object is really a derived class or is the base part of one. A polymorphic class with a `= default` transfer constructor, or with none, assigns member by member as usual.
 

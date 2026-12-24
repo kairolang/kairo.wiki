@@ -104,7 +104,7 @@ class <T> Container {
 }
 ```
 
-`Self` always refers to a reference to the class type. For a pointer, use `*Self` or `*ClassName`. The bare class name works anywhere `Self` does `Self` is syntactic sugar, not a distinct type.
+`Self` is the class type itself: a parameter `other: Self` takes a value, and `-> Self` returns one. For a pointer, use `*Self` or `*ClassName`. The bare class name works anywhere `Self` does `Self` is syntactic sugar, not a distinct type.
 
 ---
 
@@ -242,7 +242,7 @@ class Batch {
 
 Until every such field is initialized, the object does not exist yet, so the constructor can use `self` only to initialize fields and to read the ones already initialized: no method call, no `return`. A field the constructor leaves uninitialized on some path is an error at the constructor.
 
-A field of a base may be assigned in that part of the constructor (`self.inherited = e`); the assignment takes effect once the base is built. It cannot be read there unless the constructor has assigned it on every path, and it cannot be changed in place (`+=`, `self.f.x = ...`): SC175E.
+The bases are built first, so a field of a base can be read, assigned and changed in place in that part of the constructor like any other field (`self.inherited += 1`). A method call on `self`, a method of a base included, stays an error there: SC175E.
 
 An array field can also be built element by element: writing every element once, `self.frames[k] = ...` for each `k` from `0` to `N - 1` with a constant index, initializes it. The writes may come in any order and be spread over branches, as long as every path writes every element exactly once, outside any loop, before the array (or `self`) is read. Each element is built where its write is, so the right-hand sides run in source order with the statements around them. From the last element on, the array exists and further element writes are ordinary assignments:
 
@@ -564,7 +564,7 @@ See [Operators](https://www.kairolang.org/docs/language/operator-overloading/) f
 
 Class layout follows the platform's C++ ABI:
 
-- **Non-polymorphic classes**: members stored in the order that leaves the least padding, with standard padding and alignment; `sizeof`, `alignof` and field addresses report the stored layout, while initializers, defaults and destruction keep declared order. A class with a base or a virtual method, an `@packed`, `@align` or `@pack(N)` class, a class with a `@fieldwidth` field, and an `@layout(declared)` class keep declared order.
+- **Non-polymorphic classes**: members stored in the order that leaves the least padding, with standard padding and alignment; `sizeof`, `alignof` and field addresses report the stored layout, while initializers and defaults keep declared order and destruction runs in the reverse of it. A class with a base or a virtual method, an `@packed`, `@align` or `@pack(N)` class, a class with a `@fieldwidth` field, and an `@layout(declared)` class keep declared order.
 - **Polymorphic classes** (at least one `virtual` method): vtable pointer at offset 0 (8 bytes on 64-bit), followed by members.
 - **Inheritance**: base class subobject precedes derived members.
 

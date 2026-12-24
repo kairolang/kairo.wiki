@@ -24,7 +24,7 @@ These expressions are places:
 - a variable, a parameter, and `self`;
 - a field reached through `.` from a place, and any field reached through `->`;
 - `*p`, the pointee of a pointer;
-- an element `a[i]` of an array, a vector, a map or a string, and an element of a slice;
+- an element `a[i]` of an array, a vector or a map, and an element of a slice;
 - a static field named through its type;
 - `unwrap!(x)` when `x` is a place;
 - a parenthesized place;
@@ -49,7 +49,7 @@ fn main() {
 }
 ```
 
-A lane `v[i]` of a [lane vector](https://www.kairolang.org/docs/language/lane-vectors/) is the one place with no address: it can be read and, in a mutable vector, written, but `&v[i]` is an error.
+A lane `v[i]` of a [lane vector](https://www.kairolang.org/docs/language/lane-vectors/) is the one place with no address: it can be read and, in a mutable vector, written, but `&v[i]` is an error ([SC420E](https://www.kairolang.org/docs/language/diagnostics/#sc420e-a-lane-of-a-vector-has-no-address)).
 
 ### Const places
 
@@ -84,7 +84,7 @@ A place reached through a pointer or a reference (`*p`, `p->f`, a subscript of a
 
 ## Temporary
 
-A temporary is a value with no location. Nothing else can name it, so there is nothing to assign to and nothing to take the address of. It lives until the end of the statement that created it, which is long enough to pass it to a function or to call a method on it.
+A temporary is a value with no location. Nothing else can name it, so there is nothing to assign to and nothing to take the address of. It lives until the end of the statement that created it, which is long enough to pass it to a function or to call a method on it. In the header of an `if`, `while`, `match` or `for` it [ends at another point](https://www.kairolang.org/docs/language/ownership/#temporaries).
 
 These expressions are temporaries:
 
@@ -93,7 +93,8 @@ These expressions are temporaries:
 - a field of a temporary (`make().x`): a part of a temporary is a temporary;
 - `x?.m`, the null-safe access;
 - an `if` expression, even when every arm is a place: the value is a copy of the arm;
-- an element read through an imported C++ `operator[]` that returns by value;
+- an element `s[i]` read from a string, a `char` decoded from its bytes: writing it is SC071E, and `&s[i]` is SC069E;
+- an element read through an imported C++ `operator[]` that returns by value.
 
 A temporary is read, copied, passed and moved freely. Because nothing else can see it, moving out of one needs no bookkeeping, and a move-only temporary is built in place where it is used.
 

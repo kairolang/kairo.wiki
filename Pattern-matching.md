@@ -30,6 +30,8 @@ match is_valid {
 }
 ```
 
+A constant or literal pattern on a class or struct calls its `op ==`. A pattern through an `op ==` that may [panic](https://www.kairolang.org/docs/language/panic/) is not yet supported (SC116E).
+
 A match operand is a value. A type name there is [SC094E](https://www.kairolang.org/docs/language/diagnostics/#sc094e-p-is-a-type-not-a-value), so `match P { case 1 { } default { } }` with `P` a class is an error.
 
 ## Enum variant matching
@@ -72,7 +74,7 @@ match result {
 }
 ```
 
-The value a `match` tests is read where it is, so a `var` binding is a copy of what it matched. Binding a value that cannot be copied with `var` is SC182E, with a fix-it to `const`, which binds it without a copy: write `case var v` as `case const v`.
+The value a `match` tests is read where it is, so a `var` binding is a copy of what it matched. A binding with a written type, of a value that cannot be copied, is SC182E, with a fix-it to `const`, which binds it without a copy. With no written type, `case var v` [borrows](https://www.kairolang.org/docs/language/moves/) such a value, read-only.
 
 A binder of a type that cannot be copied has one more option. When an arm moves it out (as the arm's value, in a `return`, as a by-value argument, or as an initializer) and the `match` owns what it tests, the binder takes the payload by move. The match owns a temporary, a non-`const` local and a by-value parameter. The tested value is then moved-from from that point, and reading it afterwards is SC052E, with a note at the `match`:
 

@@ -287,6 +287,26 @@ note: 'h.a' was moved here, by the call to 'take_a'
 note: it is moved here, and not assigned again before the body returns
 ```
 
+A method that returns `self` moves the receiver in the same way when the class is a MOVE type. That is what a chain of calls on a temporary wants; a chain on a variable assigns the result back:
+
+```kairo
+class Conn {
+    pub var fd: i32
+    pub fn Conn(self) { self.fd = 1 }
+    @move pub fn Conn(self, other: Self) = default
+    pub fn timeout(self, ms: i32) -> Conn { self.fd = ms; return self }
+}
+
+fn open() -> i32 {
+    var c = Conn().timeout(50).timeout(3)
+    c = c.timeout(4)            // c moves into the call and back
+    var d = c.timeout(5)        // c is moved-from
+    return d.fd
+}
+```
+
+For a COPY class the call returns a copy and the receiver keeps its value. A `const self` method of a class that cannot be copied cannot return `self` (SC182E).
+
 A function that moves its argument only on one outcome leaves it moved-from only on that outcome. Three outcomes are told apart: returning `true` or `false`, returning `null` or a value, and panicking or returning. The caller sees the outcome when the call is the condition of an `if` or a loop, alone or under `!`, `&&`, `||`, `?`, `== null` or `!= null`; when a local initialised from the call is tested that way; when the function returns the call's result; and in the `catch` arms of a `try`, for a panic. Anywhere else the argument counts as moved.
 
 ```kairo

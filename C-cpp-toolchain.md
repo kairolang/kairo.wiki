@@ -229,7 +229,7 @@ The final link needs Kairo's builtin library and runtime, which `kcc` supplies. 
 
 ## Compiler Flags Across the Boundary
 
-Kairo's flags and Clang's flags are not the same set. `kcc` translates a Clang option into the Kairo flag when Kairo has one (`-O2`, `-g`, `-fno-exceptions`, `-fstack-protector-strong`, `--target`), and any other option reaches the C and C++ compiles as given, never the link. A few options are the exception and also reach Kairo's own code; they are listed below. `-Xkairo <word>` and `--cxx-flags=<flag>` say which side a word is for.
+Kairo's flags and Clang's flags are not the same set. `kcc` translates a Clang option into the Kairo flag when Kairo has one (`-O2`, `-g`, `-fno-exceptions`, `-fstack-protector-strong`, `--target`), and any other option reaches the C and C++ compiles as given. `-fsanitize=address` and `-fsanitize=thread` also link their runtime. A few options are the exception and also reach Kairo's own code; they are listed below. `-Xkairo <word>` and `--cxx-flags=<flag>` say which side a word is for.
 
 ```sh
 kcc main.cpp -fstack-protector-strong     # -> --stack-protector=strong, for both sides
@@ -238,13 +238,13 @@ kairo main.k --cxx-flags=-Wshadow         # Clang flag for the C/C++ inputs and 
 ```
 
 > [!NOTE]
-> Not yet: a flag that exists on one side only is not rejected in a mixed translation unit. A C++ file that includes a `.k` is refused with a diagnostic naming the flag when it is built with a layout-changing flag (`-fshort-enums`, `-fpack-struct`) or with `-fno-rtti`. `-fno-rtti` is a Kairo flag too (`-f[no-]rtti`), and `kcc` translates it.
+> Not yet: a flag that exists on one side only is not rejected in a mixed translation unit. A C++ file that includes a `.k` is refused with a diagnostic naming the flag when it is built with a layout-changing flag (`-fshort-enums`, `-fpack-struct`) or with `-fno-rtti`, or with a warning flag that applies to C only (`-Wstrict-prototypes`, `-Wc++-compat`). `-fno-rtti` is a Kairo flag too (`-f[no-]rtti`), and `kcc` translates it.
 
 An unknown option is an error (`error: unknown argument: '--fno-float-prec'`), as in Clang.
 
 ### Exceptions
 
-C++ exceptions are on in a Kairo translation unit on a hosted target, and off on a freestanding one (no OS in the triple, `--freestanding`, kernel mode) unless `-fexceptions` is given; `-fno-exceptions` turns them off. Separately, `-funwind` / `-fno-unwind` (the default) decide whether a panic can unwind through Kairo functions: see [Exceptions & Panics](https://www.kairolang.org/docs/language/c-cpp-exceptions/#c-exceptions-through-kairo-frames). Use one `-funwind` setting for every Kairo module and `kcc` host in a program.
+C++ exceptions are on in a Kairo translation unit on a hosted target, and off on a freestanding one (no OS in the triple, `--freestanding`, kernel mode) unless `-fexceptions` is given; `-fno-exceptions` turns them off. Separately, `-funwind` / `-fno-unwind` (the default) decide whether a panic can unwind through Kairo functions: see [Exceptions & Panics](https://www.kairolang.org/docs/language/c-cpp-exceptions/#c-exceptions-through-kairo-frames). Use one `-funwind` setting for every Kairo module of your own and every `kcc` host in a program. The builtin and standard library are not part of that choice: they always compile without unwinding.
 
 ### Hardening, symbol and code-model flags
 

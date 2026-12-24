@@ -23,7 +23,7 @@ fn name(param1: Type1, param2: Type2) -> ReturnType {
 
 The full grammar:
 
-```bnf
+```text
 function_declaration ::= visibility? abi_mod? leading_mods? "fn" generics? identifier
                          "(" parameter_list? ")" function_mods? ("->" return_type)? constraint? body
 
@@ -322,6 +322,8 @@ See [Operators](https://www.kairolang.org/docs/language/operator-overloading/) f
 ## Summary
 
 ```kairo
+import std::io
+
 // Basic function
 fn add(a: i32, b: i32) -> i32 = a + b
 
@@ -331,30 +333,34 @@ connect(port: 9090)
 
 // Parameter modes
 fn append(@inout s: string, t: string) { s += t }
+var name = "Kairo"
 append(&name, "!")
 fn sink(@move s: string) { /* ... */ }
 
 // Generic with bounds
-fn <T impl Print> show(value: T) { std::io::println(value as string) }
+fn <T impl ToString> show(value: T) { std::io::println(value as string) }
 
 // Variadic
 fn <...T> log(...args: T) { /* ... */ }
 
 // Overloaded
-fn process(x: i32) -> i32 { /* ... */ }
-fn process(x: string) -> string { /* ... */ }
+fn process(x: i32) -> i32 { /* ... */ return x }
+fn process(x: string) -> string { /* ... */ return x }
 
 // Unsafe function: its body is an unsafe context
-fn raw_process(x: i32) unsafe -> i32 { /* ... */ }
+fn raw_process(x: i32) unsafe -> i32 { /* ... */ return x }
 
 // Method with modifiers
 class Server {
     pub fn start(self) async panic { /* ... */ }   // `async` with `panic`: not supported yet (SC116E)
-    pub fn status(const self) -> string { /* ... */ }
+    pub fn status(const self) -> string { /* ... */ return "running" }
     pub static fn default_port() -> i32 = 8080
 }
 
 // Function pointer
+class Request { }
+class Response { }
+fn handle_request(r: Request) -> Response { return Response() }
 var handler: fn(Request) -> Response = handle_request
 
 // No-return

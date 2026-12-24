@@ -54,7 +54,7 @@ See [Primitives](https://www.kairolang.org/docs/language/primitives/#overflow-be
 
 ### Floating-point overflow
 
-Overflow produces `inf`, underflow produces `0.0`. Operations that produce `NaN` (e.g., `0.0 / 0.0`, `sqrt(-1.0)`) propagate `NaN` per IEEE 754 no crash, no trap. Test for `NaN` with `x != x`; `x == f64::NAN` is always `false`. See [Primitives](https://www.kairolang.org/docs/language/primitives/#limits).
+An overflow produces an infinity with the sign of the exact result, except in `f8e4m3`, where it saturates. A result below the normal range is rounded to the nearest value of the type, which can be subnormal or zero. Operations that produce `NaN` (e.g., `0.0 / 0.0`, `sqrt(-1.0)`) propagate `NaN` per IEEE 754 no crash, no trap. Test for `NaN` with `x != x`; `x == f64::NAN` is always `false`. See [Primitives](https://www.kairolang.org/docs/language/primitives/#limits).
 
 ---
 
@@ -196,7 +196,15 @@ interface <T> Step {
 }
 ```
 
-Every integer type and `char` satisfy `Step`. An integer steps by one. A `char` steps to the next Unicode scalar value: it skips the surrogates (U+D7FF steps to U+E000) and wraps from U+10FFFF to U+0. A range expression takes integer bounds only (any other bound type is SC085E), so the `char` step is reached through the interface, in a generic bound such as `T impl Step`.
+Every integer type and `char` satisfy `Step`. An integer steps by one. A `char` steps to the next Unicode scalar value: it skips the surrogates (U+D7FF steps to U+E000) and wraps from U+10FFFF to U+0. A range over a type that is not an integer starts at the first bound and steps with the type's prefix `++`: `a..b` stops when it reaches `b`, and `a..=b` takes `b` and stops. When the type has an order, its own `<` or an `op <=>` that returns `Ordering`, the bounds are compared first, so a range whose end is before its start holds nothing, as for integers. A type with only `++` and `==` steps from `a` until it reaches `b`. A bound type that is neither an integer nor meets `Step` is SC085E. A `char` steps with `++c`; `c++` is for integers.
+
+```kairo
+for c in 'a'..='e' { }      // a b c d e
+for c in 'e'..'a' { }       // no iteration
+var letters = 'a'..'z'      // a Range<char>
+```
+
+In a generic body bounded only by `Step<T>` the order is not known, so a range there steps until `==`; add a bound that declares `op <=>` when the bounds may be reversed.
 
 > [!NOTE]
 > Types do not need to explicitly `impl Step`. If a type satisfies the required method signatures, it is automatically compatible with range operators. See [Interfaces](https://www.kairolang.org/docs/language/interfaces/) for details on structural conformance.
@@ -274,6 +282,8 @@ info.get_pretty_name()     // "i32"
 info.get_size()            // 4
 ```
 
+`typeof` as a value is not implemented in 0.3.4: it is SC271E ([Status](https://www.kairolang.org/docs/status-language/#types-and-fields)). The type position works.
+
 See [Type System](https://www.kairolang.org/docs/language/type-system/) for full `TypeInfo` details.
 
 ---
@@ -338,7 +348,7 @@ The form is `({ statements... expression })`. Its value and type are those of th
 - `return`, `break` and `continue` inside the block jump out of it as they would anywhere else; `return` returns from the enclosing function.
 - The expected type reaches the last expression: in `var b: u8 = ({ 5 })` the literal is a `u8`.
 - The value is that of the last expression as an expression: a postfix `x++` yields the old value, and a compound assignment `x += 2` yields the new one. A statement expression written as a whole statement has no value.
-- The value is a copy. A statement expression cannot yield a fixed-size array, since arrays are not copied implicitly.
+- The value is a copy. A value of a move-only type moves out of the local the last expression names; out of any other place, such as `p->field`, it is SC182E. A statement expression cannot yield a fixed-size array, since arrays are not copied implicitly.
 - Inside the block, a newline ends a statement as it does in any block.
 
 `({` always opens a statement expression. A set or map literal, or an anonymous initializer, is written without surrounding parentheses.
@@ -422,7 +432,7 @@ For C++ developers the following C++ operators have no equivalent in Kairo:
 | `? :` (ternary) | `if`/`else` expressions |
 | `,` (comma operator) | Not supported use separate statements |
 | `new` / `delete` | `@create T()` / `@destroy p` (through the allocator in effect), or `fn op finally` for a custom destructor; `@cxx::new` / `@cxx::delete` for memory shared with C++. C++'s `operator new` / `operator delete` cannot be overloaded: Kairo defines them for every class ([Allocators & Ownership](https://www.kairolang.org/docs/language/c-cpp-memory/#class-specific-operator-new-and-operator-delete)) |
-| `typeid` | `typeof expr` returns `TypeInfo` |
+| `typeid` | `typeof expr` returns `TypeInfo`; [not implemented](https://www.kairolang.org/docs/status-language/#types-and-fields) in 0.3.4 |
 | `const_cast` / `reinterpret_cast` / `static_cast` / `dynamic_cast` | `as` for safe casts; see [Casting](https://www.kairolang.org/docs/language/casting/) |
 
 ---

@@ -104,7 +104,7 @@ kcc app.k sqrt.k -o app    # one run: links
 An included `.k` gives C++ the same interface a Kairo importer sees:
 
 - Its `pub` declarations, and its `prot` ones when the C++ file is in the same [module](https://www.kairolang.org/docs/language/modules/#visibility-scopes) (under the same nearest `module.k`). A `priv` or `internal` top-level declaration is left out, and so is a `prot` one for a C++ file outside the module, unless a visible `inline` or generic body names it (that body is compiled by the C++ code, so it must see what it calls). C++ has no way to keep a declaration from the rest of its translation unit, so that is the only one that crosses. An unmarked declaration counts as what its default makes it: `priv`, or `prot` under a `module.k`.
-- Every class member at its own visibility: a `priv` member is `private:`, a `prot` one `protected:` (`public:` when the class's file is in a module, since C++ cannot say "this module"; such a member is then reachable from any C++ file that sees the class), a `pub` one `public:`. An unmarked member that is `priv` by default is `private:` too, except an operator, which stays public so C++ templates that test for it (`a == b`, the panic helpers' `op panic`) see what Kairo sees. Kairo's `priv` reaches every function of the class's file, which C++ says by making the class befriend that file's functions and types, so the module's own `inline` and generic functions still work when the C++ code compiles them. The C++ code itself cannot read a `priv` field or call a `priv` method. Some members are public in C++ whatever their Kairo visibility: copy and move constructors and destructors (so C++ containers can hold the type), and the fields of a struct, of a union, and of a class with no constructor (these are plain aggregates, built with designated initializers, and a struct keeps the C layout and calling convention). Every base is a public base; a `derives priv` (or `prot`) base's members are private (protected) through the derived class, through using-declarations.
+- Every class member at its own visibility: a `priv` member is `private:`, a `prot` one `protected:` (`public:` when the class's file is in a module, since C++ cannot say "this module"; such a member is then reachable from any C++ file that sees the class), a `pub` one `public:`. An unmarked member that is `priv` by default is `private:` too, except an operator, which stays public so C++ templates that test for it (`a == b`, the panic helpers' `op panic`) see what Kairo sees. Kairo's `priv` reaches every function of the class's file, which C++ says by making the class befriend that file's functions and types, so the module's own `inline` and generic functions still work when the C++ code compiles them. The C++ code itself cannot read a `priv` field or call a `priv` method. Some members are public in C++ whatever their Kairo visibility: copy and move constructors and destructors (so C++ containers can hold the type), and the fields of a struct, of a union, and of a class with no constructor (a struct keeps the C layout and calling convention). Such a type is an aggregate in C++, built with designated initializers, unless it declares a constructor, has a virtual function or a virtual base, or has no default constructor in C++ ([below](#what-a-kairo-declaration-looks-like-in-c)). Every base is a public base; a `derives priv` (or `prot`) base's members are private (protected) through the derived class, through using-declarations.
 - The bodies of templates and `inline` functions; every other body stays in the `.k`'s object.
 - Its types' dependencies, from other modules and from the builtin library, declared once per translation unit however many `.k` files include them.
 
@@ -116,7 +116,7 @@ How `kcc` processes `#include "file.k"`, separate compilation, and the manual wo
 
 ### Headers
 
-Every module can emit a C++ header, the files given on the command line included; only a file outside every search directory and every library has none. `--emit-headers <dir>` writes one per module at a path mirroring the [module path](https://www.kairolang.org/docs/language/modules/#module-paths-are-c-namespaces): `geo::vec` becomes `<dir>/geo/vec.hh`. A C++ file includes it the way Kairo would import it:
+Every module can emit a C++ header, the files given on the command line included; only a file outside every search directory and every library has none. `--emit-headers <dir>` writes one per module at a path mirroring the [module path](https://www.kairolang.org/docs/language/modules/#module-paths-are-c-namespaces): `geo::vec` becomes `<dir>/geo/vec.hh`. A file that [names its module](https://www.kairolang.org/docs/language/modules/#files-that-name-their-module) adds its file name: `math/dot.k` in module `math::vec` becomes `<dir>/math/vec.dot.k.hh`. A C++ file includes it the way Kairo would import it:
 
 ```cpp
 #include "geo/vec.hh"      // Kairo: import geo::vec
@@ -262,6 +262,32 @@ kairo main.k calc.k impl.cpp -o app
 ./app                      # 42
 ```
 
+A method that is not `virtual` and has no body is defined in C++ too, in a file that includes the `.k`. The definition is `noexcept`, as the declaration is:
+
+```kairo
+// meter.k
+import std::io::println
+
+pub class Meter {
+    pub var n: i32 = 0
+    pub fn Meter(self) { }
+    pub fn read(const self) -> i32
+}
+
+fn main() { println(f"{Meter().read()}") }
+```
+
+```cpp
+// meter.cpp
+#include "meter.k"
+int meter::Meter::read() const noexcept { return n + 5; }
+```
+
+```sh
+kcc meter.k meter.cpp -o app
+./app                      # 5
+```
+
 A C++ function that a header declares and a Kairo file defines is the other direction: see [Defining a function a header declares](https://www.kairolang.org/docs/language/c-cpp-calling/#defining-a-function-a-header-declares).
 
 ### Generics
@@ -327,7 +353,7 @@ The layout depends on `T`:
 |---|---|
 | `*T?` (any safe pointer, `const` included) | the pointer alone, `sizeof(T*)`; null is `0x0` |
 | a closed [enum](https://www.kairolang.org/docs/language/enums-plain/#closed-and-open-enums) `E?` | the enum alone, `sizeof(E)`; null is a value `E` does not declare |
-| `bool?` | two bytes, the `bool` and a presence flag; one byte, with `0x02` as null, is planned ([Status](https://www.kairolang.org/docs/status-language/#layout)) |
+| `bool?` | one byte; null is `0x02` |
 | any other `T?` | the `T` and a presence flag |
 
 `(T?)?` is `Null<Null<T>>`.

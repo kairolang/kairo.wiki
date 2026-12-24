@@ -178,10 +178,10 @@ sequenceDiagram
 The flags:
 
 - `-fno-unwind` (the default): every Kairo function is `noexcept`, except those marked `@unwind`.
-- `-funwind`: no Kairo function is `noexcept`, except those marked `@no_unwind`. Closures follow the flag (a closure cannot be marked `@unwind` yet). Build every Kairo module and `kcc` host of one program with the same setting.
+- `-funwind`: no function in your own files is `noexcept`, except those marked `@no_unwind`. Closures follow the flag (a closure cannot be marked `@unwind` yet). Build every Kairo module of your own and every `kcc` host of one program with the same setting. The builtin and standard library are not part of that choice: they always compile without unwinding.
 - C++ exceptions themselves are on for a hosted target. A freestanding target (no OS in the target triple, `--freestanding`, kernel mode) has no unwinder and keeps them off unless `-fexceptions` asks; `-fno-exceptions` turns them off anywhere.
 
-`noexcept` is part of the C++ contract a Kairo declaration exposes. A C++ class that overrides a Kairo `virtual fn` must mark its override `noexcept` too (C++ rejects an override whose exception specification is laxer than the base's), unless the Kairo method is `@unwind`. The other way, a Kairo override of a C++ `virtual` that is `noexcept` must not be `@unwind`. A function declared with `ffi` linkage, or imported from a C/C++ header, keeps the exception specification its C/C++ declaration states; a C-linkage declaration imported from a header with no exception specification is nounwind.
+`noexcept` is part of the C++ contract a Kairo declaration exposes. A C++ class that overrides a Kairo `virtual fn` must mark its override `noexcept` too (C++ rejects an override whose exception specification is laxer than the base's), unless the Kairo method is `@unwind`. The other way, a Kairo override of a C++ `virtual` that is `noexcept` must not be `@unwind`. A function declared with `ffi` linkage, or imported from a C/C++ header, keeps the exception specification its C/C++ declaration states; a C-linkage declaration imported from a header with no exception specification is nounwind, and `@unwind` on the Kairo function that defines it is SC267E. A Kairo function declared `ffi "c"` that no header declares lets an exception pass; write `@no_unwind` before it to stop the exception there and end the program.
 
 ### Kairo to C++: Kairo never throws
 

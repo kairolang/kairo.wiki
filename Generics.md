@@ -5,15 +5,23 @@ How type parameters of [generic classes](https://www.kairolang.org/docs/language
 
 ## Type parameter constraints
 
-A generic body may use only what its bounds grant. The body is checked once, where it is defined, against its bounds, never per instantiation. Calling a method no bound declares, copying a `T` without a copy bound, or declaring `var x: T` without a constructor bound is a compile error in the generic itself. So is an operator or a conversion on a `T` (`a == b`, `a + b`, `a as string`) that no bound declares, a null test on a `T` (only a `T?` can be null), and a `match` pattern other than a binding or `_` on a `T`. So is passing a `T` (or forwarding a pack) to a generic whose bound it does not carry: in `fn <T> fwd(x: T) = one(x)` with `fn <T impl Named> one(x: T)`, `fwd`'s `T` must be bounded by `Named` or by an interface that derives it (R051E when `T` has no bound, with a fix-it adding it; R025E when its bounds do not include one). The callee's own `requires` clause is what is checked, so the rule holds for a function or constructor from an imported module too (a library's `string` constructor that takes an `impl ByteRange`, `std::copy`), and for `a as R` or `R(a)` with `a: T`, which names a generic constructor of `R` only when `T`'s bounds grant that constructor's bound; otherwise the error is the unmet bound (R051E or R025E). A bound that declares the operator (`fn op ==(const self, other: Self) -> bool`) makes it a call through the bound, and a `derives` bound whose base declares it makes it a call of the base's operator. See [Generic Bodies](https://www.kairolang.org/docs/language/interfaces/#generic-bodies). Naming a bounded generic record at a `T` in a type (a local, a parameter, a result or a field type, `*Box<T>` included) is held to the same rule.
+A generic body may use only what its bounds grant. The body is checked once, where it is defined, against its bounds. Calling a method no bound declares is a compile error in the generic itself, and so is an operator or a conversion on a `T` (`a == b`, `a + b`, `a as string`) that no bound declares: [R051E](https://www.kairolang.org/docs/language/diagnostics/#r051e--r025e-op-on-t-needs-a-bound-that-declares-requirement) when `T` has no bound, and [R025E](https://www.kairolang.org/docs/language/diagnostics/#r051e--r025e-op-on-t-needs-a-bound-that-declares-requirement) when it has bounds and none declares it. A subscript on a `T` is SC103E, and a `for` over one is SC095E. A null test on a `T` is an error too, since only a `T?` can be null: `a == null` is SC260E and `a?` is SC066E. A `match` pattern on a `T` other than a binding, `_` or `default` is [SC257E](https://www.kairolang.org/docs/language/diagnostics/#sc257e-a-value-of-type-t-can-only-be-matched-by-a-binding-_-or-default-with-a-where-guard). It is also an error to pass a `T` (or forwarding a pack) to a generic whose bound it does not carry: in `fn <T> fwd(x: T) = one(x)` with `fn <T impl Named> one(x: T)`, `fwd`'s `T` must be bounded by `Named` or by an interface that derives it (R051E when `T` has no bound, with a fix-it adding it; R025E when its bounds do not include one). The callee's own `requires` clause is what is checked, so the rule holds for a function or constructor from an imported module too (a library's `string` constructor that takes an `impl ByteRange`, `std::copy`), and for `a as R` or `R(a)` with `a: T`, which names a generic constructor of `R` only when `T`'s bounds grant that constructor's bound; otherwise the error is the unmet bound (R051E or R025E). A bound that declares the operator (`fn op ==(const self, other: Self) -> bool`) makes it a call through the bound, and a `derives` bound whose base declares it makes it a call of the base's operator. See [Generic Bodies](https://www.kairolang.org/docs/language/interfaces/#generic-bodies). Naming a bounded generic record at a `T` in a type (a local, a parameter, a result or a field type, `*Box<T>` included) follows the rule for passing a `T`: the body's bounds must grant the record's, or it is R051E or R025E. At a concrete type that does not meet the bound it is SC162E.
+
+Copying a `T` needs no bound. Each instance decides whether a transfer of a `T` copies or moves: a type that can be copied is copied, any other is moved, and using the value again is an error at the instance that moved it ([SC052E](https://www.kairolang.org/docs/language/diagnostics/#sc052e-a-value-is-used-after-being-moved)). See [last-use moves](https://www.kairolang.org/docs/language/moves/#last-use-moves) and [moves in generic code](https://www.kairolang.org/docs/language/moves/#in-generic-code).
+
+`==` on a tuple or an array that holds a `T` compares its elements, so `(a, 1) == (b, 1)` needs `T` bounded by `Eq` (R051E). A value of a parameter's type can be called, `f(x)`, only through a bound that declares `op ()`, and that form is not supported yet (SC116E); without such a bound it is R051E or R025E. Take a function type, `f: fn(i32) -> i32`, instead.
+
+A type parameter list that opens inside a generic declaration, such as a method's, cannot reuse the name of one of its type parameters: in `class <T> Box`, `fn <T> get(self, x: T)` is [R081E](https://www.kairolang.org/docs/language/diagnostics/#r081e-a-type-parameter-reuses-the-name-of-an-enclosing-one).
 
 A generic slice parameter deduces its element from an array, slice or vector argument.
 
 Deduction matches a parameter's type as written: `fn <T> f(p: *T?)` deduces nothing from a `*B` argument, though a `*B` converts to `*B?`; write `f<B>(pb)` or pass a nullable.
 
+A parameter that no argument mentions, but a bound does, is deduced from that bound. With `fn <T impl To<U>, U> f(x: T)`, the call `f(s)` takes `U` from the one instance of `To` that the type of `s` conforms to, by `impl`, `extend` or its members alone. Two such instances, or none, are an error that names them: write the argument. Such a candidate is used only when no candidate takes the call without it. A generic body that passes its own type parameter writes the arguments.
+
 `T` keeps the `const` of what it is deduced from: `[T;]` from a `[const u64;]` and `*T` from a `*const i64` make `T` `const u64` / `const i64`. A function that only reads its `T` takes such an argument. One that writes a `T` place (assigns it, `++`/`--`, `&s[i]` on a slice, passes it `@inout`) is an error at that argument (SC071E), with a note at the write. Pass a mutable view or pointer, or declare the parameter `[const T;]` / `*const T` and only read it.
 
-An f-string is the exception: a hole on a value whose type only the instantiation knows (a `T`, or a member reached through one) is formatted per instance, with the same rules as a concrete value (builtin types, strings, pointers, plain enums, a struct's fields, `repr()`, an `op as` to `string`, declared in the type's body or in an `extend` block). An instance whose type has no way to format is an error at that instance. So is a `const` value whose `repr()` or `op as` takes a mutable `self`, as in a concrete hole. A value printed as its address names the instance's type (`Plain @ 0x...`). A format spec on such a hole (`f"{x:>4}"`) is not supported yet.
+An f-string is the exception: a hole on a value whose type only the instantiation knows (a `T`, or a member reached through one) is formatted per instance, with the same rules as a concrete value (builtin types, strings, pointers, plain enums, a struct's fields, `repr()`, an `op as` to `string`, declared in the type's body or in an `extend` block). An instance whose type has no way to format is an error at that instance (SC081E). So is a `const` value whose `repr()` or `op as` takes a mutable `self` (SC063E), as in a concrete hole. A value printed as its address names the instance's type (`Plain @ 0x...`). A format spec on such a hole (`f"{x:>4}"`) is not supported yet.
 
 ```kairo
 fn <T> show(x: T) -> string { return f"value: {x}" }   // formatted per instance
@@ -23,7 +31,7 @@ show("hi")      // "value: hi"
 
 A generic type at a dependent argument is not opaque: a `match` on a `Rep<T>` names `Rep`'s variants, and `==` on two `Rep<T>` compares their variants, as for any [ADT](https://www.kairolang.org/docs/language/enums-adt/).
 
-**Implicit capabilities.** Every type parameter may be destroyed and moved without saying so. An instance whose argument cannot be destroyed is an error at its use when the body holds a `T` by value (a local, a by-value parameter, a return or a temporary), or when `@create` builds a record whose `T` field is one. An instance whose argument is of NON_TRANSFER category is an error at its use when the generic takes or returns a `T` by value, or initializes a local or field of type `T` from an existing value; a `T` built in place is never moved, and a record holding one by value cannot itself be moved. The error names the generic's implicit requirement, not a line inside its body. (Opt-out syntax: TBD.)
+**Implicit capabilities.** Every type parameter may be destroyed and moved without saying so. An instance whose argument cannot be destroyed is an error at its use ([SC486E](https://www.kairolang.org/docs/language/diagnostics/#sc486e-a-value-that-cannot-be-destroyed-is-held-by-value)) when the body holds a `T` by value (a local, a by-value parameter, a return or a temporary), or when `@create` builds a record that holds a `T` by value in a field. An instance whose argument is of NON_TRANSFER category is an error at its use (SC051E) when the generic takes or returns a `T` by value, or initializes a local or field of type `T` from an existing value; a `T` built in place is never moved, and a record holding one by value cannot itself be moved. The error names the generic's implicit requirement, not a line inside its body. No syntax removes an implicit capability from a type parameter.
 
 Two kinds of bounds exist:
 
@@ -81,7 +89,7 @@ class Node derives Counter<Node> impl Weighted {
 }
 ```
 
-Without the `impl Weighted` bound, `self.dyn()->weight()` is an error in the base: the body may use only what its bounds grant. See [Casting: the CRTP downcast](https://www.kairolang.org/docs/language/casting/#downcasting-base-to-derived) for the cast's rules.
+Without the `impl Weighted` bound, `self.dyn()->weight()` is an error in the base (R025E): the body may use only what its bounds grant. See [Casting: the CRTP downcast](https://www.kairolang.org/docs/language/casting/#downcasting-base-to-derived) for the cast's rules.
 
 A generic class can also derive its own type parameter (`class <A derives Base> Hooked derives A`); see [Deriving a type parameter](https://www.kairolang.org/docs/language/classes-inheritance/#deriving-a-type-parameter).
 
@@ -120,13 +128,31 @@ var r = Ring<CAPACITY, i32>()     // the same type as Ring<16, i32>
 var s = scaled<4>()               // 8
 ```
 
-A class's `eval` constant is a value argument through its path, `Ring<Grid::W, i32>`, and so is a C or C++ `constexpr` member or enumerator, `Buf<S::K>`.
+A class's `eval` constant is a value argument through its path, `Ring<Grid::W, i32>`, and so is a C or C++ `constexpr` member or enumerator, `Buf<S::K>`. An argument may also read an element or a field of a constant, and be a tuple or an array:
+
+```kairo
+eval SIZES = [3, 4]
+struct Limits { var rows: usize; var cols: usize }
+eval LIMITS = Limits { rows: 8, cols: 2 }
+
+class <eval N: usize> Buf { }
+class <eval S: (usize, usize)> Span { }
+class <eval S: [usize; 2]> Table { }
+
+var a = Buf<SIZES[0]>()             // Buf<3>
+var b = Buf<LIMITS.rows>()          // Buf<8>
+var c = Buf<sizeof i32>()           // Buf<4>
+var d = Span<(3, 4)>()
+var e = Table<[2; 2]>()
+```
+
+An index past the end of the constant is SC192E.
 
 A function's value parameter is given explicitly (`scaled<4>()`) or deduced from an array argument's length (`fn <eval N: usize> sum(const a: [i32; N])` called with a `[i32; 3]`). A `const` binding is not evaluable at compile time, so it cannot be a value argument; `const N: T` is not a parameter spelling either (write `eval N: T`).
 
 The type of a value parameter is an integer, `bool`, `char`, `byte`, a float from `f16` to `f128`, an enum, an `eval` class, a lane vector or mask, or an array or tuple of those. A lane vector or mask parameter compiles once the function is instantiated; a declaration that is never instantiated, in a program with no other lane operation, fails code generation with CL001E (see [Status](https://www.kairolang.org/docs/status/)). A pointer, a function type, a nullable and a `string` are not accepted yet: SC116E, and SC183E for a `string`.
 
-A literal takes the parameter's type, so `Gain<3>` and `Gain<1.5 * 2.0>` are the same type for `eval F: f32`. A float is compared by its bits: `Gain<0.0>` and `Gain<-0.0>` are two types. A value the type cannot hold is an error.
+A literal takes the parameter's type, so `Gain<3>` and `Gain<1.5 * 2.0>` are the same type for `eval F: f32`. A float is compared by its bits: `Gain<0.0>` and `Gain<-0.0>` are two types. A value the type cannot hold is SC193E. On a call of a generic function it is SC063E, with a note that says which value does not fit.
 
 ```kairo
 class <eval F: f32> Gain { }
@@ -164,7 +190,7 @@ fn table() {
 
 Once the parameters have values the length is a number again: `Buf<3>`'s `data` is a `[i32; 4]`, the same type as any other `[i32; 4]`. A length or argument that calls an `eval` fn, or an `eval` binding computed by one, is its value: `[i32; twice(3)]` is `[i32; 6]`. One the compiler cannot compute keeps its form, which is its identity. A computed length is not deduced: `fn <eval N: usize> f(a: [i32; N + 1])` needs `N` from somewhere else, such as `f<3>(a)`.
 
-A computed length or argument works in any type: a local's, a field's, a parameter's or return type, a file-scope variable's (`var a: [i32; twice(2)]` as a field). The functions and constants it reads are compiled ahead of the declaration that uses them. What cannot work is a cycle: a field of `R` whose length calls an `eval fn` that itself needs `R` complete (`sizeof R`, a local `R`, a method of `R`) is an error, since `R` does not exist yet where its own field is laid out.
+A computed length or argument works in any type: a local's, a field's, a parameter's or return type, a file-scope variable's (`var a: [i32; twice(2)]` as a field). The functions and constants it reads are compiled ahead of the declaration that uses them. What cannot work is a cycle: a field of `R` whose length calls an `eval fn` that itself needs `R` complete (`sizeof R`, a local `R`, a method called on an `R`) is an error (SC195E), since `R` does not exist yet where its own field is laid out.
 
 ### Eval classes as value parameters
 
@@ -189,7 +215,7 @@ class <eval C: Config> Widget {
 var w = Widget<SMALL>()
 ```
 
-The argument is an `eval` binding of the class or a call of its `eval` constructor (`Grid<Pt(2, 3)>`, `Widget<Config(4, "small")>`, string literals included). Two arguments with the same value are the same type: `Widget<Config(4, "small")>` is `Widget<SMALL>`, because `SMALL` is that same constructor call over the same literals. A binding computed by an `eval fn` is compared by its value, as a computed length is. A class that breaks a rule is an error naming the first field or constructor at fault.
+The argument is an `eval` binding of the class or a call of its `eval` constructor (`Grid<Pt(2, 3)>`, `Widget<Config(4, "small")>`, string literals included). The constructor runs at compile time, and the argument is the object it leaves. Two arguments with the same value are the same type, however they are written: `Grid<Pt(1 + 1, 3)>`, `Grid<Pt(2, 3)>` and `Grid<Pt { x: 2, y: 3 }>` are one type, and `Widget<Config(4, "small")>` is `Widget<SMALL>`. A constructor that calls a function which is not `eval` is SC189E at the call and [SC192E](https://www.kairolang.org/docs/language/diagnostics/#sc192e-an-array-length-can-call-only-eval-functions-f-is-not-eval) at the argument. A binding computed by an `eval fn` is compared by its value, as a computed length is. A class that breaks a rule is [SC183E](https://www.kairolang.org/docs/language/diagnostics/#sc183e-t-cannot-be-the-type-of-a-generic-value-parameter-why), which names the first field or constructor at fault.
 
 ## Function specializations
 

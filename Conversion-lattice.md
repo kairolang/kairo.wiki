@@ -139,7 +139,7 @@ This is the one place R5 does not apply: `char` to `u128` and wider, and to `i12
 
 **`bool`.** E in both directions. [Bool](https://www.kairolang.org/docs/language/primitives/#bool) already forbids implicit conversion from integers; the reverse is forbidden too. `int -> bool` is E with `!= 0` semantics.
 
-**Pointers.** `*T -> unsafe *T` is **U**, not W. It is a safety downgrade and [Tether](https://www.kairolang.org/docs/language/tether-bounds/#provenance-and-epochs) loses provenance at that point, so it should be visible. `unsafe *T -> *T` is U and must be a checked or asserted construction, never a silent reinterpretation. `*T -> unsafe *void` is U. Pointer-to-integer and integer-to-pointer are both U. No pointer conversion is ever W.
+**Pointers.** `*T -> unsafe *T` is **U**, not W. It is a safety downgrade and [Tether](https://www.kairolang.org/docs/language/tether-bounds/#provenance-and-epochs) loses provenance at that point, so it should be visible. `unsafe *T -> *T` is U and must be a checked or asserted construction, never a silent reinterpretation. `*T -> unsafe *void` is U. Integer-to-pointer is U, and a pointer to `usize` is E. The pointer conversions that are W keep the kind of pointer: derived to base, adding `const` to the pointee, and `unsafe *T -> unsafe *void`.
 
 **Aggregates.** Conversions never recurse into structure. `[i32] -> [i64]`, `(i32, i32) -> (i64, i64)`, `{string: i32} -> {string: i64}` are all X. [Function pointers](https://www.kairolang.org/docs/language/functions/#function-pointers) are invariant in both parameter and return position: no variance, no exceptions. If you want element-wise conversion it is a library `map`, not a coercion.
 

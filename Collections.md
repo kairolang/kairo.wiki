@@ -66,6 +66,8 @@ var a = [1, 2, 3, 4]
 var mid = a[1..3]    // [i32;] viewing a[1] and a[2]
 ```
 
+A fixed array cannot be larger than the largest object of the target, 2^61 - 1 bytes on a 64-bit target and 2^32 - 1 bytes on a 32-bit one ([SC498E](https://www.kairolang.org/docs/language/diagnostics/#sc498e-a-fixed-array-is-larger-than-the-largest-object)).
+
 An array has the members of its slice, with the same names and results as a slice and a vector: `size()`, `is_empty()`, `get`, `at`, `first`, `last`, `contains`, `sort`, `reverse`, `fill` and the rest. `a.m(args)` means `a[0..].m(args)`, so a member that changes elements changes the array. `size()` is a compile-time constant for a fixed array, and the length read when the declaration ran for a runtime-sized one. A member that changes the length (`push`, `insert`) does not exist on an array, and the error says the array has a fixed size. A `const` array has only the members that read. The pointer accessor is `data()` / `data_mut()`, as on a slice. Inside a generic function `[T; 4]` has the same members and operators as a concrete array; `==`, `!=` and `in` compare elements and need `T` bounded by `Eq` (R051E without it). An array is `Eq` when its element type is: `==` and `!=` compare element by element at every depth, so arrays of arrays compare and an array meets an `impl Eq` bound. An array whose element is not `Eq` is not `Eq` either (SC162E). The members of an array are also reached through `?.` and `?->` on a nullable: `h?->items.size()` is null when `h` is.
 
 ```kairo
@@ -95,7 +97,7 @@ fn sum_of_squares(n: usize) -> u64 {
 }
 ```
 
-A runtime-sized array can be a local, a parameter taken by `const` or `@inout`, a global, a `static` or a `thread` variable declared by its length (`var g: [u8; n]`), or an element of another array (`[[T; n]; m]`). Like a fixed array it is not a value: it cannot be copied, assigned, passed by value or returned. It cannot be a generic argument, a tuple member, a nullable, an element of a vector, map or set, or the target of a pointer; hold a slice `[T;]` instead, which a runtime-sized array converts to with no copy. `sizeof a` is the length times the element size, read at run time.
+A runtime-sized array can be a local, a parameter taken by `const` or `@inout`, a global, a `static` or a `thread` variable declared by its length (`var g: [u8; n]`), or an element of another array (`[[T; n]; m]`). Like a fixed array it is not a value: it cannot be copied, assigned, passed by value or returned. It cannot be a generic argument, a tuple member, a nullable, an element of a vector, map or set, or the target of a pointer; hold a slice `[T;]` instead, which a runtime-sized array converts to with no copy. `sizeof a` is the length times the element size, read at run time. An array of a zero-sized element (`[void; n]`, or a struct with no fields) takes no storage: its `sizeof` is 0, and `size()` is still the length.
 
 A parameter's length can name the parameters before it. A fixed or a runtime-sized array binds to it, and the length is checked when the function is entered:
 
@@ -109,6 +111,8 @@ fn sum(n: usize, const a: [i32; n]) -> i32 {
     return total
 }
 ```
+
+An `ffi "c"` function with such a parameter receives the array's pointer alone, so the length is checked at the call instead.
 
 A fixed array and a runtime-sized array never bind to each other without `as`, except a fixed array given to a runtime-array parameter. `as` compares the lengths and throws `ArraySizeError` when they differ.
 
@@ -202,7 +206,7 @@ The element type is the target's element type. With no target, it is the join of
 An empty `[]` has no element type to infer. Annotate the target as `[T;]` or `[T]`:
 
 ```kairo
-var e = []                     // compile error: cannot infer the type of an empty list here
+var e = []                     // compile error: cannot infer the element type of an empty list (SC078E)
 var f: [i32] = []              // ok
 ```
 

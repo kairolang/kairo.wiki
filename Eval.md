@@ -1,7 +1,7 @@
 
 # Compile-Time Eval
 
-The `eval` keyword forces compile-time evaluation. An `eval` variable, function, or control flow construct must be fully resolvable at compile time if it depends on runtime values, the compiler emits an error. There is no "maybe compile-time, maybe runtime" mode. `eval` means compile-time, always.
+The `eval` keyword forces compile-time evaluation. An `eval` variable, function, or control flow construct must be fully resolvable at compile time: if it depends on a run-time value, the compiler emits an error. The one function that serves both compile time and run time is written `eval(maybe) fn`; see [Compile time or run time](#compile-time-or-run-time).
 
 ---
 
@@ -59,6 +59,31 @@ eval FACT_10 = factorial(10)   // computed at compile time: 3628800
 ```
 
 Called from run-time code, an `eval fn` still runs at compile time: an argument that reads a parameter or a `var` is an error (SC192E).
+
+### Compile time or run time
+
+`eval(maybe) fn` declares a function with one body that works both ways: an eval context may call it, and it runs at compile time there; run-time code calls it as an ordinary function, with run-time arguments.
+
+```kairo
+eval(maybe) fn spelling_hash(const s: string) -> u32 {
+    var h: u32 = 0
+    for i in 0..s.size() {
+        h = h * 31 + s.data()[i]
+    }
+    return h
+}
+
+enum Word derives u32 {
+    If = spelling_hash("if"),               // at compile time
+    Else = spelling_hash("else"),
+}
+
+fn is_else(const word: string) -> bool {
+    return spelling_hash(word) == Word::Else as u32     // at run time
+}
+```
+
+The body is held to the [restrictions](#restrictions) of an `eval` function, checked at the declaration, and the first construct that is not allowed is reported. It may call other `eval(maybe)` functions with any arguments, and an `eval fn` with arguments known at compile time. `eval(maybe)` is written before `fn`, on a free function or a method; another word in the parentheses is [S121E](https://www.kairolang.org/docs/language/diagnostics/#s121e-eval-before-a-function-takes-maybe).
 
 ### Calling other eval functions
 
@@ -127,13 +152,14 @@ Eval bodies must be deterministic and free of side effects. The following are no
 | `typeof` (type position) | Compile-time type resolution |
 | Struct/enum construction (trivial) | Literal aggregate initialization |
 | String literals | `eval NAME = "Kairo"`, a `string` parameter or result of an `eval fn` (not f-strings, which format into a heap buffer) |
+| `s.size()`, `s.data()[i]`, `s.is_empty()` on a string | Reading a string's length and bytes; other string methods are SC189E |
 | Fixed-size arrays (`[T; N]`) | Stack-like allocation in the evaluator |
 
 ---
 
 ## Eval If
 
-`eval if` selects a branch at compile time. The condition must be a compile-time constant. Only the selected branch is compiled: the others are not type-checked and produce no code. Imports are resolved before the branch is chosen, so an `import` in an untaken branch must still resolve on the target: its module must exist, and the names a named import lists must be in it. A glob import (`import m::*`) lists no names. Such an import binds nothing, a named one included (its names are checked against the module, then not bound): outside its branch, its module name, alias and glob names are not in scope, and the module is compiled only if another import reaches it.
+`eval if` selects a branch at compile time. The condition must be a compile-time constant. Only the selected branch is compiled: the others are not type-checked and produce no code. Imports are resolved before the branch is chosen, so an `import` in an untaken branch must still resolve on the target: its module must exist, and the names a named import lists must be in it. A glob import (`import m::*`) lists no names. [`@unchecked eval if`](https://www.kairolang.org/docs/language/attributes-builtin/#unchecked) skips that check for the branches not taken. An import in an untaken branch binds nothing, a named one included (its names are checked against the module, then not bound): outside its branch, its module name, alias and glob names are not in scope, and the module is compiled only if another import reaches it.
 
 An interface body and an extension body take `eval if` too: a function in the selected branch of an interface is one of its requirements, a function in the selected branch of an extension is one of its methods, and the other branches add nothing.
 
@@ -151,7 +177,7 @@ eval if defined!(__linux__) {
 
 A chain may also continue with `else eval if`: `eval if a { } else eval if b { } else { }` is the nested `else { eval if b { } else { } }`, and each condition is decided as in that form. In a function body it may follow a run-time `if`: in `if n > 5 { } else eval if MODE == 2 { } else { }` the `eval if` part is decided inside the `else` branch.
 
-Outside a function body the condition decides which declarations exist. It may use literals, `eval` constants (including ones an earlier `eval if` declared), `!`, `&&`, `||`, comparisons, integer arithmetic, [`defined!`](https://www.kairolang.org/docs/language/macros-builtin/#conditional), and type facts: `sizeof` and `alignof` of builtins (lane vectors and masks included), pointers, arrays, and plain enums and structs of them, the five [lane vector queries](https://www.kairolang.org/docs/language/lane-vectors/#generic-code) of a concrete type, and `is_trivially_copyable!(T)` / `is_trivially_destructible!(T)` of any concrete type, and a `typeof A == B` comparison of primitives, type names and aliases. A condition that reads a type fact is decided once types are known, and the branch kept matches the size and alignment the program has at run time. Its branches may declare functions, constants and fields, not types. Calling an `eval fn` there is an error, and so is a type fact that depends on a generic parameter: a generic's members are the same for every instantiation, so select a type instead, with a partial specialization chosen by a `requires` clause. Inside a function body a condition that depends on a generic parameter (`sizeof T`) is decided per instance, and only the taken branch is instantiated. A `compile_error!` in such a branch is reported for each instance that takes it, when the program is built, and for no other instance. A function-body condition on a type fact of a concrete type (`sizeof`, `alignof`, `is_trivially_copyable!`, `is_trivially_destructible!`) discards its untaken branch. In the taken branch of `eval if T impl I` (one for each `&&` conjunct), `T` has the bound `I`: it can be passed where an `I` is required, not only used for method calls.
+Outside a function body the condition decides which declarations exist. It may use literals, `eval` constants (including ones an earlier `eval if` declared), `!`, `&&`, `||`, comparisons, integer arithmetic, [`defined!`](https://www.kairolang.org/docs/language/macros-builtin/#conditional), and type facts: `sizeof` and `alignof` of builtins (lane vectors and masks included), pointers, arrays, and plain enums and structs of them, the five [lane vector queries](https://www.kairolang.org/docs/language/lane-vectors/#generic-code) of a concrete type, and `is_trivially_copyable!(T)` / `is_trivially_destructible!(T)` of any concrete type, and a `typeof A == B` comparison of primitives, type names and aliases (inside a function body either side may be any type: `i32?`, `[i32]`, `(i32, bool)`, `fn(i32) -> i32`). A condition that reads a type fact is decided once types are known, and the branch kept matches the size and alignment the program has at run time. Its branches may declare functions, constants and fields, not types. Calling an `eval fn` there is an error, and so is a type fact that depends on a generic parameter: a generic's members are the same for every instantiation, so select a type instead, with a partial specialization chosen by a `requires` clause. Inside a function body a condition that depends on a generic parameter (`sizeof T`) is decided per instance, and only the taken branch is instantiated. `__builtin_is_nullable<T>()` may be asked there too. A `compile_error!` in such a branch is reported for each instance that takes it, when the program is built, and for no other instance. A function-body condition on a type fact of a concrete type (`sizeof`, `alignof`, `is_trivially_copyable!`, `is_trivially_destructible!`) discards its untaken branch. In the taken branch of `eval if T impl I` (one for each `&&` conjunct), `T` has the bound `I`: it can be passed where an `I` is required, not only used for method calls.
 
 ```kairo
 eval if sizeof usize == 8 {
@@ -224,7 +250,7 @@ fn <T> same(a: T, b: T) -> bool {
 ```
 
 > [!NOTE]
-> Not yet: today a generic body is checked once against its bounds, so both branches are type-checked and the example above does not compile. See [Status](https://www.kairolang.org/docs/status/).
+> Not yet: under a condition with no `impl`, such as `T == P`, the branches are still checked for every `T`, so a branch that is valid only for some types is an error. See [Status](https://www.kairolang.org/docs/status-language/).
 
 See [Control Flow](https://www.kairolang.org/docs/language/control-flow/#compile-time-branching) for `eval if` in the context of control flow.
 
@@ -249,7 +275,7 @@ What an `eval for` can iterate:
 
 | Iterable | Example |
 |---|---|
-| A range whose bounds are compile-time values | `eval for i in 0..N`, `eval for i in -3..=3` |
+| A range whose bounds are compile-time values, of an integer type or `char`; a range whose start is past its end makes no copy | `eval for i in 0..N`, `eval for i in -3..=3`, `eval for c in 'a'..'f'` |
 | An `eval` array, or an array literal of compile-time values | `eval for p in PRIMES` |
 | A call of an `eval` generator | `eval for k in evens(10)` |
 
@@ -348,7 +374,7 @@ fn main() -> i32 {
 }
 ```
 
-Results are correctly rounded, subnormals included, and compile-time evaluation never fuses a multiply and an add: `a * b + c` rounds twice in `eval` where run-time code may round once ([Compliance](https://www.kairolang.org/docs/compilence/#floating-point-ieee-754-2019)). `--fp-model=fast` and `@float_mode(fast)` change run-time code only. Which NaN an operation produces (sign, quiet bit, payload) is not promised, in `eval` or at run time.
+Results are correctly rounded, subnormals included, and compile-time evaluation never fuses a multiply and an add: `a * b + c` rounds twice in `eval` where run-time code may round once ([Compliance](https://www.kairolang.org/docs/compilence/#floating-point-ieee-754-2019)). `--fp-model=fast` changes run-time code only. So does `@float_mode(fast)`, which is [not implemented](https://www.kairolang.org/docs/status-language/#attributes) in 0.3.4. Which NaN an operation produces (sign, quiet bit, payload) is not promised, in `eval` or at run time.
 
 The primitives' [limits](https://www.kairolang.org/docs/language/primitives/#limits) are compile-time values too: `eval BIG = u32::MAX`, `eval TINY = f64::MIN_POSITIVE`, and `eval if usize::BITS == 64 { ... }`.
 

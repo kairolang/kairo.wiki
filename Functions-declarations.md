@@ -23,6 +23,7 @@ fn background() async -> Data          { /* ... */ }
 | `volatile` | Yes | Yes | Prevents certain compiler optimizations; for hardware interaction |
 | `unsafe` | Yes | Yes | The body is an unsafe context. See [Unsafe functions](https://www.kairolang.org/docs/language/unsafe/#unsafe-functions) |
 | `eval` | Yes | Yes | Must be evaluable at compile time. See [Eval](https://www.kairolang.org/docs/language/eval/) |
+| `eval(maybe)` | Yes | Yes | Callable at compile time and at run time; written before `fn` only. See [Compile time or run time](https://www.kairolang.org/docs/language/eval/#compile-time-or-run-time) |
 | `async` | Yes | Yes | Asynchronous execution. See [Concurrency](https://www.kairolang.org/docs/language/concurrency/) |
 | `panic` | Yes | Yes | May panic; callers must handle. `panic(E1, E2)` declares the set. See [Panic](https://www.kairolang.org/docs/language/panic/) |
 | `inline` | Yes | Yes | Puts the body in the interface. See [`inline`](#inline) |
@@ -44,7 +45,7 @@ Every module that can see the declaration gets the definition and compiles it, s
 
 ### Const functions
 
-A free function marked `const` after its parameters, `fn f(...) const`, reads strictly its inputs: no global memory, nothing through a pointer. It is a function in the mathematical sense, like `sin` or `abs`, and the compiler may merge two calls with the same arguments, hoist a call out of a loop, or drop one whose result is unused. In LLVM IR it is `memory(none)`. A function that keeps this promise without writing `const` is found and treated the same way by default ([function hints](https://www.kairolang.org/docs/language/attributes-builtin/#function-hints); `-fno-infer-purity` turns it off).
+A free function marked `const` after its parameters, `fn f(...) const`, reads strictly its inputs: no global memory, nothing through a pointer. It is a function in the mathematical sense, like `sin` or `abs`, and the compiler may merge two calls with the same arguments, hoist a call out of a loop, or drop one whose result is unused. A call that can crash, by an integer division by zero or an index out of bounds for example, is not dropped, merged or moved, even when the function is const. In LLVM IR a const function that cannot crash is `memory(none)`. A function that keeps this promise without writing `const` is found and treated the same way by default ([function hints](https://www.kairolang.org/docs/language/attributes-builtin/#function-hints); `-fno-infer-purity` turns it off).
 
 ```kairo
 fn lerp(a: f64, b: f64, t: f64) const -> f64 {
@@ -56,13 +57,13 @@ Because the optimizer acts on the promise without looking, the compiler checks i
 
 - reading or writing a global or `static` variable, a `static` field of a class or struct included (an [`eval`](https://www.kairolang.org/docs/language/eval/) constant is a compile-time value, not memory, and is allowed);
 - dereferencing a pointer: `*p`, `p->field`, or indexing a pointer with `p[i]`;
-- reading a parameter passed by reference: `@inout`, `@move`, a `const` parameter of a class or struct type, or a fixed array (`const xs: [T; N]` is the caller's array). A by-value parameter is a copy and may be read, fields included, and so is a `const` pack (`const ...xs: T`), which is passed by value;
+- reading a parameter passed by reference: `@inout`, `@move`, a `const` parameter of a class or struct type, or a fixed array (`const xs: [T; N]` is the caller's array). A by-value parameter is a copy and may be read, fields included, and so is a `const` type pack (`const ...xs: T` with `<...T>`), which is passed by value. A by-value parameter of a class whose moves are [destructive](https://www.kairolang.org/docs/language/moves/#which-moves-are-destructive) is the caller's object, and reading it is an error. A `@relocatable` parameter with a destructor cannot be taken by value, because the function destroys it; under the Microsoft C++ ABI this holds for every by-value parameter with a destructor;
 - reading a field that is a C++ reference (an `int&` member of an imported record): it reads the object the reference refers to;
-- calling a function that is not itself const, an `eval fn` or a side-effect-free compiler intrinsic (a hint such as `__builtin_expect` or `__builtin_unpredictable`, or a bit intrinsic: `__builtin_ctz`, `__builtin_clz`, `__builtin_popcount`, `__builtin_bswap`, `__builtin_rotl`, `__builtin_rotr`; not `__builtin_trap` or the memory and atomic intrinsics). A user operator is a call too, including the two you do not write as one: the `@implicit op as` an implicit conversion runs, and the `op ==` a `match` pattern runs when it compares a value against a constant. A call through a function value or an interface requirement is always an error;
+- calling any function other than a const function, an `eval fn`, a C or C++ function that its header marks const, a function of a file compiled earlier that the compiler found const, or a side-effect-free compiler intrinsic (a hint such as `__builtin_expect` or `__builtin_unpredictable`, or a bit intrinsic: `__builtin_ctz`, `__builtin_clz`, `__builtin_popcount`, `__builtin_bswap`, `__builtin_rotl`, `__builtin_rotr`; not `__builtin_trap` or the memory and atomic intrinsics). A user operator is a call too, including the two you do not write as one: the `@implicit op as` an implicit conversion runs, and the `op ==` a `match` pattern runs when it compares a value against a constant. A call through a function value or an interface requirement is always an error;
 - making a value that owns memory: a `string` (a string literal or an f-string included), a vector or a map, a local of such a type, or a by-value copy of one passed to another function;
-- anything that can stop the program instead of returning: `assert`, `unwrap!`, an asserting downcast, `crash!()`;
-- a `for ... in` loop over anything but a range (`0..n`) or a fixed-size array: the iterator calls it makes are not checked;
-- `delete`, inline C++, `spawn`, `thread` and `await`.
+- anything written in the body that can stop the program instead of returning: `assert`, `unwrap!`, an asserting downcast, `crash!()` and a call of a `-> !` function. A check that the compiler inserts, such as the test of an integer division for zero, is allowed;
+- a `for ... in` loop over anything but a range (`0..n`), a fixed-size array or a type pack: the iterator calls it makes are not checked;
+- `@create`, `@cxx::new`, `@cxx::delete`, `@destroy`, `spawn`, `thread` and `await`.
 
 [`panic`](https://www.kairolang.org/docs/language/panic/) is allowed: it returns an error value, it does not unwind.
 
@@ -132,7 +133,7 @@ ABI modifiers control name mangling, dispatch mechanism, and symbol visibility a
 | `virtual` | Dynamic dispatch via vtable. See [Classes](https://www.kairolang.org/docs/language/classes-inheritance/#virtual-dispatch) |
 | `override` | Overrides a `virtual` method from a [base class](https://www.kairolang.org/docs/language/classes-inheritance/#inheritance); implies `virtual` |
 
-`static`, `virtual`, and `override` are mutually exclusive with each other. `ffi` can be combined with any of them.
+`static`, `virtual`, and `override` are mutually exclusive with each other. `ffi` goes on a free function, where it combines with `static`; a method cannot carry `ffi`.
 
 ```kairo
 class Shape {
@@ -200,12 +201,12 @@ Forward declarations are used when the definition lives elsewhere:
 
 When a definition follows a forward declaration, the two must match exactly:
 
-- Parameter types, return type, and all function modifiers (`const`, `unsafe`, `panic`, `eval`, `async`, `inline`, `final`, `volatile`)
-- Visibility (`pub`, `priv`, `prot`)
+- Parameter types, return type, and the function modifiers `const`, `panic`, `eval`, `async`, `inline`, `final` and `volatile`. `unsafe` is part of a free function's signature: two declarations that differ only in `unsafe` are two overloads
+- Visibility (`pub`, `priv`, `prot`). An out-of-line method definition writes none (R071E)
 - ABI linkage (`ffi "c"`, `ffi "c++"`, `static`, `virtual`, `override`)
 - Calling convention (`@preserve_most`, `@preserve_all`, `@preserve_none`, or none); see [Calling conventions](#calling-conventions)
 
-Parameter names may differ; the definition's names are used in the body. So may the names of generic parameters: `fn <T impl Graph> g(x: T) -> i32` and a later `fn <U impl Graph> g(x: U) -> i32 { ... }` are one function. Their bounds may not: a declaration and its definition must name the same bounds for each generic parameter. (Two generic functions that both have bodies and differ only in their bounds are two overloads.) Defaults are not part of the match: each parameter's default may be written on any one declaration, and it applies to every call (see [Defaults apply to the whole function](https://www.kairolang.org/docs/language/functions-parameters/#defaults-apply-to-the-whole-function)).
+Parameter names may differ; the definition's names are used in the body. So may the names of generic parameters: `fn <T impl Graph> g(x: T) -> i32` and a later `fn <U impl Graph> g(x: U) -> i32 { ... }` are one function. Their bounds may not: a declaration and its definition must name the same bounds for each generic parameter. (Two generic functions that both have bodies and differ only in their bounds are two overloads.) Defaults are not part of the match: each parameter's default may be written on any one declaration, except that a method's defaults go on the in-class declaration and not on the out-of-line definition (R056E), and it applies to every call (see [Defaults apply to the whole function](https://www.kairolang.org/docs/language/functions-parameters/#defaults-apply-to-the-whole-function)).
 
 A declaration whose parameter types differ from the definition's declares another overload; a mismatch in any other element is a compile error. When a declaration without a body has no definition in its file, and a function of the same name defined there differs from it only in pointer nullability or `const` (`p: *T` against `p: *T?`), the compiler warns at the declaration (SC488W): a call that picks the declaration has no definition to link to. `@no_warn(SC488W)` keeps a pair that is meant to be two overloads.
 
@@ -239,8 +240,8 @@ fn push(v: *Buffer, x: u8) {
 | | x86-64 | AArch64 |
 |---|---|---|
 | C convention (callee saves) | `rbx`, `rbp`, `r12`-`r15` (Windows adds `rdi`, `rsi`, `xmm6`-`xmm15`) | `x19`-`x28`, `x29`, `x30`, low 64 bits of `v8`-`v15` |
-| `@preserve_most` | every general-purpose register except `r11` and the return registers; floating-point and vector registers stay caller-saved | every general-purpose register except `x0`-`x8` and `x16`-`x18` (adds `x9`-`x15` to C's set); floating-point and vector registers as in C |
-| `@preserve_all` | as `@preserve_most`, plus every XMM/YMM register | as `@preserve_most`, plus the floating-point and SIMD registers |
+| `@preserve_most` | every general-purpose register except `r11` and the return registers; floating-point and vector registers as in C (caller-saved, except `xmm6`-`xmm15` on Windows) | every general-purpose register except `x0`-`x8` and `x16`-`x18` (adds `x9`-`x15` to C's set); floating-point and vector registers as in C |
+| `@preserve_all` | as `@preserve_most`, plus every XMM/YMM register | as `@preserve_most`, plus the low 128 bits of `v8`-`v31` |
 | `@preserve_none` | nothing but `rsp` and `rbp` | nothing but the frame pointer, link register and `sp` |
 
 ### When to use each

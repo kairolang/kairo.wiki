@@ -399,6 +399,28 @@ Destructuring a value of a [MOVE type](https://www.kairolang.org/docs/language/o
 
 A part that is an array cannot be copied into a plain binder (SC083E); bind `*x` to point at it.
 
+### Assigning to existing places
+
+A tuple of places on the left of `=` takes a tuple apart into variables, fields, elements or dereferenced pointers that already exist. Tuples of places nest, and `_` skips a part.
+
+```kairo
+fn pair() -> (i32, i32) { return (1, 2) }
+
+fn main() -> i32 {
+    var a = 10
+    var b = 20
+    (a, b) = (b, a)    // swap: a is 20, b is 10
+    (a, _) = pair()    // a is 1
+    var c = 0
+    ((a, b), c) = ((b, a), 3)
+    return 0
+}
+```
+
+The parts of the right side are evaluated first, each once. Then the places are assigned one by one, left to right, each exactly as `x = y` assigns: a place's old value is destroyed, a [MOVE type](https://www.kairolang.org/docs/language/ownership/#move-types) part is moved into it, and a place's own expression (an index, a call that yields the object) is evaluated when that place is assigned. A right side that names a whole tuple of a MOVE type moves it, as a destructuring declaration does.
+
+A `const` element or an element that is not a place is SC071E at that element. A right side that is not a tuple with one part for each place is SC028E. The form is a statement of its own: it has no value (SC071E), and there is no compound form such as `+=`.
+
 ### Structs
 
 ```kairo
@@ -409,12 +431,11 @@ struct Color {
 }
 
 var color = Color { r: 255, g: 128, b: 0 }
-var {r, g, b} = color   // error [SC116E]: not yet supported
+var {r, g, b} = color
+// r = 255, g = 128, b = 0
 ```
 
-Destructuring a struct by field name is not yet supported ([SC116E](https://www.kairolang.org/docs/language/diagnostics/#sc116e-a-feature-is-not-yet-supported)). Bind the fields one at a time instead: `var r = color.r`.
-
-Tuple destructuring works as shown above.
+A struct is destructured by field name. Each name in the braces is a field and becomes a variable of that name; the order does not matter, and a field left out is not bound. `*g` binds a pointer to the field, as in a tuple. A name that is not a field is SC040E. A class, a tuple, a nullable and a value of a generic parameter's type cannot be destructured by field name (SC096E). A value of a MOVE type is moved, as a tuple is.
 
 ### Discards
 
@@ -428,7 +449,7 @@ for _ in 0..10 {
 }
 ```
 
-`var _ = e` evaluates `e` and keeps the result without naming it, in a function body or at a file's top level. Use it to drop a result you do not need, such as one the compiler warns about ignoring. A scope may hold any number of them. In a body the value is a local, destroyed at the end of its scope; at the top level it is a global, and in a script it is made at its line and destroyed when the program ends, with the script's other variables.
+`var _ = e` evaluates `e` and keeps the result without naming it, in a function body or at a file's top level. Use it to drop a result you do not need, such as one the compiler warns about ignoring, or the result of a function marked [`@must_use`](https://www.kairolang.org/docs/language/attributes-builtin/#must_use). A scope may hold any number of them. In a body the value is a local, destroyed at the end of its scope; at the top level it is a global, and in a script it is made at its line and destroyed when the program ends, with the script's other variables.
 
 ```kairo
 fn warm_up() -> i32 { return 1 }
@@ -586,12 +607,13 @@ Variables are block-scoped and [destroyed at the end of their enclosing block](h
 [Tether](https://www.kairolang.org/docs/language/tether/) performs full-program analysis to track lifetimes automatically no lifetime annotations are required. If Tether determines that a pointer outlives its referent and cannot automatically [promote the pointer](https://www.kairolang.org/docs/language/tether-promotion/) (to a shared, weak, or unique smart pointer), it emits a compile error.
 
 ```kairo
-var x = 10
-var *y = &x
+var y: *i32
 {
+    var x = 10
+    y = &x
     *y = 15    // ok: x is still alive, y is valid
 }
-std::io::println(*y)      // Tether error: y's safety cannot be guaranteed at this point
+std::io::println(f"{*y}")      // Tether error: x is destroyed, y outlives it
 ```
 
 See [Tether](https://www.kairolang.org/docs/language/tether/) and [Ownership](https://www.kairolang.org/docs/language/ownership/) for the full lifetime and borrowing model.

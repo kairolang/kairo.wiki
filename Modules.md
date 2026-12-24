@@ -110,11 +110,11 @@ import geo::shapes      // vendor/geometry/shapes.k
 
 Every file under the directory is `geo::<directories>::<file>`, whether it is imported, compiled on its own (from any directory, including the library's own or one inside it), or included from C++: the compiler finds a file's library by walking up from the file to the nearest `module.k` that names one, past the working directory and any `-I` directory. So `kcc -c inner/x.k` run in `vendor/geometry`, `kcc -c x.k` run in `vendor/geometry/inner`, and an importer anywhere all agree that the file is `geo::inner::x`. A name can have several segments (`module acme::tools`).
 
-The standard library's name comes from the compiler, which registers `Lib/std` as `kairo::std` and lets source write `std` to reach it. `Lib/std/module.k` says `module kairo::std` as well, and the compiler checks that the two agree. The `os` library, the host's own interfaces, is registered the same way: `Lib/os` is `kairo::os`, source writes `os`, and `--os-dir` names another copy. No prelude brings it in. `--no-stdlib` and `--no-syslib` leave it available; `--no-oslib`, given with `--no-syslib --no-stdlib`, takes it out. os is built on the builtin library alone, so a program with std and sys taken out can still import it. An `import os::...` in a build with no `os` directory is an error that names the library and its flag.
+The standard library's name comes from the compiler, which registers `Lib/std` as `kairo::std` and lets source write `std` to reach it. `Lib/std/module.k` says `module kairo::std` as well, and the compiler checks that the two agree. The `os` library, the host's own interfaces, is registered the same way: `Lib/os` is `kairo::os`, source writes `os`, and `--os-dir` names another copy. No prelude brings it in. `--no-stdlib` and `--no-syslib` leave it available; `--no-oslib`, given with `--no-syslib --no-stdlib`, takes it out. os is built on the builtin library alone, so a program with std and sys taken out can still import it. An `import os::...` in a build that finds no `os` directory is an error (R120E) that names the library and the `--os-dir` flag. In a build where `--no-oslib` takes the library out, the import is an unresolved path (R011E).
 
 Inside `os`, a name is `os::<family>::<area>::<name>`. The family is the platform (`posix`, `linux`, `darwin`, `freebsd`, `netbsd`, `windows`, `windows_crt`, `wasi`), and the area is usually named after the C header that defines the name, as in `import os::linux::fcntl::AT_EMPTY_PATH`. A family module declares nothing itself: `import os::linux` brings in no names, and `linux::fcntl` is not reachable through it, so import the area. Each family directory has an `api.txt` that lists the C functions, macros and, for Linux, system calls of its headers, with the ones `os` binds marked `+`.
 
-The bare `module name` declaration is only allowed in a `module.k`, and only as its first declaration, which is the one the compiler reads the name from. Anywhere later in a `module.k`, or a second time, it is an error. In any other file it is an error that points at the block form, `module name { ... }`, which declares a [namespace](#module-namespaces) inside the file.
+The bare `module name` declaration is the first declaration of its file. Anywhere later, or a second time, it is an error (R064E). In any file but a `module.k` it [names the module of that file](#files-that-name-their-module). The block form, `module name { ... }`, declares a [namespace](#module-namespaces) inside a file.
 
 The compiler looks for named libraries in each search directory and in its immediate subdirectories. It does not search deeper, because a search directory can be a whole repository. A `module.k` deeper in the tree still names the files under it, but its library cannot be imported by name from outside it. Inside it, its files import each other by the library's name (`import geo::shapes`) or by their path in it (`import shapes`), as in any library.
 
@@ -123,12 +123,45 @@ Import a library by its name. A file in a library never falls back to the search
 > [!NOTE]
 > Older compilers named a directory after its folder (`-I ~/foo` was library `foo`) or with `-I name=dir`. Both are gone. An `-I` with an `=` that is not an existing directory is an error that says where the name goes: put `module name` as the first line of that directory's `module.k`.
 
+### Files that name their module
+
+In a file other than a `module.k`, a bare `module` declaration gives the module path of that one file. Several files may name the same module, and an import of it loads them all as one namespace:
+
+```kairo
+// math/dot.k
+module math::vec
+
+pub fn dot(a: i32, b: i32) -> i32 { return a * b }
+```
+
+```kairo
+// math/norm.k
+module math::vec
+
+pub fn norm(a: i32) -> i32 { return a * a }
+```
+
+```kairo
+// main.k
+import math::vec    // math/dot.k and math/norm.k
+
+fn main() -> i32 {
+    return vec::dot(2, 3) + vec::norm(4)
+}
+```
+
+- Such a file is imported by the path it names. An import that reaches it by its place with `self::` or `module::` is an error that gives the path to write.
+- The compiler finds these files in each search directory and in its immediate subdirectories. A file deeper in the tree needs an `-I` for its directory. In a library, files at every depth are found.
+- In a library, the path starts with the library's name: `module geo::shapes` in library `geo`. Any other path is an error (R064E).
+- Functions of one name in two of the files are overloads when their parameters differ. Any other declaration that two of the files share is an error at the import (R029E).
+
 ### Collisions
 
 One module path must mean one file, so the compiler never chooses between two files that claim the same path:
 
 - Two libraries with the same name are an error (R018E) before anything is compiled. Rename one library's `module` declaration.
 - The same path in two search directories is an error (R017E) at the import that reaches them. With `./a.k` and `inc/a.k` under `-I inc`, both files are module `a`, so `import a` reports both. Remove or rename one, or give one directory a `module.k` that names it as a library.
+- A path that one file has by its place and another file [names](#files-that-name-their-module) is an error (R018E). So are two files that name one module and have the same file name, because they would write one C++ header.
 - Two files that end up with one module path any other way are an error (R018E) that names both: a deeper `module.k` claiming a name another library already has, or two files given on one command line from two search directories (`kairo a.k inc/a.k -I inc`, rejected before either is compiled, since both would be module `a` and write one object).
 
 - A file and a library entry with one name in the place an import looks (`util.k` and `util/module.k`) are an error (R005E) at the import that reaches them. Rename or remove one.

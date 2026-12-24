@@ -46,7 +46,7 @@ class Document impl Serialize {
     }
 
     fn serialize(const self) -> string {
-        return self.content
+        return self.content.copy()
     }
 
     fn byte_size(const self) -> i32 {
@@ -56,7 +56,7 @@ class Document impl Serialize {
 ```
 
 > [!NOTE]
-> Conformance is structural, not nominal. A type that has all the required methods with matching signatures satisfies the interface implicitly. The check happens at the point of use. See [Structural conformance](#structural-conformance) section below for details. Only `pub` members count: a member with no visibility written is not public and does not satisfy a requirement (SC162E).
+> Conformance is structural, not nominal. A type that has all the required methods with matching signatures satisfies the interface implicitly. The check happens at the point of use. See [Structural conformance](#structural-conformance) section below for details. A member that is not `pub`, one with no visibility written included, satisfies a requirement only for an `impl` that its own file declares, on the type or on an `extend`. Conformance with no such `impl` needs `pub` members (SC162E).
 
 For structs and enums, conformance goes through `extend`:
 
@@ -112,8 +112,8 @@ interface Serialize {
 }
 
 class Logger {
-    fn serialize(const self) -> string { return "log" }
-    fn byte_size(const self) -> i32 { return 3 }
+    pub fn serialize(const self) -> string { return "log" }
+    pub fn byte_size(const self) -> i32 { return 3 }
 }
 
 // Logger never mentions Serialize, but satisfies it structurally
@@ -291,7 +291,7 @@ interface WeightedGraph {
 }
 ```
 
-A default must satisfy its own bounds. This is checked once, at the interface declaration, with `Self` abstract, not separately for each conforming type.
+A default must satisfy the bounds of its associated type. A default that a derived interface gives to an inherited associated type, and a default that names `Self` inside another type, are checked at each conforming type (SC161E). Any other default is checked once, at the interface declaration, with `Self` abstract (SC154E).
 
 ### Associated types and inheritance
 
@@ -303,7 +303,7 @@ An associated type inherited from a generic interface is the one at the argument
 
 ### Name collisions between bounds
 
-Associated types belong to their interface. If `Graph` and `Tree` both declare `Node`, then for the same `T`, `Graph`'s `Node` and `Tree`'s `Node` are different types. In a body bounded by both, `T::Node` is ambiguous and is a compile error; it must be written with a qualified form that names the interface. The qualified syntax is not fixed yet. It is needed only when the names collide.
+Associated types belong to their interface. If `Graph` and `Tree` both declare `Node`, then for the same `T`, `Graph`'s `Node` and `Tree`'s `Node` are different types. In a body bounded by both, `T::Node` is ambiguous and is a compile error (R028E). No qualified form names the interface, so such a body cannot name either type.
 
 ---
 
@@ -461,13 +461,13 @@ fn <T derives Base> process(data: T) { }                                    // T
 
 ## Generic Bodies
 
-Inside `fn <T impl Foo>`, a value of type `T` supports exactly what `Foo` (and every interface it derives) declares, plus destruction and move, which every type parameter has unless it opts out (see [Implicit capabilities](https://www.kairolang.org/docs/language/generics/#type-parameter-constraints)).
+Inside `fn <T impl Foo>`, a value of type `T` supports exactly what `Foo` (and every interface it derives) declares, plus destruction and transfer by value, which every type parameter has unless it opts out (see [Implicit capabilities](https://www.kairolang.org/docs/language/generics/#type-parameter-constraints)). Whether a transfer copies or moves is [decided per instance](https://www.kairolang.org/docs/language/moves/#last-use-moves).
 
 - `x.method()` resolves against `Foo`'s methods.
 - A generic method requirement is called with explicit arguments, `x.liz<i32>()`, or with deduced ones.
 - `T(args)` constructs a `T`; it requires a constructor requirement taking those arguments in some bound (see [Constructors in Interfaces](https://www.kairolang.org/docs/language/interfaces-requirements/#constructors-in-interfaces)).
 - `var x: T` with no initializer builds a `T` from nothing only when some bound declares a constructor requirement `fn Foo(self)`. Without one, `T` has no default value: the local holds no object until a whole assignment builds it, and a use on a path that has not assigned it is an error at the use ([Default Initialization](https://www.kairolang.org/docs/language/variables/#default-initialization)). The body is checked once, against its bounds.
-- An operator on `x` (`x == y`, `x + y`, `-x`, `x += y`, `x[i]`, and the `!=`, `<` or `+` derived from `op ==`, `op <=>` or `op +=`), `x as string` and `f"{x}"` resolve against the bounds' requirements (`fn op ==(const self, const o: Self) -> bool`, `fn op as(const self) -> string`, `fn repr(const self) -> string`) and call them through the bound. An operator on a `T derives Base` resolves against `Base`'s operators too (its own, its bases' and its extensions'), and calls the base's operator directly. With no requirement that grants it, each is a compile error in the generic (R051E for an unbounded `T`, R025E when no bound declares it), even if every type it is used with has the operator. A base operator whose parameter is the base by value (`fn op ==(self, o: Base)`) does not take a `T`, as it does not take a derived class's value.
+- An operator on `x` (`x == y`, `x + y`, `-x`, `x += y`, `x[i]`, and the `!=`, `<` or `+` derived from `op ==`, `op <=>` or `op +=`), `x as string` and `f"{x}"` resolve against the bounds' requirements (`fn op ==(const self, const o: Self) -> bool`, `fn op as(const self) -> string`, `fn repr(const self) -> string`) and call them through the bound. An operator on a `T derives Base` resolves against `Base`'s operators too (its own, its bases' and its extensions'), and calls the base's operator directly. With no requirement that grants it, each but an f-string hole, which is formatted per instance, is a compile error in the generic (R051E for an unbounded `T`, R025E when no bound declares it), even if every type it is used with has the operator. A base operator whose parameter is the base by value (`fn op ==(self, o: Base)`) does not take a `T`, as it does not take a derived class's value.
 - `T` is never nullable: `x?`, `x == null` and `unwrap!(x)` are errors (write the parameter as `T?`). `===` on a `T?` compares the values with the bounds' `op ==`.
 - `match x` can bind `x` (`case var v`), guard it (`case var v where ...`) or ignore it (`case _`, `default`). A variant, literal, range, tuple or struct pattern is an error: no bound gives `T` variants or values to compare.
 - `T::Name` names an [associated type](#associated-types). A value of it has nothing but what the associated type's own bounds declare. `T::Name()` / `T::Name{}` builds one only through a constructor requirement in one of those bounds (`type Node impl Default`); a field list (`T::Name{x: 1}`) never compiles, since no bound can promise fields.
@@ -482,13 +482,11 @@ interface Shape {
 fn <T impl Shape> describe(s: T) -> f64 {
     var a = s.area()     // ok: declared by Shape
     // s.perimeter()     // compile error: Shape declares no perimeter()
-    // var t: T          // compile error: no bound requires a default constructor
+    // var t: T
+    // t.area()          // compile error: t is used before it is initialized
     return a
 }
 ```
-
-> [!NOTE]
-> The current compiler does not report `var x: T` without a constructor bound yet. See [Status](https://www.kairolang.org/docs/status-unchecked/#declarations).
 
 See [Generic Classes](https://www.kairolang.org/docs/language/generics/#type-parameter-constraints) for the implicit destroy and move capabilities and how instantiation reports them.
 

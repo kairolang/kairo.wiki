@@ -30,7 +30,7 @@ A parameter cannot be written with a C++ alias of a reference (`using IntRef = i
 
 ## Modes are not types
 
-`@inout` and `@move` are only allowed on parameters of a `fn` declaration. They cannot appear on locals, fields, return types, generic arguments, tuple elements, or in any other type position. No type `@inout T` exists, and a mode cannot be stored or returned.
+`@inout` and `@move` are allowed only on a parameter of a `fn` declaration, of a closure or of a function type (`fn(@inout i32) -> void`). The mode is part of the function type: `fn(i32)`, `fn(@inout i32)` and `fn(@move i32)` are three types. A mode cannot be written on a local, a field, a return type, a generic argument or a tuple element. No type `@inout T` exists.
 
 A `@move` parameter must be movable. A class that declares `@copy` and no `@move` constructor cannot be one: SC001E. In a generic function the check runs for each instance, and the error is at the call that picks the class.
 
@@ -54,7 +54,7 @@ fn size_of(const n: Name) -> usize { return n.size() }   // same code, no warnin
 
 The warning is reported for every function, including one that keeps the by-value signature: there, writing `const` is how the parameter is passed by reference.
 
-A `const` parameter is a reference to the caller's object for the whole call. If the function changes that object some other way while the call runs, through `self` or a pointer, the parameter sees the change. A by-value copy would not.
+A `const` parameter of a class or struct type is a reference to the caller's object for the whole call. A `const` scalar or pointer parameter is the function's own copy, so its address is not valid after the function returns (`return &n` is SC484E). If the function changes a referenced object some other way while the call runs, through `self` or a pointer, the parameter sees the change. A by-value copy would not.
 
 Some functions keep the by-value signature because something else fixes it, and the compiler neither infers the reference nor warns for them: `virtual` and `override` methods (and every method of a class with a polymorphic base), interface members, `ffi "c"` / `ffi "c++"` functions and functions with a calling convention, generic functions and members of generic types, generators and `async` functions, `-> !` and `@cold_path` functions, and `main`. The warning is not reported for the builtin and standard libraries.
 

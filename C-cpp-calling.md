@@ -134,7 +134,7 @@ ffi "c" fn add(x: i32, y: i32) -> i32 {
 }
 ```
 
-`ffi "c"` follows the same rules as `extern "C"` in C++: no classes, no overloading, no templates. `ffi "c++"` follows the same rules as `extern "C++"`: full C++ feature set, Itanium or MSVC mangling depending on the target.
+`ffi "c"` follows the same rules as `extern "C"` in C++. A template cannot have C linkage, and at most one function of a name can have it. A class can be declared with `ffi "c"`, and its methods keep C++ linkage. `ffi "c++"` follows the same rules as `extern "C++"`: full C++ feature set, Itanium or MSVC mangling depending on the target.
 
 The language string is matched without case: `ffi "C"` is `ffi "c"`, and `ffi "c++"` may also be written `"cpp"` or `"cxx"`.
 
@@ -391,7 +391,7 @@ h.id                         // compile error: h is used after being moved
 
 A body the compiler cannot read (defined in a `.cpp` file, a virtual call, a call through a pointer) is taken at its worst: the argument is moved-from after the call, and the error's note names the call and why it could not be read. This is `-fstrict-cxx-moves`, on by default. `-fno-strict-cxx-moves` assumes such a call does not move, and `--print-unchecked-assumptions` lists each assumption. A call into the C++ standard library that ships with the toolchain (libc++, and the C library), whose out-of-line functions have no visible body, is assumed not to move under either setting and is listed, so `std::getline(&f, &line)` in a loop compiles under strict too. A standard library function whose body is visible and moves the argument, such as `std::swap`, still moves it.
 
-A C++ copy constructor, move constructor or destructor that is private or protected cannot be called from Kairo: copying such a value is SC182E, and a value of a type whose destructor is not public is an error as for a deleted one. A Kairo class deriving from it may call a protected one.
+A C++ copy constructor, move constructor or destructor that is private or protected cannot be called from Kairo. A value whose copy constructor is private, protected or deleted moves when the type has a move constructor that Kairo can call; without one, copying the value is SC182E. A value of a type whose destructor is not public is an error as for a deleted one. A Kairo class deriving from it may call a protected one.
 
 
 > [!NOTE]
@@ -402,6 +402,8 @@ A C++ copy constructor, move constructor or destructor that is private or protec
 ## Inline ASM
 
 To embed hardware-specific instructions, use an `inline "asm"` block inside `unsafe`. The text is the assembly; the operands follow it, written in words.
+
+Not yet: the compiler does not emit an `inline "asm"` block. Writing one is an error (I003E). Write the instruction in a C header.
 
 ```kairo
 fn write_x86_64(fd: i32, buf: *u8, len: usize) -> isize {

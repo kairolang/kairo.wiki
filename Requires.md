@@ -173,7 +173,7 @@ fn main() {
 }
 ```
 
-The more specialized pattern wins first (`Store<*P>` over `Store<P>`); between two equal patterns, one with a clause wins over one without, and two with clauses that both hold are ambiguous (an error). The clause is decided at compile time from literals, `sizeof` and `alignof` of builtin types, pointers and arrays of them, arithmetic and comparisons. A clause the compiler cannot decide for an instantiation (the `sizeof` of a struct, an `eval` function) is an error where that instantiation is used.
+The more specialized pattern wins first (`Store<*P>` over `Store<P>`); between two equal patterns, one with a clause wins over one without, and two with clauses that both hold are ambiguous (an error). The clause is decided at compile time from literals, `sizeof` and `alignof` of builtin types, pointers and arrays of them, arithmetic and comparisons. A clause may also read the `sizeof` of a plain struct. A clause the compiler cannot decide for an instantiation (an `eval` function) is an error where that instantiation is used.
 
 A clause may also hold a conformance of one of the partial's own type parameters, written as a bound or as a conjunct:
 

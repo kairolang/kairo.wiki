@@ -30,10 +30,10 @@ Kairo does not implement Itanium or MSVC mangling itself. Kairo constructs the c
 
 ## ABI Compatibility
 
-Kairo emits object code conforming to the platform's native C++ ABI:
+Kairo emits object code conforming to the C++ ABI of the target triple:
 
-- **Unix-like systems:** Itanium C++ ABI
-- **Windows:** Microsoft C++ ABI
+- **`*-windows-msvc`:** Microsoft C++ ABI
+- **Every other triple, `*-windows-gnu` included:** Itanium C++ ABI
 
 Name mangling, vtable layout, RTTI, and struct layout all follow the platform convention, so Kairo `.o`/`.obj` files link with object files from any ABI-compliant C++ compiler without shims or translation layers.
 

@@ -136,7 +136,7 @@ fn main() -> i32 { return os::getpid() as i32 }
 
 ### Re-export Pattern
 
-Use `pub import` explicitly in library entry files to curate the public API: A re-export also carries the `extend` blocks of the file it names; a private import does not.A re-export also carries the `extend` blocks of the file it names; a private import does not. A `pub import` re-exports through the file and, when written inside a `module` block, through that block; a block does not re-export its file's imports.
+Use `pub import` explicitly in library entry files to curate the public API. A re-export also carries the `extend` blocks of the file it names; a private import does not. A `pub import` re-exports through the file and, when written inside a `module` block, through that block; a block does not re-export its file's imports.
 
 A macro is imported by its `!` name: `import Foo::mac!`, or in a list `import Foo::{mac!, f}`. Without the `!` the name is a declaration, not the macro.
 
@@ -184,6 +184,15 @@ import std::collections::{HashMap, list::LinkedList}
 ```
 
 Here `HashMap` resolves as `std::collections::HashMap` and `LinkedList` resolves as `std::collections::list::LinkedList`.
+
+The path may end in a type. Then the items are its variants or its static functions:
+
+```kairo
+import paint::Color::{Red, Green as G}
+import paint::Brush::{make}             // a static function of the class Brush
+```
+
+A wildcard takes a module, not a type: `import paint::Color::*` is an error (R001E).
 
 A wildcard inside a selective list is valid but unusual:
 
@@ -293,7 +302,7 @@ ffi "c++" {
 }
 ```
 
-Declarations inside an `ffi` block are parsed normally but stamped with C/C++ linkage. See [C/C++ Interop](https://www.kairolang.org/docs/language/c-cpp-calling/#constraints-and-safety) for details on FFI constraints and capabilities.
+Declarations inside an `ffi` block are parsed normally but stamped with C/C++ linkage. See [C/C++ Interop](https://www.kairolang.org/docs/language/c-cpp-calling/#the-ffi-keyword) for details on FFI constraints and capabilities.
 
 ## Full paths without an import
 
@@ -308,7 +317,7 @@ fn main() -> i32 {
 
 ## Imports in a block
 
-An `import` inside a function body or another block brings its names into that block, from the import to the block's closing `}`, nested blocks included; the rest of the file does not see them. Inside the block they shadow the file's declarations and imports of the same names. `eval if` branches and `module` blocks are not blocks in this sense. Since nothing outside can see it, `pub` or `prot` on an import inside a function or block is error R080E, with a fix-it that removes the visibility: such an import is seen only in its block, so nothing can re-export it.
+An `import` inside a function body or another block brings its names into that block, from the import to the block's closing `}`, nested blocks included; the rest of the file does not see them. A macro import follows the same rule. Inside the block they shadow the file's declarations and imports of the same names. `eval if` branches and `module` blocks are not blocks in this sense. Since nothing outside can see it, `pub` or `prot` on an import inside a function or block is error R080E, with a fix-it that removes the visibility: such an import is seen only in its block, so nothing can re-export it.
 
 ```kairo
 fn first() {

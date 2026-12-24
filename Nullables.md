@@ -12,7 +12,9 @@ var count: i32? = null           // explicitly null
 
 `null` is a real value: the one constant of the empty type `null_t`. `Null<T>` has exactly two constructors, one from `null_t` and one from `T`, and every implicit conversion to `T?` is one of them: `var c: i32? = 5` constructs from the `i32`, `= null` from the `null_t`. A bare `null` is only ever a nullable's null: it never converts to a pointer, so `var p: unsafe *i32 = null` is a compile error. The null raw pointer is spelled `&null` (see [Pointers and nullability](#pointers-and-nullability)).
 
-The storage depends on `T`. A nullable [safe pointer](#pointers-and-nullability) is the pointer itself, the same size, with `0x0` meaning null. A nullable closed [enum](https://www.kairolang.org/docs/language/enums-plain/#closed-and-open-enums) is the enum itself, with a value it does not declare meaning null, when its underlying type has a value to spare: `Direction?` is one byte for four variants, and `Full?` is two for an enum whose values run from 0 to 255. Every other `T?` stores the value and a presence flag, so `bool?` is two bytes, and `T?` of a zero-sized `T` is one byte, the flag alone; a one-byte `bool?` is planned ([Status](https://www.kairolang.org/docs/status-language/#layout)). `Null` is not writable as a type name in Kairo; the `?` suffix is the only spelling (see [Type System](https://www.kairolang.org/docs/language/type-system/#nullable-types-in-the-type-system)). From C++ it is `::builtin::Null<T>`; see [Using Kairo in C++](https://www.kairolang.org/docs/language/c-cpp-exposing/#nullables-across-the-boundary).
+The storage depends on `T`. A nullable [safe pointer](#pointers-and-nullability) is the pointer itself, the same size, with `0x0` meaning null. A nullable closed [enum](https://www.kairolang.org/docs/language/enums-plain/#closed-and-open-enums) is the enum itself, with a value it does not declare meaning null, when its underlying type has a value to spare: `Direction?` is one byte for four variants, and `Full?` is two for an enum whose values run from 0 to 255. A `bool?` is one byte: `false` and `true` are 0 and 1, and null is 2. Every other `T?` stores the value and a presence flag, and `T?` of a zero-sized `T` is one byte, the flag alone. A nullable of a nullable has the size of the inner one, because its null uses a value the inner one never takes: `(bool?)?` is one byte and `(u8?)?` is two, like `u8?`. A nullable of a nullable safe pointer stores a presence flag of its own, because a pointer has only one value to spare. The outer null, the inner null and a value stay three different states. `Null` is not writable as a type name in Kairo; the `?` suffix is the only spelling (see [Type System](https://www.kairolang.org/docs/language/type-system/#nullable-types-in-the-type-system)). From C++ it is `::builtin::Null<T>`; see [Using Kairo in C++](https://www.kairolang.org/docs/language/c-cpp-exposing/#nullables-across-the-boundary).
+
+Assigning to a `T?` destroys the value it held, once. `x = null` destroys it at that statement, not at the end of the scope.
 
 ### Shorthand declaration
 
@@ -71,7 +73,7 @@ user.name   // compile error: user has not been null-checked
 
 ### Narrowing
 
-The compiler tracks, at every point in a function, whether each nullable variable or field path (`user`, `req.body`, `a.b.c`) is **known non-null**, **known null**, or **maybe null**. A known non-null nullable is used as its `T` directly, with no syntax at the use. Reading the value of a maybe-null or known-null one (member access, a dereference, an operator, a cast, a range bound, a subscript index or stored value, the left of `in`, a `match` scrutinee, passing it where a `T` is expected) is a compile error, in every build mode. No mode inserts a hidden check; the null path is always written in the source. Uses that do not need the value are fine in any state: assigning it, passing it to a `T?` parameter, a cast to a nullable type (`x as i64?` converts the value and keeps null; see [Casting](https://www.kairolang.org/docs/language/casting/#nullable-to-nullable)), and `?`, `== null`, `??`, `?.`, `===`, `unwrap!()`.
+The compiler tracks, at every point in a function, whether each nullable variable or field path (`user`, `req.body`, `a.b.c`) is **known non-null**, **known null**, or **maybe null**. A known non-null nullable is used as its `T` directly, with no syntax at the use. Reading the value of a maybe-null or known-null one (member access, a dereference, an operator, a cast, a range bound, the length of a fixed-size array, a repeat count, a subscript index or stored value, the left of `in`, a `match` scrutinee, passing it where a `T` is expected) is a compile error, in every build mode. No mode inserts a hidden check; the null path is always written in the source. Uses that do not need the value are fine in any state: assigning it, passing it to a `T?` parameter, a cast to a nullable type (`x as i64?` converts the value and keeps null; see [Casting](https://www.kairolang.org/docs/language/casting/#nullable-to-nullable)), and `?`, `== null`, `??`, `?.`, `===`, `unwrap!()`.
 
 A nullable of a generic parameter or an associated type (`T?`, `T::Item?`) narrows as a concrete one does; an unproven such argument is SC265E in the generic body.
 
@@ -216,12 +218,18 @@ if cfg.path? {
 }
 ```
 
-A nullable reached through `->` or a subscript (`p->cache`, `items[i].cache`) is not tracked: a check on it does not narrow it, and the compiler says so. Copy it to a local and check that:
+A nullable reached through an ordinary pointer or a subscript (`*p`, `p->cache`, `items[i].cache`) is not tracked, so a check on it does not narrow it. Copy it to a local and check that:
 
 ```kairo
-var c? = p->cache
-if c? { use(c.value) }
+fn first(p: *(i32?)) -> i32 {
+    // if (*p)? { return *p }   // compile error: the check does not narrow *p
+    var v? = *p
+    if v? { return v }
+    return 0
+}
 ```
+
+A pointer that a closure captured is the exception: `*x` there is the variable itself, and [narrows](#closures-and-stored-pointers).
 
 #### Closures and stored pointers
 
@@ -303,7 +311,7 @@ var x = unwrap!(maybe_value)   // aborts the program if null
 
 `unwrap!(x)` reads as `if x? => x else <abort>`. On null it writes a message naming the expression and its source location to stderr (`unwrap!(maybe_value) on null at /work/app/main.k:12:13`: the source file's full path, line and column), then aborts the process (like C++ `std::abort`). Since the program cannot continue past a null, `x` itself is known non-null after `unwrap!(x)`, and on a variable or field `unwrap!(x)` is that variable: `unwrap!(cfg).port = 80` writes `cfg`'s value. `unwrap!` on a value that cannot be null is a compile error. It is not a [panic](https://www.kairolang.org/docs/language/panic/): nothing can catch it, so it needs no `try` and no `panic` specifier, and it is not part of a function's panic set. Use it where a null value means the program itself is wrong; where null is an outcome to handle, use `if x?`, `??` or `?.`.
 
-For a payload that cannot be copied, `unwrap!(x)` moves it out of `x`; using `x` again is SC052E until it is assigned.
+For a payload that cannot be copied, `unwrap!(x)` moves it out of `x`; using `x` again is SC052E until it is assigned. Moving it out of a place reached through a pointer is SC373E. `unwrap!(slots[i]).id = 1` writes the element where it is and moves nothing.
 
 ### Const interaction
 
@@ -337,7 +345,7 @@ To represent a pointer that might not exist, use `*T?`, a nullable pointer. It r
 var ptr: *i32? = find_pointer()
 
 if ptr? {
-    std::io::println(*ptr)          // compiler knows ptr is non-null here
+    std::io::println(f"{*ptr}")          // compiler knows ptr is non-null here
 }
 
 var *val = ptr ?? &fallback     // *i32: use fallback if null
@@ -349,7 +357,7 @@ For a raw pointer with no compiler tracking, use `unsafe *T`. It is the only poi
 ```kairo
 var raw: unsafe *i32 = &null
 if raw != &null {
-    std::io::println(*raw)
+    std::io::println(f"{*raw}")
 }
 ```
 

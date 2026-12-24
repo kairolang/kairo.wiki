@@ -386,7 +386,9 @@ enum Order {
 }
 ```
 
-**Fix:** use only literals, operators, `as` to an integer type, and earlier variants, and keep the value in range or widen the underlying type. See [Enums](https://www.kairolang.org/docs/language/enums-plain/#discriminant-values).
+A call that names a function which is not `eval` says so: `a call is not evaluated at compile time: 'plain' is not an 'eval' function`.
+
+**Fix:** use only literals, operators, `as` to an integer type, earlier variants and calls of `eval` functions, and keep the value in range or widen the underlying type. See [Enums](https://www.kairolang.org/docs/language/enums-plain/#discriminant-values).
 
 ### SC130E: two variants of an enum have the same value
 
@@ -772,6 +774,12 @@ One case is not rare: two builtins that are the same C++ type on the target. `us
 A remark, not a warning. A panicking function's result is returned in two registers while it is at most 16 bytes: the tag and site word, plus a payload of at most 8 bytes. One wider error type (or a wider return type) makes every function with that set return through memory: correct, just slower. The remark names the widest payload.
 
 **Fix:** nothing is required. To keep the fast path, panic with a small error (an id, or a pointer to the details).
+
+### OPT004R: `this loop writes the static '{x}'; LLVM cannot keep it in a register or vectorise the loop`
+
+A remark, not a warning. Another thread may read a `static` at any time, so the backend neither keeps it in a register across the turns of a loop nor moves the store out of the loop. Only a direct write in the loop body is reported, once for the outermost loop. A `thread` static, a write inside a closure and library code are not reported.
+
+**Fix:** count in a local, and store it to the static after the loop.
 
 ### OPT003W: `'{S}' is {n} bytes; ordered by alignment it would be {m}`
 
@@ -1293,6 +1301,18 @@ fn <T> fwd(x: T) -> string = one(x)                  // error R051E
 fn <T impl Named> fwd2(x: T) -> string = one(x)      // ok
 ```
 
+### R081E: a type parameter reuses the name of an enclosing one
+
+Inside a generic class, struct, enum, interface, extension or function, its type parameters are in scope everywhere in the body. A type parameter list that opens inside it (a method's, a nested generic type's or a local function's) cannot use one of those names. A note points at the outer declaration.
+
+```kairo
+class <T> Box {
+    fn <T> get(self, x: T) -> T { return x }    // error R081E: 'T' already names a parameter of 'Box'
+}
+```
+
+**Fix:** Rename the inner parameter, or drop it when the class's own `T` is meant.
+
 ### SC094E: `'P' is a type, not a value`
 
 A type name is used where a value is needed: the operand of a `match` or `for`, or the value of a `return`. A type is not a value, so it has no value to match, loop over or return. The fix-it adds `()`, which constructs a value of the type.
@@ -1333,7 +1353,7 @@ A chain longer than five steps shows the innermost three, a note counting the st
 
 ### SC158E: `cannot decide whether a partial specialization of '{X}' applies to these arguments`
 
-A [partial specialization selected by `requires`](https://www.kairolang.org/docs/language/requires/#partial-specializations-selected-by-requires) matches an instantiation by its pattern, but its clause needs something the compiler does not compute while choosing (the `sizeof` of a struct, an `eval` function). It is not chosen, and the use is an error; a note points at the partial. The error is also reported at a type that names a member of an instantiation whose partial is selected by a conformance (`Pick<A, S>::Member`) when the argument does not meet that conformance; the note points at the conformance. Two partials that both apply with neither more specialized are `ambiguous partial specializations of '{X}' for these arguments` (SC157E).
+A [partial specialization selected by `requires`](https://www.kairolang.org/docs/language/requires/#partial-specializations-selected-by-requires) matches an instantiation by its pattern, but its clause needs something the compiler does not compute while choosing (an `eval` function). It is not chosen, and the use is an error; a note points at the partial. The error is also reported at a type that names a member of an instantiation whose partial is selected by a conformance (`Pick<A, S>::Member`) when the argument does not meet that conformance; the note points at the conformance. Two partials that both apply with neither more specialized are `ambiguous partial specializations of '{X}' for these arguments` (SC157E).
 
 **Fix:** select by the pattern instead, test a builtin type's size, or name the member in an expression where the argument conforms.
 
@@ -1434,7 +1454,7 @@ A condition inside a generic that names no parameter (`is_trivially_copyable!(Pl
 
 ### SC341E: `__builtin_is_declared` is not written as a query of one path
 
-`'__builtin_is_declared' is written '__builtin_is_declared<path>()': {why}`. [`__builtin_is_declared<P>()`](https://www.kairolang.org/docs/library/core/intrinsics/#__builtin_is_declared) asks whether the path `P` names a declaration in the file the call is written in. `P` is a path of plain names between `<` and `>`, and the call takes no arguments. A template is named without its arguments; a pointer, an array or a function type is not a name. Declaring a function with that name is the same error.
+`'__builtin_is_declared' is written '__builtin_is_declared<path>()': {why}`. [`__builtin_is_declared<P>()`](https://www.kairolang.org/docs/language/extends/#extensions-that-exist-only-where-a-name-is-declared) asks whether the path `P` names a declaration in the file the call is written in. `P` is a path of plain names between `<` and `>`, and the call takes no arguments. A template is named without its arguments; a pointer, an array or a function type is not a name. Declaring a function with that name is the same error.
 
 ```kairo
 eval HAS = __builtin_is_declared<cxx::std::vector<i32>>()   // error SC341E
@@ -1563,7 +1583,7 @@ A note points at the parameter whose length the argument does not match.
 
 C's ABI passes an array as its pointer alone. A direct call to such a function checks the argument's length at the call, where the length is known. A `fn` value of it would call through C's ABI with no length to check, so the function cannot be read as a value.
 
-**Fix:** Call the function directly, or wrap the call in a Kairo function and use that as the value.
+**Fix:** Call the function directly, or wrap the call in a Kairo function and use that as the value. The wrapper checks the length when it is entered.
 
 
 ---
@@ -1659,7 +1679,6 @@ The construct is part of the language but the current compiler does not handle i
 
 It is reported for:
 
-- `for ... in` over a Kairo `string` (`iterating a string is not yet supported`); vectors, sets, maps, slices, arrays and ranges work
 - `label!` and `jump!` in user code
 - `x.finally()` on a fixed-size array, a local of an `eval fn`, the variable of a C-style `for`, a call inside a `finally { }` block, or a whole assignment inside a `finally { }` block to a local `finally()` may have ended (`finally() on 'x': ... is not supported yet`)
 - matching a string against a pattern that isn't a string literal or a constant initialized with one
@@ -1668,9 +1687,6 @@ It is reported for:
 - in a constructor that initializes a `const` field or a field without a default: a constructor with an expression body; `try`, `finally`, an `inline` block, `label!` or `jump!` before the last such initialization; a `static` or array local declared before it and used after it
 - a vector, set, map or f-string in an `eval` context (`a vector in an eval context is not yet supported`); a string literal is fine; an f-string hole that prints a lane vector is an f-string too
 - an array length computed by C++ from an `eval` constant of the field's own class (`an array length computed by C++ from 'J', an 'eval' constant of the field's own class, is not supported`): inside its own body the class is incomplete. A note points at the constant; the fix-it moves it to module scope
-- an array length or generic value argument that calls an `eval fn` (or reads an `eval` constant computed by one) in a declaration's type, a field or a signature (`... is not yet supported in a declaration's type; write it inside a function body, or make the constant fold`); inside a function body it is accepted
-- a generic value parameter whose type is neither an integer nor an eval class (`<eval B: bool>`, `<eval F: f32>`, and a [lane vector](https://www.kairolang.org/docs/language/lane-vectors/#generic-code) or mask)
-- a generic record's field default that reads another field
 - an attribute applied to an expression other than `@create T(args)` and `@destroy p`, which compile (`the expression attribute '@likely' is not yet supported`); the initializer form `@create T{...}` is rejected too
 - a user-defined attribute macro (`the attribute macro '@trace' is not yet supported: attribute macros are not expanded yet`)
 - building or matching a [pack-expanded variant](https://www.kairolang.org/docs/language/enums-adt/#variadic-enums) at a type that depends on a generic parameter, and a pack-expanded variant's field whose type is built from the pack (`e: *E`)
@@ -1680,7 +1696,7 @@ It is reported for:
 - a method that implements two interface requirements, or overrides a method and implements a requirement, whose panic sets differ (`a method meeting both 'Source::read' and 'Stream::read', whose panic sets differ, is not yet supported`), with a note at each. Equal sets, written in any order, are fine
 - a panicking interface requirement whose panic set names `Self` (`interface Fail { fn check(const self) panic(Self) -> i32 }`); a requirement with a concrete result works, through a bound too
 - a generic `panic` closure, a `panic` `async` function or closure, and a `panic` statement or a call that may panic inside such a body (bounded and unbounded generics are [supported](https://www.kairolang.org/docs/language/panic/#generic-functions))
-- a [generator that may panic](https://www.kairolang.org/docs/language/panic/#generators) with an inferred set, called outside the header of a `for` loop (`a call of a generator that may panic, outside the header of a 'for' loop, is not yet supported`), or used as a value, a `panic` generator that is an interface requirement, a `virtual` method or an `eval` generator, and a generator whose panic set names a generic parameter
+- a [generator that may panic](https://www.kairolang.org/docs/language/panic/#generators) with an inferred set, called outside the header of a `for` loop (`a call of a generator that may panic, outside the header of a 'for' loop, is not yet supported`), and a `panic` `eval` generator
 - a call whose callee's panic set names a generic parameter the call does not bind (no bound declares the requirement it calls)
 - a `fn`, class, struct, union or enum declared in a function body that uses a generic parameter of the function or class around it (`'echo' is declared in a body and uses 'T', a generic parameter of 'wraps'; that is not yet supported`); a note points at the parameter. One that is generic in its own right, or names no outer parameter, compiles
 - an `extend` in a function body
@@ -1691,16 +1707,11 @@ It is reported for:
 It means "not yet supported", not "invalid": the code is correct Kairo that the current compiler cannot build.
 
 ```kairo
-struct P { var x: i32  var y: i32 }
-
-fn by_name(p: P) -> i32 {
-    var {x, y} = p        // error SC116E
-    return x + y
+fn <T> wraps(x: T) -> T {
+    fn echo(y: T) -> T { return y }     // error SC116E: 'echo' uses 'T' of 'wraps'
+    return echo(x)
 }
 ```
-
-> [!NOTE]
-> For struct destructuring, read the fields one by one: `var x = p.x`.
 
 **Fix:** rewrite around the construct for now. See [Status](https://www.kairolang.org/docs/status/).
 
@@ -1973,7 +1984,20 @@ An interface is a set of requirements with no values of its own. A pointer to an
 
 ### SC162E: an unmarked member does not satisfy an interface
 
-`'Bump' does not conform to 'Allocator': its 'alloc' is not public`. A member with no visibility written is not public, so it does not make its type conform. Write `pub` on the member. The same code reports `cannot choose an overload here: 'Cfg' has a 'copy' that would implement 'CopiesItself', but it is not public`, with a fix-it adding `pub`.
+`'Bump' does not conform to 'Allocator': its 'alloc' is not public`. A member with no visibility written is not public, so it satisfies the interface only for an `impl` that its own file declares. Write `pub` on the member. The same code reports `cannot choose an overload here: 'Cfg' has a 'copy' that would implement 'CopiesItself', but it is not public`, with a fix-it adding `pub`.
+
+### SC363E: a constant pointer offset outside a fixed array
+
+`offset 5 is outside '[i32; 3]', which allows 0 to 3`. A safe pointer into a fixed array `[T; N]` is offset by a constant (`p + k`, `p - k`), and the result is before the first element or past one past the last. The pointer is `&a[i]` with a constant `i`, written in place or held in a local that nothing assigns afterwards. A safe pointer stays within its array or exactly one past its end, so keep the offset from 0 to `N`, or index the array.
+
+```kairo
+fn main() {
+    var a: [i32; 3] = [1, 2, 3]
+    var *p = &a[0]
+    var *q = p + 5        // error: offset 5 is outside '[i32; 3]'
+    var *e = p + 3        // fine: one past the end
+}
+```
 
 ### SC364E: an allocation attribute with an operand it cannot take
 
@@ -3348,7 +3372,7 @@ At namespace scope a use of `offsetof` is folded before the record's layout is k
 
 ### SC484E: a generator or slice borrows storage that dies first
 
-A generator, a slice, a closure or a pointer that captures, views or points into a local, a parameter or a temporary holds an address that stops being valid when that object is destroyed: at the end of its statement for a temporary, at the end of its block for a local, when the function returns for a parameter. Returning it, storing it to something that lives longer, or keeping it past that point is an error.
+A generator, a slice, a closure or a pointer that captures, views or points into a local, a parameter or a temporary holds an address that stops being valid when that object is destroyed: at the end of its statement for a temporary, at the end of its block for a local, when the function returns for a parameter. Returning it, storing it to something that lives longer, or keeping it past that point is an error. That includes `&n` of a `const` scalar parameter, `v[0..2]` of a local vector, `&a` in an arm of a returned `if`, and a call of a method that stores `&self` in a static. The arms of `match` and `try` expressions are checked as `if` arms are. A container that holds an address of a local or of a by-value parameter is reported where the container is returned. An object that a method keeps in a static is reported when its destructor cannot take it back out.
 
 **Fix:** Bind a temporary to a `var` first, move or copy the borrowed value into the generator, or keep the value alive for as long as the generator is used. A generator copies in only its plain parameters: `self` and an `@inout`, `@move` or `const` record argument stay the caller's.
 
@@ -3413,6 +3437,37 @@ A record declared with ffi linkage stores its fields in declaration order, so an
 A use needs the body of the function at compile time: an `eval` function is evaluated from its body, and an instance of a generic function or a member template is made from its body. No file in the build defines it, and no specialization covers the use.
 
 **Fix:** Define the function in a file the program imports.
+
+### S121E: 'eval(' before a function takes 'maybe'
+
+`eval(maybe) fn` declares a function that is callable at compile time and at run time. The parentheses take that one word. The compiler reads the function as `eval(maybe)` anyway, so later errors do not cascade.
+
+```kairo
+eval(maybe) fn fold(n: u32) -> u32 { return n * 2 }     // fine
+eval(mabye) fn fold2(n: u32) -> u32 { return n * 2 }    // error S121E
+```
+
+**Fix:** Apply the fix-it, or write `eval(maybe)`. A plain `eval fn` takes no parentheses.
+
+### S118W: '>=' or '>>=' closes a generic list
+
+In a type, the `>` that closes a generic list may be written together with the `=` after it. The compiler splits the token, and warns because the spelling is hard to read. In an expression `a < b >= c` is a comparison.
+
+```kairo
+var a: Box<i32>= Box<i32>(1)       // warning S118W
+```
+
+**Fix:** Put a space before the `=`; the fix-it does this.
+
+### SC498E: a fixed array is larger than the largest object
+
+A `[T; N]` takes N times the size of T, and no object may be larger than the target allows: 2^61 - 1 bytes on a 64-bit target and 2^32 - 1 bytes on a 32-bit one. The message names the length, the size of one element, the target and the limit. An array whose elements take no bytes, such as `[void; N]`, is accepted at any length. In a generic body whose element size depends on a type parameter, the check runs for each instance.
+
+```kairo
+var a: [u8; 2305843009213693952]        // error SC498E on a 64-bit target
+```
+
+**Fix:** Shorten the array, or hold the elements in a vector. A length computed by an `eval` call that wraps is the usual cause.
 
 ### S117E: 'assert static' is not a statement
 

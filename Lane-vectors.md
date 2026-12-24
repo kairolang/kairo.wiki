@@ -63,7 +63,7 @@ fn main() -> i32 {
 }
 ```
 
-A lane vector is a value type: it copies on assignment, passing and returning, has no destructor, and can be a field, an array or tuple element, a generic argument, a nullable, a global or a static. It has no constructor call form: `__builtin_f32x4(1.0)` is an error.
+A lane vector is a value type: it copies on assignment, passing and returning, has no destructor, and can be a field, an array or tuple element, a generic argument, a nullable, a global or a static. It has no constructor call form: `__builtin_f32x4(1.0)` is an error ([SC423E](https://www.kairolang.org/docs/language/diagnostics/#sc423e-a-lane-type-has-no-constructor)).
 
 ### Size, alignment and layout
 
@@ -101,7 +101,7 @@ fn main() -> i32 {
 
 A constant index outside `0..count` is a compile-time error (SC291E). A variable index is bounds-checked like every other index, `unsafe` included, and stops the program with `index 5 is out of bounds for length 4`. The one lane selection with no failure is [`__builtin_simd_lookup`](#shuffle-and-lookup).
 
-A lane has no address: `&v[i]` is an error, and a lane cannot be passed as an `@inout` argument or captured by reference. Take `&v`, or copy the lane into a variable.
+A lane has no address: `&v[i]` is an error ([SC420E](https://www.kairolang.org/docs/language/diagnostics/#sc420e-a-lane-of-a-vector-has-no-address)), so a lane cannot be an `@inout` argument. A closure that captures the vector by pointer reaches the whole vector, and `&` on one of its lanes is the same error. Take `&v`, or copy the lane into a variable.
 
 ---
 
@@ -120,7 +120,7 @@ Both operands have the same type. The result of every row but the comparisons ha
 | `< <= > >=` | a mask, signed or unsigned by the lane type | a mask; false where either lane is NaN | error |
 | `+= -= *= /= &= \|= ^= <<= >>=` | as the operator | as the operator | `&= \|= ^=` |
 
-A comparison never gives a `bool`. A mask used where a `bool` is read (`if`, `while`, `&&`, `||`, `!`, `assert`) is an error that names `__builtin_simd_any` and `__builtin_simd_all`. For whole-vector equality, write `__builtin_simd_all(a == b)`. The operators `++` and `--` on a whole vector, `^^`, `<=>`, `===` and `in` are errors.
+A comparison never gives a `bool`. A mask used where a `bool` is read (`if`, `while`, `&&`, `||`, `!`, `assert`) is an error that names `__builtin_simd_any` and `__builtin_simd_all`. For whole-vector equality, write `__builtin_simd_all(a == b)`. The operators `++` and `--` on a whole vector, `^^`, `<=>`, `===` and `in` are errors (SC067E).
 
 A scalar beside a lane vector is an error (SC066E), with a fix-it that wraps a number or a bool in `__builtin_simd_splat`; a pointer, a nullable or an array has nothing to broadcast and gets a note instead. Two different lane vector types are an error too, with an `as` fix-it where the conversion exists; a right operand that is itself an operator expression is wrapped in parentheses by the fix-it. A shift count that is a float or another lane type is also SC066E, and says what a count is.
 
@@ -149,7 +149,7 @@ Lane vectors take part in no implicit conversion, at a Kairo call or an imported
 | an integer lane vector to a mask of the same count | a lane is true when it is not 0 |
 | a mask to a mask of the same count | truth preserved |
 
-A mask to or from a float lane vector is an error: compare, or `__builtin_simd_select`. A different count, a scalar, an array, a slice or a tuple is an error too, with a note naming the form that fits (`__builtin_bitcast`, `__builtin_simd_splat`, `v[i]` or a memory copy).
+A mask to or from a float lane vector is an error: compare, or `__builtin_simd_select`. A different count, a scalar, an array, a slice or a tuple, on either side, is an error too (SC027E), with a note naming the form that fits (`__builtin_bitcast`, `__builtin_simd_splat`, `v[i]` or a memory copy).
 
 ```kairo
 import std::io
@@ -202,7 +202,7 @@ A reduction combines the lanes in one fixed order, the same for every form, lane
 
 ### Shuffle and lookup
 
-`__builtin_simd_shuffle<R>(a, b, [i0, i1, ...])` builds the lane vector `R` from two sources of one type. Lane `j` of the result is `a[ij]` when `ij` is below the source's lane count, else `b[ij - N]`. The index list is a list literal with one element per lane of `R`, and each element is an integer constant the compiler computes itself: a literal, an `eval` constant, a generic value parameter, or arithmetic over those. A run-time index, an index that calls an `eval fn`, an index outside `0..2N` and a wrong number of indices are each an error. `R` has the sources' lane type and may have another count, so a shuffle narrows (`f32x8` to `f32x4`) and widens (two `f32x4` to one `f32x8`). Both sources are evaluated even when no index selects one; write `shuffle<R>(v, v, [...])` for one source.
+`__builtin_simd_shuffle<R>(a, b, [i0, i1, ...])` builds the lane vector `R` from two sources of one type. Lane `j` of the result is `a[ij]` when `ij` is below the source's lane count, else `b[ij - N]`. The index list is a list literal with one element per lane of `R`, and each element is an integer constant the compiler computes itself: a literal, an `eval` constant that no `eval fn` computes, a generic value parameter, or arithmetic over those. A run-time index, a float and an index that calls an `eval fn` are [SC430E](https://www.kairolang.org/docs/language/diagnostics/#sc430e-shuffle-index-is-not-a-constant-integer), an index outside `0..2N` is [SC429E](https://www.kairolang.org/docs/language/diagnostics/#sc429e-shuffle-index-is-out-of-range), a wrong number of indices is [SC421E](https://www.kairolang.org/docs/language/diagnostics/#sc421e-lane-count-and-element-count-differ), and indices that are not a list literal are [SC428E](https://www.kairolang.org/docs/language/diagnostics/#sc428e-shuffle-indices-are-not-a-list-literal). `R` has the sources' lane type and may have another count, so a shuffle narrows (`f32x8` to `f32x4`) and widens (two `f32x4` to one `f32x8`). Both sources are evaluated even when no index selects one; write `shuffle<R>(v, v, [...])` for one source.
 
 `__builtin_simd_lookup<V>(t, idx)` picks lanes by run-time indices. `idx` is an integer lane vector of `V`'s lane width and count, signed or unsigned; each index is read as an unsigned number. Lane `i` of the result is `t[idx[i]]`, or zero (all bits clear, `+0.0`) where the index is not below the lane count. It never fails and never reads outside `t`.
 
@@ -256,7 +256,7 @@ fn main() -> i32 {
 
 ## Generic code
 
-Any of the 42 types is a valid type argument, and an instance over one behaves as over any copyable value. `__builtin_is_trivially_copyable` is true for them, and the integer and float traits (`__builtin_is_integral`, `__builtin_is_floating_point`, `__builtin_is_signed`, `__builtin_is_unsigned`) are false. A lane vector implements no interface until an `extend` gives it one. There is no `simd<T, N>` form: a library names each (lane, count) pair with an alias.
+Any of the 42 types is a valid type argument, and an instance over one behaves as over any copyable value. `__builtin_is_trivially_copyable` is true for them, and the integer and float traits (`__builtin_is_integral`, `__builtin_is_floating_point`, `__builtin_is_signed`, `__builtin_is_unsigned`) are false. A lane vector implements no interface until an `extend` gives it one. That `extend` may declare the operators the interface requires (`extend f32x4 impl Sum { pub fn op +(const self, const o: Self) -> Self { ... } }`), and a generic bounded by the interface calls them. There is no `simd<T, N>` form: a library names each (lane, count) pair with an alias.
 
 Five queries let generic code ask about its type argument. They are compile-time, and usable wherever `__builtin_size_of<T>()` is: `requires`, `eval if`, an `eval` initializer, an array extent.
 
@@ -268,7 +268,7 @@ Five queries let generic code ask about its type argument. They are compile-time
 | `__builtin_simd_lane<T>` | type | the lane type (`bool` for a mask) |
 | `__builtin_simd_mask<T>` | type | the mask type of `T`; for a mask, `T` |
 
-The two predicates answer `false` for every other type, an alias seen through, and never fail. The other three on a type that is not one of the 42 are an error at the use that makes the instance, with a note suggesting `requires __builtin_simd_is_vector<V>()`. `lane` and `mask` are types and an error in an expression position, and the counting forms are values and an error in a type position. The lane width in bits is `__builtin_size_of<V>() * 8 / __builtin_simd_lane_count<V>()`.
+The two predicates answer `false` for every other type, an alias seen through, and never fail. The other three on a type that is not one of the 42 are an error ([SC422E](https://www.kairolang.org/docs/language/diagnostics/#sc422e-a-lane-form-does-not-take-this-type)) at the use that makes the instance, with a note suggesting `requires __builtin_simd_is_vector<V>()`. `lane` and `mask` are types and an error in an expression position ([SC426E](https://www.kairolang.org/docs/language/diagnostics/#sc426e-a-lane-form-or-lane-type-used-as-a-value)), and `is_vector`, `is_mask` and `lane_count` are values and an error in a type position ([SC463E](https://www.kairolang.org/docs/language/diagnostics/#sc463e-a-lane-query-name-used-as-a-type-but-not-as-a-lane-or-mask-form)). The lane width in bits is `__builtin_size_of<V>() * 8 / __builtin_simd_lane_count<V>()`.
 
 ```kairo
 import std::io
@@ -296,7 +296,7 @@ In a generic body the form is typed from its result column, and its operand rule
 
 ## At compile time
 
-Lane vectors and masks are [`eval`](https://www.kairolang.org/docs/language/eval/#lane-vectors) values: every operator, `as` and form above works in an `eval` binding, an `eval fn`, `eval e` and a `requires` clause, with the result run-time code gives. A constant lane index that is out of range is SC291E, and a variable one that is out of range inside an `eval fn` is an error at the call.
+Lane vectors and masks are [`eval`](https://www.kairolang.org/docs/language/eval/#lane-vectors) values: every operator, `as` and form above works in an `eval` binding, an `eval fn`, `eval e` and a `requires` clause, with the result run-time code gives, except for which NaN an operation produces and for contraction ([below](#floating-point-rules)). A constant lane index that is out of range is SC291E, and a variable one that is out of range inside an `eval fn` is an error at the call (CL001E).
 
 ---
 
@@ -322,11 +322,11 @@ fn main() -> i32 {
 
 ## Floating-point rules
 
-Float lanes are IEEE 754 binary32 and binary64, round to nearest even, with subnormals computed exactly. A lane operation is the scalar operation per lane, bit for bit, and `--fp-model` applies as for scalars. Which NaN an operation produces (its sign, quiet bit and payload) is not promised, for scalars or lanes; whether a lane is a NaN is exact. Moves, `select`, `shuffle`, `lookup`, bit casts, unary `-` and `abs` keep a NaN's bits.
+Float lanes are IEEE 754 binary32 and binary64, round to nearest even, with subnormals computed exactly. A lane operation is the scalar operation per lane, bit for bit, and `--fp-model` applies as for scalars. Which NaN an operation produces (its sign, quiet bit and payload) is not promised, for scalars or lanes; whether a lane is a NaN is exact. Moves, `select`, `shuffle`, `lookup` and bit casts keep a NaN's bits. Unary `-` and `abs` change only its sign bit.
 
 Contraction follows the scalar rule. The compiler may fuse a lane multiply and add in one expression, `a * b + c`, into one rounding where the function's target features have a fused multiply-add for the lane type; where it has none, a multiply is rounded once and the add once. The same function can therefore differ by one rounding between two CPU levels, and between compile-time evaluation, which never fuses, and run time. [`__builtin_simd_fma`](#the-__builtin_simd_-forms) is one rounding everywhere. Write it, or bind the product in its own statement, or build with `--fp-contract=off`, when results must agree across levels. See [floating point](https://www.kairolang.org/docs/compilence/#floating-point-ieee-754-2019).
 
-`--fp-model=fast` and `@float_mode(fast)` give up these rules at run time.
+`--fp-model=fast` gives up the rules on lane results and contraction at run time. `@float_mode(fast)`, which does the same for one block, is [not implemented](https://www.kairolang.org/docs/status-language/#attributes) in 0.3.4.
 
 A program is entitled to the default floating-point environment: round to nearest even, no flush to zero, no trap. A hosted operating system starts every thread in it. Foreign code that changes it puts lane and scalar results outside these rules until it restores the default.
 
@@ -338,9 +338,9 @@ Argument passing for a 256-bit or 512-bit vector depends on the CPU features of 
 
 - Between two functions of one file, a 256- or 512-bit vector, or a record or mask that holds one, passes by value only when both are built with the same features (error SC436E at the call). With a different `@target` on the two, pass a pointer.
 - A function other files can call, that is not `inline` or generic, takes or returns such a vector by value only when the file's CPU level has the feature the width needs (`avx` for 256 bits, `avx512f` for 512 bits on x86-64). Otherwise mark it `priv`, `inline` or pass a pointer. The same rule applies to a call of an imported C or C++ function that takes one, and to an `@export` function.
-- A function value (a function pointer or a closure) of a type that passes such a vector follows the same rule.
+- A function value (a function pointer or a closure) of a type that passes such a vector needs the feature at the file's CPU level too ([SC435E](https://www.kairolang.org/docs/language/diagnostics/#sc435e-function-value-passes-a-vector-at-the-file-level)). Neither `priv` nor the same `@target` on both sides exempts it.
 - An `inline` or generic function that takes such a vector by value can be called from a `@target` function whose features differ: the call adapts and inlines into the caller.
-- Where the compile disables the vector registers (`--kernel-mode` on x86-64), passing a vector by value is an error, and everything else still compiles.
+- Where the compile disables the vector registers (`--kernel-mode` on x86-64), passing a vector by value is an error ([SC437E](https://www.kairolang.org/docs/language/diagnostics/#sc437e-no-vector-registers-to-pass-a-lane-vector)), and everything else still compiles.
 
 With no `--mcpu` the build's CPU level is the host's, so a signature that compiles on an AVX2 machine is an error in a baseline build (`--mcpu=baseline`). The 128-bit widths and every target whose by-value form does not depend on features (AArch64, RISC-V and most others) have no restriction.
 
@@ -349,7 +349,7 @@ error [SC436E]: 'exported' is visible outside this file and takes '__builtin_f32
   note: mark it 'inline' or 'priv', or pass a pointer
 ```
 
-On x86-64 macOS and on s390x the alignment of a wide vector itself depends on the file's features, so a type that holds one cannot be shared between two files built at different levels; that is a compile error where both levels are visible.
+The alignment of a 256-bit or 512-bit vector on x86-64 macOS, and of any lane vector on s390x, depends on the file's features, so a type that holds one cannot be shared between two files built at different levels; that is a compile error ([SC438E](https://www.kairolang.org/docs/language/diagnostics/#sc438e-alignment-of-a-lane-vector-depends-on-the-cpu-level)) where both levels are visible.
 
 A C or C++ caller of an exported function sees a GNU vector type in the header that `--emit-headers` writes (helper functions for lane operations are written only where an inline body needs them), and a mask as a struct that holds the signed integer vector.
 
@@ -389,9 +389,18 @@ Every other imported vector stays opaque: plain `char` or `bool` lanes, 128-bit 
 | SC084E | a mask used as a `bool` |
 | SC291E | a constant lane index outside the vector |
 | SC036E, SC081E | an f-string spec the lane type does not take; an unproven nullable |
-| SC422E | a form on a kind of lane it does not take |
-| SC427E, SC428E, SC429E, SC430E | operands of the wrong type, and shuffle indices that are not a list literal, out of range or not constants |
-| SC433E, SC434E | a call, or a function value, that needs target features the caller lacks |
+| SC420E | the address of a lane, an `@inout` argument included |
+| SC421E | a list with another number of elements than the vector has lanes, shuffle indices included |
+| SC422E | a form on a kind of lane it does not take, and a query on a type that is not one of the 42 |
+| SC423E | a constructor call on a lane type |
+| SC426E, SC463E | `lane` or `mask` used as a value; a counting form used as a type |
+| SC427E | an operand or a result of the wrong type: the mask of `select`, the index of `lookup`, the result type of `shuffle` |
+| SC428E, SC429E, SC430E | shuffle indices that are not a list literal; an index out of range; an index that is not an integer constant |
+| SC433E | a call, an implicit one included, to a function whose target features the caller lacks |
+| SC434E | such a function taken as a value |
+| SC435E | a function value that passes a vector the file's CPU level has no feature for |
 | SC436E | a vector passed by value between two CPU levels |
+| SC437E | a vector passed by value where the vector registers are off |
+| SC438E | a type holding a vector whose alignment depends on the CPU level, shared between two levels |
 
 Each code has an explanation: `kairo --explain SC291E`.

@@ -17,7 +17,7 @@ A Kairo pointer handed to C++ has its allocation's epoch frozen pessimistically:
 
 ### Smart-pointer and reference parameters
 
-Tether is not in 0.3.3, and the `std::Unique`, `std::Shared` and `std::Weak` types in the table below are not in the standard library yet. This is the intended mapping for C++ functions using [smart-pointer or reference types](https://www.kairolang.org/docs/language/c-cpp-calling/#pointers-and-references), which then require no `unsafe`:
+Tether is not in 0.3.4, and the `std::Unique`, `std::Shared` and `std::Weak` types in the table below are not in the standard library yet. This is the intended mapping for C++ functions using [smart-pointer or reference types](https://www.kairolang.org/docs/language/c-cpp-calling/#pointers-and-references), which then require no `unsafe`:
 
 | C++ type             | Kairo Tether type            | Requires `unsafe` |
 |----------------------|---------------------------|-------------------|

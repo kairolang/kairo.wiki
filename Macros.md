@@ -214,7 +214,7 @@ module config {
 
 Import a macro by its `!` name: `import lib::MAX_RETRIES!`, or `import lib::{MAX_RETRIES!, f}`.
 
-Two wildcard imports that each bring a macro `m!` are allowed; a use of `m!` is then ambiguous (R016E). Import the one you mean by name, `import lib::m!`, which beats any wildcard.
+Two wildcard imports that each bring a macro `m!` are allowed; a use of `m!` is then ambiguous (R016E). Import the one you mean by name, `import lib::m!`, which beats any wildcard. Two imports that name different macros `m!` are an error (R016E) at the second.
 
 ## See also
 

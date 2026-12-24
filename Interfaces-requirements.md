@@ -19,7 +19,7 @@ interface Convert {
 }
 ```
 
-`Self` in an interface signature refers to the conforming type. A class that `impl Eq` must provide `fn op ==(const self, const o: Self) -> bool` where `Self` resolves to that class.
+`Self` in an interface signature refers to the conforming type. A class that `impl Eq` provides `fn op ==(const self, const o: Self) -> bool`, where `Self` is that class, or an `op <=>` that returns `Ordering`, from which `==` is derived (see [Operators](https://www.kairolang.org/docs/language/operator-overloading/)).
 
 See [Operators](https://www.kairolang.org/docs/language/operator-overloading/) for the full list of overloadable operators.
 

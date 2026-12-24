@@ -289,18 +289,18 @@ fn f(p: Point) -> i32 {
 }
 ```
 
-The error names the file whose extension declares the member and offers the import. Which other files the program happens to compile has no effect: `user.k` reads the same in every build.
+The error names the file whose extension declares the member and offers the import when that file is part of the build. Whether the member is found does not depend on which other files the program compiles.
 
 ---
 
 ## Extensions that exist only where a name is declared
 
-An extension whose `requires` clause asks [`__builtin_is_declared<P>()`](https://www.kairolang.org/docs/library/core/intrinsics/#__builtin_is_declared) exists only in the files that declare `P`. A library can then bridge to a C++ type without importing its header: the members are there in a file that imports the header, and absent, with nothing that refers to the C++ type, in a file that does not.
+An extension whose `requires` clause asks [`__builtin_is_declared<P>()`](https://www.kairolang.org/docs/language/diagnostics/#sc341e-__builtin_is_declared-is-not-written-as-a-query-of-one-path) exists only in the files that declare `P`. A library can then bridge to a C++ type without importing its header: the members are there in a file that imports the header, and absent, with nothing that refers to the C++ type, in a file that does not.
 
 ```kairo
 // bridge.k: imports no C++ header
 extend string requires __builtin_is_declared<cxx::std::string>() {
-    pub fn to_cxx(const self) -> cxx::std::string { ... }
+    pub fn to_cxx(const self) -> cxx::std::string { return cxx::std::string(self.c_str(), self.size()) }
 }
 
 // with_header.k

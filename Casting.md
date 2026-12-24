@@ -136,7 +136,27 @@ unsafe {
 }
 ```
 
-Casting between `unsafe *T` types needs no `unsafe` block there is no provenance left to lose. The result is the same pointer value with a different type no runtime check, and no adjustment unless the two pointees are a class and its base (above).
+A cast from one raw pointer type to another needs an `unsafe` block when it changes the pointee, drops `const`, or goes from a base to a derived class ([SC023E](https://www.kairolang.org/docs/language/diagnostics/) otherwise): nothing checks that the object is what the new type says. The result is the same pointer value with a different type. There is no runtime check, and no adjustment unless the two pointees are a class and its base (above).
+
+Three raw pointer conversions are implicit, so they are written with no `as`: adding `const` to the pointee, `unsafe *T` to `unsafe *void`, and derived to base:
+
+```kairo
+var x: i32 = 1
+var p: unsafe *i32 = unsafe &x
+var c: unsafe *const i32 = p             // implicit: adds const
+var v: unsafe *void = p                  // implicit
+var unsafe *q = unsafe (v as unsafe *i32) // another pointee: needs unsafe
+```
+
+Not yet: 0.3.4 asks for `unsafe` when one of these three is written with `as` (see [Status](https://www.kairolang.org/docs/status-language/#types-and-fields)).
+
+A raw pointer becomes safe only by a cast in an `unsafe` block, and only with its own pointee (another one is SC091E: cast to `unsafe *T` first). Cast to the nullable `*T?`, which turns `&null` into `null`; a cast to `*T` does not check for null. The block is your claim that the pointer is valid:
+
+```kairo
+var x: i32 = 1
+var raw: unsafe *i32 = unsafe &x
+var *p? = unsafe (raw as *i32?)          // null when raw is &null
+```
 
 > [!CAUTION]
 > Raw pointer casts bypass Tether's safety guarantees. Casting to `unsafe *void` erases type information permanently the compiler cannot verify the correctness of a subsequent cast back. Use only for [C/C++ interop](https://www.kairolang.org/docs/language/c-cpp/), custom allocators, and other low-level scenarios.
@@ -178,7 +198,7 @@ This is the inverse of `ptr as usize`, and the asymmetry is deliberate: discardi
 
 ### Pointer cast rules
 
-Every pointer cast is classified by what it does to *provenance* the compiler's knowledge of which allocation a pointer belongs to. Casts that discard provenance are safe; casts that create or fabricate it are not:
+Every pointer cast is classified by what it does to *provenance*, the compiler's knowledge of which allocation a pointer belongs to, and by whether the compiler can check the new type:
 
 | Cast | Status | Provenance | Why |
 |---|---|---|---|
@@ -188,15 +208,19 @@ Every pointer cast is classified by what it does to *provenance* the compiler's 
 | `n as *T` | **Compile error** | | Safe pointers require provenance an integer cannot supply |
 | `*T as unsafe *U` | Allowed, requires `unsafe` block | Lost | The provenance-loss point keep it visible |
 | `*T? as unsafe *T`, `*T? as unsafe *void` | Allowed, requires `unsafe` block | Lost | Null becomes `&null`; another pointee is SC091E, cast to `unsafe *T` first |
-| `unsafe *T as unsafe *U` | Allowed, no `unsafe` | Already absent | Nothing left to lose |
-| `unsafe *Derived as unsafe *Base` (or back) | Allowed, as above | As above | Adjusted to the base subobject, not reinterpreted |
+| `unsafe *T as unsafe *U` | Allowed, requires `unsafe` block | Already absent | Nothing checks that the object is a `U` |
+| `unsafe *const T as unsafe *T` | Allowed, requires `unsafe` block | Already absent | Drops `const` |
+| `unsafe *Base as unsafe *Derived` | Allowed, requires `unsafe` block | Already absent | Adjusted from the base subobject; nothing checks that the object is a `Derived` |
+| `unsafe *T` to `unsafe *const T`, to `unsafe *void`, or to `unsafe *Base` of its class | Implicit | Already absent | Claims nothing new; a base is adjusted to its subobject |
+| `unsafe *T as *T?` | Allowed, requires `unsafe` block | Claimed | `&null` becomes null; another pointee is SC091E, cast to `unsafe *T` first |
+| `unsafe *T as *T` | Allowed, requires `unsafe` block | Claimed | Not checked for null: write `as *T?` |
 | `*Derived as *Base` | Implicit | Preserved | Same allocation, adjusted offset |
 | `*Base as *Derived` | Allowed, runtime check | Preserved | Vtable check, crashes (`as *Derived`) or yields null (`as *Derived?`) |
 | `&self as *X` in `class <X derives B<X>> B` | Allowed, no runtime check | Preserved | The `derives` bound proves the relation |
 
 The two error rows are deliberate refusals rather than warnings. `ptr as u8` has an honest spelling (`ptr as usize as u8`) that says the same thing in two steps, and `n as *T` has no honest spelling at all a safe pointer's guarantees cannot be reconstructed from a number.
 
-`unsafe` blocks appear on exactly the rows where Tether stops being able to reason about the pointer. See [Unsafe](https://www.kairolang.org/docs/language/unsafe/#the-safety-boundary) for the boundary model and [Tether](https://www.kairolang.org/docs/language/tether/) for what provenance tracking buys.
+An `unsafe` block is needed on each row where the program claims something the compiler cannot check, or where Tether loses track of the pointer. See [Unsafe](https://www.kairolang.org/docs/language/unsafe/#the-safety-boundary) for the boundary model and [Tether](https://www.kairolang.org/docs/language/tether/) for what provenance tracking buys.
 
 ---
 
@@ -312,7 +336,7 @@ fn as_dog(a: *Animal?) -> *Dog? {
 }
 ```
 
-The operand is evaluated once. A conversion that `T` does not have is still an error: `flag as Box?` with `flag: bool?` fails as `true as Box?` would.
+The operand is evaluated once. A conversion that `T` does not have is still an error: `flag as Box?` with `flag: bool?` fails as `true as Box?` would. In a generic body the conversion needs a bound on `T`: `x as i64?` with `x: T?` compiles when `T` is bounded by an interface that declares `op as(const self) -> i64`, and is R051E when `T` has no bound.
 
 `x as T?` with `x: T` wraps the value, as the implicit conversion does; a move-only `x` is moved and cannot be used afterwards. Into a slot of type `T?` the cast is redundant.
 
@@ -396,8 +420,10 @@ If the source type declares `op as` for `T` and `T` also has a matching construc
 | Base-to-derived ptr (asserting) | `ptr as *Derived` | Runtime check, warns | Crashes |
 | Base-to-derived ptr (checked) | `ptr as *Derived?` | Runtime check | Returns null |
 | Safe to raw pointer | `ptr as unsafe *T` | Requires `unsafe` block | Provenance loss |
-| Raw to raw pointer | `raw as unsafe *T` | No check | Reinterpret |
-| Raw pointer between class and base | `raw as unsafe *Base` | No check | Offset adjusted, like the implicit upcast |
+| Raw to safe pointer | `raw as *T?` | Requires `unsafe` block | `&null` becomes null |
+| Raw to raw pointer, another pointee or without `const` | `raw as unsafe *T` | Requires `unsafe` block | Reinterpret |
+| Raw base to derived pointer | `raw as unsafe *Derived` | Requires `unsafe` block | Not checked; offset adjusted |
+| Raw pointer adding `const`, to `unsafe *void`, or to a base | Implicit | Safe | N/A |
 | Pointer to `usize` | `ptr as usize` | Safe | Address value |
 | Pointer to narrower int | `ptr as u8` | Compile error | Use `ptr as usize as u8` |
 | Integer to pointer | `n as unsafe *T` | Requires `unsafe` block | Fabricated provenance |

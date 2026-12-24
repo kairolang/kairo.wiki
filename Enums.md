@@ -110,7 +110,7 @@ fn main() -> i32 {
 }
 ```
 
-`==` and `!=` on enums are built in and compare which variant is active, ignoring payloads. They satisfy `Eq` the same way integer comparison does; no operator declaration is involved.
+`==` and `!=` on enums are built in and compare which variant is active, ignoring payloads. They satisfy `Eq` the same way integer comparison does; no operator declaration is involved. `Hash` follows the same rule, so an enum value can be the element of `x in v`, a set element or a map key. For an [enum with payloads](https://www.kairolang.org/docs/language/enums-adt/) only the active variant counts: `Shape::Circle { r: 1 }` and `Shape::Circle { r: 2 }` are equal, and they are one map key.
 
 ---
 

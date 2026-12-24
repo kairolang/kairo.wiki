@@ -11,7 +11,7 @@ fn generate_numbers() -> yield i32 {
 }
 
 for n in generate_numbers() {
-    std::io::println(n)
+    std::io::println(f"{n}")
 }
 ```
 
@@ -20,6 +20,7 @@ Only the written return type makes a generator. A spelled-out `-> Yield<T>` is a
 In a generator's body:
 
 - `yield e` produces the next value. `e` must convert to `T`.
+- A fixed-size array cannot be yielded (SC044E). Yield a `[T]`, or a struct that holds the array.
 - Yielding a slice literal is an error: its backing array ends at the suspension, before the caller sees the value.
 - A bare `return` ends the sequence early. `return e` is an error, since a generator has no return value.
 - Falling off the end of the body also ends the sequence. There is no missing-return error.

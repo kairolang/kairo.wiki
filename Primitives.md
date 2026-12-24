@@ -7,7 +7,7 @@ Kairo's primitive types are built into the language and available without import
 
 ## Integers
 
-All integer types have a fixed, guaranteed size. An integer literal takes the type expected by its context (annotation, parameter, return position, the other operand) and must fit it. With no expected type the default is `i32`; only if the value does not fit `i32` does the compiler fall back to the smallest signed type that can hold it, up to `i512`. See [Literal inference](#5-literal-inference-a-separate-mechanism).
+Every integer type has one size on every target except `usize` and `isize`, which have the target's pointer width. An integer literal takes the type expected by its context (annotation, parameter, return position, the other operand) and must fit it. With no expected type the default is `i32`; only if the value does not fit `i32` does the compiler fall back to the smallest signed type that can hold it, up to `i512`. See [Literal inference](#5-literal-inference-a-separate-mechanism).
 
 | Type | Size | Description | C++ Equivalent |
 |---|---|---|---|
@@ -61,7 +61,7 @@ var z: u8 = 0
 var n = ~z              // 255
 ```
 
-A shift count is taken modulo the register width: 32 for types up to 32 bits, else the type's width: with `n` a runtime 33, `1i32 << n` is `2`; with `n` a runtime 9, `1u8 << n` is `0`, since a narrow type shifts in 32 bits and then truncates. A constant count must be below the width. See [Bitwise operators](https://www.kairolang.org/docs/language/operators/#bitwise). A divisor that is 0 at compile time is a compile error ([SC470E](https://www.kairolang.org/docs/language/diagnostics/#sc470e-integer-division-or-remainder-by-zero)); one that is 0 at run time crashes the program (like [`crash!()`](https://www.kairolang.org/docs/language/panic/#main-and-crash), not a panic). `MIN / -1` is `MIN` and `MIN % -1` is `0`.
+A shift count is taken modulo the register width: 32 for types up to 32 bits, else the type's width: with `n` a runtime 33, `1i32 << n` is `2`; with `n` a runtime 9, `1u8 << n` is `0`, since a narrow type shifts in 32 bits and then truncates. A constant count of `<<`, `>>`, `<<=` or `>>=` must be below the width of the left operand's type (8 for `u8`, 16 for `i16`, 32 for `i32`): one that is negative or not below it is SC262E. See [Bitwise operators](https://www.kairolang.org/docs/language/operators/#bitwise). A divisor that is 0 at compile time is a compile error ([SC470E](https://www.kairolang.org/docs/language/diagnostics/#sc470e-integer-division-or-remainder-by-zero)); one that is 0 at run time crashes the program (like [`crash!()`](https://www.kairolang.org/docs/language/panic/#main-and-crash), not a panic). `MIN / -1` is `MIN` and `MIN % -1` is `0`.
 
 Overflow is never undefined behavior, and the checks cost nothing where the plain operator would not overflow: the compiled code is the same as C++'s for those inputs. Code imported from C or C++ keeps its own rules. Kairo code writing an imported value follows Kairo's: `++` on a C struct's `uint8_t` field, or `+=` on an `int&` returned by a C++ `operator[]`, wraps. A C bit-field wraps at the field's own width.
 
@@ -77,7 +77,7 @@ Extended-width integers are always stack-allocated they are value types, not hea
 
 ## Floating-Point
 
-All floating-point types except `f80` follow the IEEE 754 standard. `f16` and `bf16` work under `--kernel-mode` on x86-64. `bf16` needs SSE2 on 32-bit x86: it is P003E on an `i686` build below SSE2, where `f16` still works. A float literal takes the type expected by its context and must fit it. With no expected type the default is `f64`; only if the value does not fit `f64` does the compiler fall back to the smallest float type that can hold it, up to `f512`. A literal fits when its value, rounded to the type, is finite: `var h: f16 = 70000` is an error (SC075E), while `65519` rounds to `65504` and fits. A float literal that is too small for its type and rounds to zero is a warning (SC490W) that names the rounded value, with a fix-it: `var h: f16 = 1e-10` rounds to `0.0`. `f8e4m3` and `f8e5m2` literals keep their own overflow rule (below), and `f256` and `f512` literals are not range-checked.
+`f16`, `f32`, `f64`, `f128`, `f256` and `f512` are IEEE 754 formats ([more on the last two](#f256-and-f512)). `f80` is the x87 extended format, `bf16` is bfloat16, and `f8e4m3` and `f8e5m2` are the OCP FP8 formats. `f16` and `bf16` work under `--kernel-mode` on x86-64. `bf16` needs SSE2 on 32-bit x86: it is P003E on an `i686` build below SSE2, where `f16` still works. A float literal takes the type expected by its context and must fit it. With no expected type the default is `f64`; only if the value does not fit `f64` does the compiler fall back to the smallest float type that can hold it, up to `f512`. A literal fits when its value, rounded to the type, is finite: `var h: f16 = 70000` is an error (SC075E), while `65519` rounds to `65504` and fits. A float literal that is too small for its type and rounds to zero is a warning (SC490W) that names the rounded value, with a fix-it: `var h: f16 = 1e-10` rounds to `0.0`. `f8e4m3` and `f8e5m2` literals keep their own overflow rule (below), and `f256` and `f512` literals are not range-checked.
 
 | Type | Size | Precision | C++ Equivalent |
 |---|---|---|---|
@@ -89,7 +89,7 @@ All floating-point types except `f80` follow the IEEE 754 standard. `f16` and `b
 | `f256` | 32 bytes | IEEE binary256, in software | `::builtin::num::f256_t::F256` |
 | `f512` | 64 bytes | binary512 (see below), in software | `::builtin::num::f512_t::F512` |
 
-`f8e4m3` (OCP E4M3, finite-only) and `f8e5m2` (OCP E5M2) are 1-byte floats. A literal is rounded once; an `f8e4m3` overflow saturates to ±448 and an infinity converts to NaN. Arithmetic rounds the exact result once. Both convert implicitly to `f16`, `bf16`, `f32` and `f64`; every other conversion needs `as`. `as` converts to and from every float and integer type, and `{x}` prints the shortest digits that read back as the same value. They have no methods yet, are not supported in eval contexts (SC116E), and convert to `f256`/`f512` only through `f32` or `f64` (SC116E).
+`f8e4m3` (OCP E4M3, finite-only) and `f8e5m2` (OCP E5M2) are 1-byte floats. A literal is rounded once, and arithmetic rounds the exact result once. A value out of range saturates to ±448 in `f8e4m3` and becomes an infinity of its sign in `f8e5m2`, whether it comes from a literal, an `as` or arithmetic; an out-of-range literal of either type is not an error. An infinity converts to NaN in `f8e4m3` and stays an infinity in `f8e5m2`. The encodings are those of OCP FP8. The conversion to `f8e4m3` is a rule of Kairo: it is neither the saturating mode nor the non-saturating mode of that specification, which treat an infinity and a value out of range alike. Both convert implicitly to `f16`, `bf16`, `f32` and `f64`; every other conversion needs `as`. `as` converts to and from every float and integer type, and `{x}` prints the shortest digits that read back as the same value. They have the [methods of every float](#float-methods). They are not supported in eval contexts (SC116E), and convert to `f256`/`f512` only through `f32` or `f64` (SC116E).
 
 ```kairo
 var x = 3.14        // f64 (default)
@@ -101,7 +101,7 @@ var b = 1.5bf16     // bf16
 
 The float suffixes are `f16`, `bf16`, `f32`, `f64`, `f80`, `f128`, `f256` and `f512` (`f80` and `f128` only where the target has them, see below), in lower or upper case. A literal is rounded once, to the type it is used at, from its decimal digits: `16777217.0f32` is `16777216.0` and `16777217.0f64` is exact, and `var q: f128 = 0.1` is `0.1` at `f128` precision, not the `f64` value `0.1` widened. An unknown float suffix (`1.5f8`, `1.5xyz`) is [SC074E](https://www.kairolang.org/docs/language/diagnostics/).
 
-Overflow produces `inf`, underflow produces `0.0`. Operations that produce `NaN` (e.g., `0.0 / 0.0`, `sqrt(-1.0)`) propagate `NaN` per IEEE 754 no crash, no trap. Test for `NaN` with `x.is_nan()` (or `x != x`): a `NaN` compares unequal to everything, itself included, so `x == f64::NAN` is always `false`. A `NaN` prints as `nan` whatever its sign bit, on every target and in every float format. An infinity is an ordinary value to compare with: `x == f64::INFINITY`. See [Limits](#limits).
+An overflow produces an infinity with the sign of the exact result, except in `f8e4m3`, where it saturates. A result below the normal range is rounded to the nearest value of the type, which can be subnormal or zero. Operations that produce `NaN` (e.g., `0.0 / 0.0`, `sqrt(-1.0)`) propagate `NaN` per IEEE 754 no crash, no trap. Test for `NaN` with `x.is_nan()` (or `x != x`): a `NaN` compares unequal to everything, itself included, so `x == f64::NAN` is always `false`. A `NaN` prints as `nan` whatever its sign bit, on every target and in every float format. An infinity is an ordinary value to compare with: `x == f64::INFINITY`. See [Limits](#limits).
 
 Within one expression, a multiply and an add on a hardware float may fuse into one rounding (an FMA), as in C and C++: `a * b + c` can round once. Fusion never crosses statements, and `--fp-contract=off` turns it off ([Compliance](https://www.kairolang.org/docs/compilence/#floating-point-ieee-754-2019)). `x.fma(b, c)` always rounds once.
 
@@ -112,7 +112,7 @@ Within one expression, a multiply and an add on a hardware float may fuse into o
 
 `f256` is IEEE 754 binary256: a sign bit, a 19-bit exponent (bias 262143) and a 236-bit fraction, so 237 bits of precision (about 71 decimal digits) and a range of about 10^±78913.
 
-IEEE 754 defines no 512-bit format. `f512` carries the standard's rule for its interchange formats (IEEE 754-2019, 3.6) to k = 512: precision p = k − round(4·log₂ k) + 13 = 489, leaving w = k − p = 23 exponent bits (bias 4194303) and a 488-bit fraction. The same rule gives the 15 exponent bits of binary128 and the 19 of binary256. That is about 147 decimal digits and a range of about 10^±1262612.
+IEEE 754 defines a binary interchange format for 128 bits and for every larger multiple of 32 bits (IEEE 754-2019, 3.6). `f512` is the format for k = 512: precision p = k − round(4·log₂ k) + 13 = 489, leaving w = k − p = 23 exponent bits (bias 4194303) and a 488-bit fraction. The same rule gives the 15 exponent bits of binary128 and the 19 of binary256. That is about 147 decimal digits and a range of about 10^±1262612.
 
 Both behave as every other IEEE format does: each operation (`+ - * /`, conversions, square root, fused multiply-add) is rounded once, to nearest with ties to even; there are signed zeros, subnormals and infinities, and an operation that has no value gives a quiet NaN. That NaN is always the same one (sign 0, top fraction bit set); `-x` and `abs` only change the sign bit, NaN or not. There are no floating-point exceptions or flags.
 
@@ -120,7 +120,7 @@ Both behave as every other IEEE format does: each operation (`+ - * /`, conversi
 - **Literals.** `1.5f256`, or any float literal used where an `f256` or `f512` is expected, is rounded once from all its digits, decimal or hex, as `var q: f128 = 0.1` is. A literal is converted when the code runs, not at compile time: an `f256` or `f512` value in an `eval` context (an `eval` constant, an `eval fn`'s parameter or result, an `eval if` condition) is not supported yet ([SC116E](https://www.kairolang.org/docs/language/diagnostics/)).
 - **Limits.** `f256::MAX`, `f256::EPSILON`, `f512::NAN` and the rest are the formats' own, as for every float ([Limits](#limits)).
 - **Methods.** The same as every float's ([Float methods](#float-methods)); `to_bits()` gives a `u256` / `u512`.
-- **Formatting.** In an f-string, `{x}` writes the shortest digits that read back as the same value (at most 73 for `f256`, 149 for `f512`); a precision (`{x:.30e}`, `{x:.10}`) gives that many digits, every one exact, the last rounded to even, up to 600 significant digits: a larger precision is clamped to 600 (`{x:.700e}` and `{x:.599e}` give the same text). `f64` and `f128` give all the digits asked for. The format types are `e`, `E` and `g`; there is no fixed-notation `f` (`{x:f}` is [SC036E](https://www.kairolang.org/docs/language/diagnostics/)). Width, fill, alignment and sign work as for `f64`.
+- **Formatting.** In an f-string, `{x}` writes the shortest digits that read back as the same value (at most 73 for `f256`, 149 for `f512`); a precision (`{x:.30e}`, `{x:.10}`) gives that many digits, every one exact, the last rounded to even, up to 600 significant digits: a larger precision is clamped to 600 (`{x:.700e}` and `{x:.599e}` give the same text). `f64` and `f128` give all the digits asked for. The format types are `e` and `E`. `f` is [SC036E](https://www.kairolang.org/docs/language/diagnostics/) on `f256` and `f512`. Width, fill, alignment and sign work as for `f64` ([Format specs](#format-specs)).
 - **Parsing.** `F256::from_str` and `F512::from_str` read the first 1000 significant digits of a decimal string exactly and fold every digit after them into one sticky digit. The result is correctly rounded unless a binary midpoint lies inside that last-digit gap, which needs a string of more than 1000 digits and can only happen at `f128` and wider.
 
 ### `f80` follows the target's `long double`
@@ -152,7 +152,7 @@ For several floats or integers handled at once with one instruction, see [Lane V
 
 ### Float methods
 
-Every float type has the same methods: `f16`, `bf16`, `f32`, `f64`, `f80` and `f128` (where the target has them), `f256` and `f512`. The one exception is `bf16` on WebAssembly, which has no methods yet. They are called on a value, a literal or a limit:
+Every float type has the same methods: `f8e4m3`, `f8e5m2`, `f16`, `bf16`, `f32`, `f64`, `f80` and `f128` (where the target has them), `f256` and `f512`. The one exception is `bf16` on WebAssembly, which has no methods yet (R025E). They are called on a value, a literal or a limit:
 
 ```kairo
 var x: f64 = 2.0
@@ -165,7 +165,7 @@ var b = (-0.0f32).to_bits()      // 0x80000000
 
 | Method | Meaning | Types |
 |---|---|---|
-| `to_bits()` | The encoding as an unsigned integer of the same width: `u16` for `f16` and `bf16`, `u32`, `u64`, `u128` for `f128`, `u256`, `u512`. `f80` gives a `u128` holding the 80-bit x87 encoding in its low bits (bit 79 the sign, bit 63 the explicit integer bit), the rest 0 | all |
+| `to_bits()` | The encoding as an unsigned integer of the same width: `u8` for the 1-byte floats, `u16` for `f16` and `bf16`, `u32`, `u64`, `u128` for `f128`, `u256`, `u512`. `f80` gives a `u128` holding the 80-bit x87 encoding in its low bits (bit 79 the sign, bit 63 the explicit integer bit), the rest 0 | all |
 | `sqrt()` | The square root, correctly rounded; `sqrt(-0.0)` is `-0.0`, any other negative is NaN | all |
 | `fma(b, c)` | `self * b + c`, rounded once | all |
 | `abs()` | The magnitude: the sign bit cleared, NaN included | all |
@@ -179,9 +179,9 @@ var b = (-0.0f32).to_bits()      // 0x80000000
 | `is_sign_negative()` | Whether the sign bit is set: true for `-0.0` and a negative NaN | all |
 | `is_unordered(o)` | Whether `self` or `o` is a NaN (IEEE 754's unordered relation) | all |
 
-"all" is every type above, on every target that has the type; `f8e4m3` and `f8e5m2` have no methods yet.
+"all" is every type above, on every target that has the type.
 
-- **Rounding.** `sqrt` and `fma` are correctly rounded (to nearest, ties to even) on every type. `f16` and `bf16` compute in `f32` and round back, which is exact for `sqrt`; their `fma` rounds the exact result to odd at `f32` and then to nearest, so it too rounds only once. `f32`, `f64` and `f80` use the hardware instruction, or the C library's `fmaf` / `fma` / `fmal` where there is none, which are correctly rounded in glibc and musl; elsewhere the result is as exact as that library's. `f80`'s `sqrt` is the x87 `fsqrt` instruction, exact at the default 64-bit precision control. `f128`, `f256` and `f512` use Kairo's software float engine, the same on every target.
+- **Rounding.** `sqrt` is correctly rounded (to nearest, ties to even) on every type; on `f80` this holds at the x87's default 64-bit precision, which a program can lower. `fma` rounds once on every type, and is correctly rounded except where `f32`, `f64` or `f80` call a C library that does not round it correctly. `f16` and `bf16` compute in `f32` and round back, which is exact for `sqrt`; their `fma` rounds the exact result to odd at `f32` and then to nearest, so it too rounds only once. `f32`, `f64` and `f80` use the hardware instruction, or the C library's `fmaf` / `fma` / `fmal` where there is none, which are correctly rounded in glibc and musl; elsewhere the result is as exact as that library's. `f80`'s `sqrt` is the x87 `fsqrt` instruction. `f128`, `f256` and `f512` use Kairo's software float engine, the same on every target.
 - **NaN results.** `f128`, `f256` and `f512` return the canonical quiet NaN. The hardware types return what the instruction or the C library gives, which may carry an operand's payload. `abs` and `copysign` only change the sign bit, so they keep a NaN's payload on every type.
 - **`f128` in a file.** `f128`'s methods are loaded only into the files that spell `f128` (the type, or a literal such as `1.5f128`), as `f256` and `f512` are, so that programs that never use it do not compile the software engine. A file that only receives an `f128` value from elsewhere and never names the type does not see them; writing the type anywhere in the file (`var x: f128 = v`) does.
 
@@ -221,7 +221,7 @@ var other = false
 
 | Type | Size | Description | C++ Equivalent |
 |---|---|---|---|
-| `char` | 4 bytes | Unicode scalar value (U+0000-U+10FFFF) | `char32_t` |
+| `char` | 4 bytes | Unicode scalar value (U+0000 to U+D7FF, U+E000 to U+10FFFF) | `char32_t` |
 
 A `char` holds a single decoded Unicode codepoint. It is always 4 bytes regardless of which codepoint it represents. Any Unicode scalar value is a valid `char` literal, ASCII or not, including astral codepoints.
 
@@ -229,7 +229,7 @@ A `char` converts implicitly to and from an integer only when the target is equa
 
 ```kairo
 var letter = 'A'
-var emoji = '😶‍🌫'
+var emoji = '😶'
 var cjk = '漢'
 ```
 
@@ -282,7 +282,7 @@ b <<= 1                 // ok
 // var bad = b + mask   // compile error: arithmetic not allowed on byte
 ```
 
-The count of a `byte` shift is any integer type. The shift is that of an unsigned 8-bit value, so a runtime count of 8 or more gives `0` rather than undefined behavior; a constant count must be below 8 (SC262E). A count that is not an integer is SC067E.
+The count of a `byte` shift is any integer type. A runtime count is taken modulo 32 and the shift is that of an unsigned 8-bit value, so a count whose value modulo 32 is 8 or more gives `0`: with `n` a runtime 9, `b << n` is `0`, and with `n` a runtime 33 it is `b << 1`. A constant count must be below 8 (SC262E). A count that is not an integer is SC067E.
 
 ---
 
@@ -325,6 +325,8 @@ var b = f"{{n}}"        // a hole holding the set literal {n}, not the text "{n}
 
 `s[i]` is the `char` that starts at byte offset `i`, so the index is a byte offset and the lookup is O(1). A string has no element writes: `s[i] = x` is an error. `s.bytes()` is the string's bytes as a `[const u8;]`.
 
+A range of a string, `s[6..11]`, is a view of the bytes of `s`; it copies nothing. Returning it, or storing it somewhere that lives longer, is an error (SC484E) when `s` is a by-value parameter, or a local built by `+`, an f-string or the `.copy()` of a string that is not a literal, or changed since it was made. Write `s[6..11].copy()` to keep the text.
+
 ```kairo
 var s = "Hello 📣"
 s.bytes()[0]  // byte: 0x48 ('H')
@@ -337,6 +339,61 @@ for ch in s {
 
 A `s[i]` off a character boundary, or past the end, stops the program with a message that names the index and the length: `index 2 is not on a char boundary of text of length 6`. See [Bounds checks](https://www.kairolang.org/docs/language/collections/#bounds-checks).
 
+### Format specs
+
+A hole may carry a format spec after a colon, `{value:spec}`. Its parts are written in this order, and each may be left out:
+
+```text
+[[fill]align][+][#][0][width][.precision][type]
+```
+
+| Part | Meaning |
+|---|---|
+| `fill` | The character that pads the value to its width, a space by default. An alignment must follow it |
+| `align` | `<` left, `>` right, `^` centre. By default numbers align right, and strings, `char` and `bool` left |
+| `+` | Writes a sign on a positive number too |
+| `#` | Writes the prefix of the base: `0x`, `0o` or `0b`, and `0X` with `X`. On an integer it needs `x`, `X`, `o` or `b` |
+| `0` | Pads with zeros, placed after the sign and the prefix. It does not combine with an alignment. `inf` and `nan` are padded with spaces |
+| `width` | The least number of characters to write. A longer value is not cut |
+| `.precision` | On a float with no type, the number of significant digits; with `e`, `E` or `f`, the digits after the point. On a string, the number of characters kept |
+| `type` | For an integer, `x` or `X` (upper-case digits) for base 16, `o` for base 8, `b` for base 2; for a `byte`, `x` or `X`; for a float, `e` or `E` to write an exponent, `f` for fixed notation |
+
+```kairo
+import std::io
+
+fn main() {
+    var n = -42
+    var s = "hello"
+    var b: byte = 0x2a
+    var zero = 0.0
+    io::println(f"{n:#x}")            // -0x2a
+    io::println(f"{n:#08x}")          // -0x0002a
+    io::println(f"{255:#X}")          // 0XFF
+    io::println(f"{b:#X}")            // 0X2A
+    io::println(f"[{'x':^4}]")        // [ x  ]
+    io::println(f"{1234567.891:.3}")  // 1.23e+06
+    io::println(f"{3.5:.2e}")         // 3.50e+00
+    io::println(f"{3.5:.3f}")         // 3.500
+    io::println(f"{3.0:f}")           // 3
+    io::println(f"{0.00000004:f}")    // 0.00000004
+    io::println(f"[{1.0 / zero:08}]") // [     inf]
+    io::println(f"{s:*>8.3}")         // *****hel
+    io::println(f"{s:?}")             // "hello"
+    io::println(f"[{s:>10?}]")        // [   "hello"]
+    io::println(f"{n=}")              // n=-42
+    io::println(f"{n=:>6}")           // n=   -42
+}
+```
+
+- A negative integer in a base is a sign, then the prefix and the magnitude.
+- When `^` cannot split the padding evenly, the odd character goes on the right.
+- `{x:f}` writes no exponent at any magnitude. Without a precision it writes the shortest digits that read back, and a whole number has no point. With a precision, every digit is exact and the last is rounded to even.
+- `{x:?}` writes a string or a `char` quoted and escaped. A fill, alignment and width may come before the `?`.
+- `{x=}` writes the source text of the expression and `=` before the value. A spec follows the `=`.
+- The text that a type's `repr()` or `op as` returns is formatted as a string: `{r:>8}` pads it. The type does not see the spec. `{r:?}` quotes the text of `repr()` and does not use `op as`.
+
+A spec that the value does not take is SC036E.
+
 ### Byte strings
 
 `b"..."` is a byte string: a `[const u8;]`, a read-only view of the literal's bytes in static storage. It is not a `string`: nothing is allocated or copied, `size()` is the number of bytes, and no terminator is counted.
@@ -346,7 +403,7 @@ const MAGIC: [const u8;] = b"\x7fELF"   // 4 bytes
 var s = b"a\x00\xff"                     // s.size() == 3, s[2] == 255
 ```
 
-A byte string is written in ASCII, and each escape is one byte: `\n \r \t \v \f \a \' \" \\`, `\0` and the other octal escapes up to `\377`, and `\xNN`. `\u`, `\U` and `\b` are errors (S029E, S032E), and so is a non-ASCII character (S097E): write its bytes as `\xNN`. Adjacent byte strings join (`b"ab" b"cd"`); a byte string does not join with a string. `b` combines with no other prefix (there is no raw or format byte string) and takes no literal suffix. The `b` must touch the quote: `b "x"` is the name `b` and a string. It converts where a `[const u8;]` does; it does not convert to `string`, `[u8;]` or a pointer, and it is not an `eval` value yet.
+A byte string is written in ASCII, and each escape is one byte: `\n \r \t \v \f \a \' \" \\`, `\0` and the other octal escapes up to `\377`, and `\xNN`. `\u` and `\U` are errors (S029E), and so are `\b` (S032E: write `\x08`) and a non-ASCII character (S097E: write its bytes as `\xNN`). Adjacent byte strings join (`b"ab" b"cd"`); a byte string does not join with a string. `b` combines with no other prefix (there is no raw or format byte string) and takes no literal suffix. The `b` must touch the quote: `b "x"` is the name `b` and a string. It converts where a `[const u8;]` does; it does not convert to `string`, `[u8;]` or a pointer, and it is not an `eval` value yet (SC116E).
 
 ---
 
@@ -356,7 +413,7 @@ A byte string is written in ASCII, and each escape is one byte: `\n \r \t \v \f 
 |---|---|---|
 | `void` | 0 bytes | `void` |
 
-`void` indicates the absence of a value. It is a complete type: a local, a parameter or a pointee can be `void`, and its one value is `()`, written in expression position. A generic argument can be `void` when the instance neither stores nor passes a value of it. It is also the target of an opaque pointer (`unsafe *void`).
+`void` indicates the absence of a value. It is a complete type: a local, a parameter, a field, an element of a fixed-size array, a tuple member, a map value, the value of a nullable, a generic argument or a pointee can be `void`. Its one value is `()`, written in expression position. [Status](https://www.kairolang.org/docs/status-language/#types-and-fields) lists the positions that 0.3.4 does not accept. `void` is also the target of an opaque pointer (`unsafe *void`).
 
 ```kairo
 fn log(msg: string) -> void {
@@ -373,14 +430,12 @@ var unit: void = ()                      // the one value of void
 
 | Type | Size | Description |
 |---|---|---|
-| `*T` | 8 bytes | Safe pointer non-null, compiler-tracked |
-| `unsafe *T` | 8 bytes | Raw pointer may hold `&null`, no safety checks |
+| `*T` | 1 word (8 bytes on 64-bit) | Safe pointer non-null, compiler-tracked |
+| `unsafe *T` | 1 word (8 bytes on 64-bit) | Raw pointer may hold `&null`, no safety checks |
 
-`*T` is a thin pointer (8 bytes). It is non-null by construction and supports pointer arithmetic when the compiler can track its provenance via [Tether](https://www.kairolang.org/docs/language/tether/). See [Pointers](https://www.kairolang.org/docs/language/pointers/) for full details.
+A pointer to a sized `T`, safe or raw, is one pointer width: 8 bytes on a 64-bit target, 4 on a 32-bit target and 2 on a 16-bit target. `*T` is non-null by construction and supports pointer arithmetic when the compiler can track its provenance via [Tether](https://www.kairolang.org/docs/language/tether/). See [Pointers](https://www.kairolang.org/docs/language/pointers/) for full details.
 
-`unsafe *T` is a raw C-style pointer with no compiler tracking. It can be null, and dereferencing a null
-
-`unsafe *T` is undefined behavior. Use `unsafe *T` for [C/C++ interop](https://www.kairolang.org/docs/language/c-cpp/), custom allocators, and other low-level scenarios. See [Pointers](https://www.kairolang.org/docs/language/pointers/) and [Unsafe](https://www.kairolang.org/docs/language/unsafe/) for full details.
+`unsafe *T` is a raw C-style pointer with no compiler tracking. It can be null, and dereferencing a null `unsafe *T` is undefined behavior. Use `unsafe *T` for [C/C++ interop](https://www.kairolang.org/docs/language/c-cpp/), custom allocators, and other low-level scenarios. See [Pointers](https://www.kairolang.org/docs/language/pointers/) and [Unsafe](https://www.kairolang.org/docs/language/unsafe/) for full details.
 
 ```kairo
 var x = 42
@@ -398,7 +453,7 @@ Arrays, slices, vectors, list literals, maps, sets, tuples and function pointers
 
 `usize` and `isize` match the target platform's pointer width:
 
-| Platform | `usize` / `isize` |
+| Target's pointers | `usize` / `isize` |
 |---|---|
 | 64-bit | 8 bytes |
 | 32-bit | 4 bytes |
@@ -422,7 +477,7 @@ Each one is a constant of its own type, exactly as a suffixed literal is: `u64::
 
 ### Integers
 
-`u8` through `u128`, `i8` through `i128`, `usize`, `isize`:
+`u8` through `u512`, `i8` through `i512`, `usize`, `isize`:
 
 | Name | Type | Value |
 |---|---|---|
@@ -430,7 +485,7 @@ Each one is a constant of its own type, exactly as a suffixed literal is: `u64::
 | `MAX` | the type | the largest value |
 | `BITS` | `u32` | the width in bits |
 
-`usize` and `isize` take the target's width: `usize::MAX` on a 32-bit target is `4294967295`. `BITS` exists for the 256- and 512-bit integers too; their `MIN` and `MAX` are not supported yet.
+`usize` and `isize` take the target's width: `usize::MAX` on a 32-bit target is `4294967295`.
 
 ### Floating point
 
@@ -472,7 +527,7 @@ Each one is a constant of its own type, exactly as a suffixed literal is: `u64::
 | `f256` | 237 | 2⁻²³⁶ | ≈1.61·10⁷⁸⁹¹³ | 2⁻²⁶²¹⁴² | 2⁻²⁶²³⁷⁸ | 71 | 73 | −262141 | 262144 | −78912 | 78913 |
 | `f512` | 489 | 2⁻⁴⁸⁸ | ≈2.07·10¹²⁶²⁶¹¹ | 2⁻⁴¹⁹⁴³⁰² | 2⁻⁴¹⁹⁴⁷⁹⁰ | 146 | 149 | −4194301 | 4194304 | −1262610 | 1262611 |
 
-The values are the formats' own (IEEE 754 for `f16`, `f32`, `f64`, `f128` and `f256`; `f512`'s rule, see above; bfloat16; x87 extended; OCP FP8 E4M3FN and E5M2), computed by the compiler from each format's layout, never read from the host's `<float.h>`. Every finite one is exact.
+The values are the formats' own (IEEE 754 for `f16`, `f32`, `f64`, `f128`, `f256` and `f512`; bfloat16; x87 extended; OCP FP8 E4M3FN and E5M2), computed by the compiler from each format's layout, never read from the host's `<float.h>`. Every finite one is exact.
 
 Comparing with an infinity works as with any value; comparing with `NAN` never does, because a `NaN` is unequal to everything, itself included:
 
@@ -501,7 +556,7 @@ A limit a format does not have is not defined, and naming it is an error ([R024E
 `char::MAX` is the largest Unicode scalar value. The range between `MIN` and `MAX` is not contiguous (the surrogates U+D800 to U+DFFF are not `char`s); the constants name the ends.
 
 > [!NOTE]
-> `T::MAX` on a generic parameter `T` is not supported yet.
+> `T::MAX` on a generic parameter `T` is not supported yet: it is [R051E](https://www.kairolang.org/docs/language/diagnostics/#r051e--r025e-op-on-t-needs-a-bound-that-declares-requirement) when `T` has no interface bound, and [R025E](https://www.kairolang.org/docs/language/diagnostics/#r051e--r025e-op-on-t-needs-a-bound-that-declares-requirement) when it has one.
 
 ---
 

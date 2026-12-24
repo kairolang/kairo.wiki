@@ -1,7 +1,7 @@
 
 # Type System
 
-Kairo is statically typed with full type inference. Every value has a single concrete type known at compile time. The type system is nominal two types are the same if they have the same name and generic arguments, not if they happen to have the same structure.
+Kairo is statically typed and infers the types of variables, generic arguments, and the results of closures and expression-bodied functions. Every value has a single concrete type known at compile time. The type system is nominal two types are the same if they have the same name and generic arguments, not if they happen to have the same structure.
 
 ## In this section
 
@@ -17,7 +17,7 @@ Type aliases are covered in [Type Aliases](https://www.kairolang.org/docs/langua
 
 ## Type Inference
 
-The compiler infers types from initializers, return expressions, and generic arguments. Explicit annotations are optional where inference succeeds.
+The compiler infers the type of a variable from its initializer, generic arguments from the arguments of a call, and the return type of a closure or an expression-bodied function from its body. The parameter types of a named function are always written, and so is the return type of one with a block body that returns a value.
 
 ### Variable inference
 
@@ -25,7 +25,7 @@ The compiler infers types from initializers, return expressions, and generic arg
 var x = 42              // i32
 var y = 3.14            // f64
 var z = "hello"         // string
-var v = [1, 2, 3]       // [i32]
+var v = [1, 2, 3]       // [i32; 3]
 var p = (1.0, true)     // (f64, bool)
 ```
 
@@ -51,6 +51,23 @@ var nums: [i32] = [1, 2, 3]
 first(nums)   // T inferred as i32 from [T] matching [i32]
 ```
 
+The type the result is put into decides a type parameter that only untyped literals would otherwise decide: the annotation of a variable, the type of a parameter, or a return type.
+
+```kairo
+class <T> Box {
+    pub var v: T
+    pub fn Box(self, v: T) { self.v = v }
+}
+
+fn <T> wrap(v: T) -> Box<T> = Box(v)
+
+var a = Box(6)                  // Box<i32>
+var b: Box<i64> = Box(6)        // Box<i64>
+var c: Box<i64> = wrap(6)       // Box<i64>
+```
+
+An argument that has a type of its own decides the parameter by itself: with `x: i32`, `var d: Box<i64> = Box(x)` is SC028E, no conversion from `Box<i32>` to `Box<i64>`. A literal the deduced type cannot hold is an error (`var e: Box<u8> = Box(300)` is SC075E).
+
 Explicit generic arguments are required only when inference is ambiguous or when no arguments provide type information:
 
 ```kairo
@@ -59,14 +76,14 @@ var s = Stack<i32>()   // no arguments to infer from, must specify
 
 ### Return type inference
 
-Return types are never inferred for block-bodied functions or forward declarations. They must be declared explicitly, or they default to `void`:
+The return type of a named function with a block body, or of a forward declaration, is never inferred. It must be declared explicitly, or it defaults to `void`, and returning a value is then SC050E:
 
 ```kairo
 fn add(a: i32, b: i32) -> i32 { return a + b }   // explicit
 fn log(msg: string) { std::io::println(msg) }        // defaults to void
 ```
 
-Expression-bodied functions (`fn foo() = expr`) are the one exception: if the return type annotation is omitted, it is inferred from the expression.
+For an expression-bodied function (`fn foo() = expr`) an omitted return type is inferred from the expression, and for a [closure](https://www.kairolang.org/docs/language/closures/#basic-syntax) from either kind of body.
 
 ```kairo
 fn square(x: i32) = x * x          // inferred as i32
@@ -84,7 +101,7 @@ Kairo minimizes implicit conversions. The following are the only implicit conver
 
 ### Numeric widening
 
-Integer and float types can be implicitly widened to a larger type of the same signedness:
+An integer or a float converts implicitly to a type that holds every value of its own: an integer to a wider one of the same signedness, an unsigned integer to a wider signed one, an integer to a float that represents all its values exactly, and a smaller float to a wider one up to `f64`. No integer or float wider than 64 bits takes part.
 
 ```kairo
 var a: i32 = 42
@@ -92,9 +109,13 @@ var b: i64 = a       // ok: i32 to i64
 
 var x: f32 = 1.0f32
 var y: f64 = x       // ok: f32 to f64
+
+var c: u8 = 200
+var d: i32 = c       // ok: u8 to a wider signed type
+var e: f64 = a       // ok: f64 holds every i32
 ```
 
-Narrowing conversions require an explicit `as` cast. See [Casting](https://www.kairolang.org/docs/language/casting/).
+A `char` converts to and from the integers that [hold it](https://www.kairolang.org/docs/language/primitives/#char). Narrowing conversions require an explicit `as` cast. See [Casting](https://www.kairolang.org/docs/language/casting/) and the [Conversion Lattice](https://www.kairolang.org/docs/language/conversion-lattice/#2-the-rule-set).
 
 ### Integer widening into C/C++ parameters
 
@@ -109,7 +130,7 @@ fn grow(n: u32) {
 }
 ```
 
-`u64` to `usize` still needs `as`, because it narrows on 32-bit targets; on 16-bit targets `u32` to `usize` does too. The full rule is in the [Conversion Lattice section 4.1](https://www.kairolang.org/docs/language/conversion-lattice/#41-the-cc-boundary).
+`u64` to `usize` still needs `as`, because it narrows on 32-bit targets; on 16-bit targets `u32` to `usize` does too. The full rule is in the [Conversion Lattice section 4.1](https://www.kairolang.org/docs/language/conversion-lattice/#41-the-cc-boundary). A plain string literal also converts to a [C string parameter](https://www.kairolang.org/docs/language/c-cpp-calling/#strings-and-const-char) of such a function.
 
 ### `T` to `T?` - Non-nullable to Nullable
 
@@ -121,6 +142,8 @@ fn maybe_log(msg: string?) { ... }
 var s = "hello"
 maybe_log(s)   // string implicitly converts to string?
 ```
+
+`null` converts to any `T?`: `var o: i32? = null`.
 
 The reverse (`T?` to `T`) requires explicit unwrapping see [Variables](https://www.kairolang.org/docs/language/nullables/#nullable-types).
 
@@ -140,6 +163,14 @@ feed(&dog)   // *Dog implicitly converts to *Animal
 
 This is always safe the base subobject is at a known offset. The reverse (base-to-derived) requires an explicit cast because it can fail at runtime. See [Casting](https://www.kairolang.org/docs/language/casting/).
 
+### Pointer to `const`, and raw pointer to `unsafe *void`
+
+A pointer converts implicitly to one of the same safety that adds `const` (`*T` to `*const T`), and an `unsafe *T` to `unsafe *void`. A safe pointer and a raw one never convert to each other implicitly (SC028E).
+
+### Function values
+
+A function converts to a `fn` type whose panic set includes its own, and an `unsafe fn` pointer to a `fn` value. A named function, or a closure that captures nothing, converts to `unsafe fn`; a closure that captures and a `fn` value do not (SC258E). See [Function Types](#function-types).
+
 ### List literal to a container
 
 A [list literal](https://www.kairolang.org/docs/language/collections/#list-literals) takes the type its target asks for: an array `[T; N]` with a matching element count, a slice `[T;]`, or a vector `[T]`. With no target it is an array.
@@ -155,7 +186,7 @@ This applies to the literal only. Array and vector variables convert only to a s
 
 ### Array or vector to slice
 
-An array `[T; N]` converts to a slice `[T;]` implicitly. The slice is a view of the array; nothing is copied. A `const` array converts only to `[const T;]`. A vector `[T]` also converts to a slice implicitly.
+An array `[T; N]` converts to a slice `[T;]` implicitly. The slice is a view of the array; nothing is copied. A `const` array converts only to `[const T;]`. A vector `[T]` also converts to a slice implicitly, and a vector or a slice `[T;]` converts to a slice of `const` elements, `[const T;]`.
 
 ```kairo
 fn total(xs: [i32;]) -> i32 { ... }
@@ -172,14 +203,19 @@ The other direction, `[T;]` to `[T]`, stays explicit because it allocates.
 
 A type's `op as` marked `@implicit` applies without `as` where its exact result type is wanted. See [Implicit `op as`](https://www.kairolang.org/docs/language/operator-overloading/#implicit-op-as).
 
+### `!` to any type
+
+An expression of type `!` has no value, so it stands where any type is wanted. See [The Never Type](#the-never-type-).
+
 ### No other implicit conversions
 
 The following conversions are all explicit (require `as`):
 
 - [Enum to integer or integer to enum](https://www.kairolang.org/docs/language/casting/#enum-casts)
+- `bool` to an integer
 - `T?` to `T` (use `unwrap!()`, `??`, or null checking)
 - [Base-to-derived pointer (downcast)](https://www.kairolang.org/docs/language/casting/#downcasting-base-to-derived)
-- Any pointer to a different pointer type
+- A pointer to any pointer type not listed above, `*T` to `unsafe *T` included
 - Integer narrowing or float-to-integer
 - Slice to vector (`s as [T]` or `s.to_vec()`; it allocates)
 
@@ -228,9 +264,11 @@ See [Functions](https://www.kairolang.org/docs/language/functions/#no-return-) f
 
 `void` represents the absence of a value. It is the default return type for functions with no explicit return type.
 
-`void` is a complete type. A local, a parameter, a function value's parameter list and a pointee can be `void`. `()` is its one value, and it is written only in expression position: `()` is not a type. `void` is not a field, an array element, a tuple member, a vector element, a map value or the type of a nullable, and a generic that stores or passes a `T` takes `void` for it only if the instance has no such use; each of these fails in code generation in 0.3.3 (see [Status](https://www.kairolang.org/docs/status/)).
+`void` is a complete type of size 0. A local, a parameter, a function value's parameter list, a field, an element of a fixed-size or runtime-sized array, a tuple member, an enum payload field, a map value, the value of a nullable, a generic argument and a pointee can be `void`. `()` is its one value, and it is written only in expression position: `()` is not a type. An element of a vector or a slice and a file-scope variable cannot be `void` in 0.3.4 (CL001E; see [Status](https://www.kairolang.org/docs/status-language/#types-and-fields)).
 
 ```kairo
+struct Entry { var key: i32; var val: void }
+
 fn nothing() {}
 fn takes(v: void) {}
 
@@ -241,6 +279,11 @@ fn main() {
     takes(nothing())
     var f: fn(void) -> void = takes
     var handle: unsafe *void = &null
+    var e = Entry { key: 1, val: () }
+    var marks: [void; 3] = [(), (), ()]
+    var pair: (i32, void) = (1, ())
+    var seen: {string: void} = {"a": ()}
+    var found: void? = ()        // not null
 }
 ```
 
@@ -333,11 +376,11 @@ var lit: unsafe fn(i32) -> i32 = fn (x: i32) -> i32 { return x + 1 }   // ok: ca
 
 var k = 3
 // var bad: unsafe fn(i32) -> i32 = fn (x: i32) -> i32 { return x * k }
-//     compile error: this closure captures, so it has no function pointer
+//     compile error SC258E: this closure captures, so it has no function pointer
 
 var f: fn(i32) -> i32 = raw    // ok: a raw pointer converts to a fn value
 var g = twice as fn(i32) -> i32  // ok: the same conversion, written out
-// var back: unsafe fn(i32) -> i32 = f   // compile error: a fn value may hold a capturing closure
+// var back: unsafe fn(i32) -> i32 = f   // compile error SC258E: a fn value may hold a capturing closure
 ```
 
 Function pointer types imported from C and C++ are raw, and so are the `fn` parameters and result of an [`ffi "c"` function](https://www.kairolang.org/docs/language/c-cpp-exposing/).
@@ -356,7 +399,7 @@ Collection literal syntax maps to built-in types:
 |---|---|---|
 | `[T]` | Vector | Growable contiguous array that owns its elements on the heap (pointer + length) |
 | `[T;]` | Slice | Non-owning view over contiguous elements (ptr + len) |
-| `[T; N]` | Array | Fixed-size, stored inline, `N` must be compile-time; not copyable or assignable |
+| `[T; N]` | Array | Fixed-size and stored inline when `N` is compile-time, [runtime-sized](https://www.kairolang.org/docs/language/collections/#runtime-sized-arrays) otherwise; not copyable or assignable |
 | `{K: V}` | Map | Hash map |
 | `{T}` | Set | Hash set |
 
@@ -374,13 +417,14 @@ The literal syntax and the aliased names are interchangeable.
 
 A list literal `[a, b, c]` is an array `[T; 3]` unless its target is a slice or a vector. Arrays are not value types: they cannot be copied, assigned, passed by value, or returned. See [Primitives](https://www.kairolang.org/docs/language/collections/) for the full rules on arrays, slices, vectors, and list literals.
 
-`N` in `[T; N]` must be a compile-time evaluable expression. Runtime-dependent array sizes are not supported use `[T]` (vector) for dynamically sized collections:
+When `N` in `[T; N]` is a compile-time expression, the length is part of the type. When it is a value computed at run time, the array is a [runtime-sized array](https://www.kairolang.org/docs/language/collections/#runtime-sized-arrays), whose length is read once, when the declaration runs. Use `[T]` (vector) for a collection that grows:
 
 ```kairo
 eval SIZE = 256
-var buffer: [u8; SIZE]            // ok: SIZE is compile-time
+var buffer: [u8; SIZE]       // the type says 256 elements
 
-// var dynamic: [u8; runtime_val]     // compile error: N must be compile-time
+var n = read_count()
+var dynamic: [u8; n]         // n elements, n read here
 ```
 
 See [Eval](https://www.kairolang.org/docs/language/eval/) for compile-time evaluation rules.
@@ -402,7 +446,10 @@ var y: typeof x = 100   // typeof x resolves to i32 at compile time
 
 ### Expression position
 
-In an expression position, `typeof` returns a `TypeInfo` object:
+In an expression position, `typeof` returns a `TypeInfo` object.
+
+> [!NOTE]
+> `typeof` as a value, and `TypeInfo` with it, is not implemented in 0.3.4: it is SC271E. [Status](https://www.kairolang.org/docs/status-language/#types-and-fields) says what to write instead.
 
 ```kairo
 var x = 42
@@ -457,7 +504,7 @@ fn <T> process(x: T) {
 }
 ```
 
-`typeof A == B` is a compile-time `bool` in `eval` and `eval if`.
+`typeof A == B` is a compile-time `bool` in `eval` and `eval if`. Either side may be any type: `typeof x == i32?`, `typeof v == [i32]`, or, with `var g = f` for a function `f`, `typeof g == fn(i32) -> i32`. For a variable it compares the declared type, so a check that narrows an `i32?` does not change the answer. Outside a function body, only primitives, type names and aliases are compared.
 
 See [Eval](https://www.kairolang.org/docs/language/eval/) for compile-time evaluation and [Control Flow](https://www.kairolang.org/docs/language/control-flow/#compile-time-branching) for `eval if`.
 
@@ -471,7 +518,7 @@ See [Eval](https://www.kairolang.org/docs/language/eval/) for compile-time evalu
 - [Interface](https://www.kairolang.org/docs/language/interfaces-requirements/#operators-in-interfaces) signatures
 - [Extend](https://www.kairolang.org/docs/language/extends/) blocks
 
-`Self` always refers to a reference to the type. For a pointer, use `*Self`. In a generic class `class <T> Foo`, `Self` resolves to `Foo<T>`:
+`Self` is the enclosing type itself. A parameter `other: Self` takes a value and a function `-> Self` returns one; the receiver `self` is what refers to the caller's object. For a pointer, use `*Self`. In a generic class `class <T> Foo`, `Self` resolves to `Foo<T>`:
 
 ```kairo
 class <T> Hold {
@@ -517,7 +564,7 @@ type <T> Pair = (T, T)
 
 // Type inference
 var x = 42                          // i32
-var y = [1.0, 2.0]                  // [f64]
+var y = [1.0, 2.0]                  // [f64; 2]
 fn <T> id(x: T) -> T = x
 id(42)                              // T inferred as i32
 
@@ -531,9 +578,7 @@ var x: i32? = null
 var y = x ?? 0                      // null coalescing
 
 // typeof
-var info = typeof x
-info.get_pretty_name()              // "Null<i32>"
-var z: typeof x = 10                // type position: resolves to i32?
+var z: typeof x = 10                // resolves to i32?
 
 // Function types
 var f: fn(i32) -> i32 = fn (x: i32) -> i32 { return x * 2 }

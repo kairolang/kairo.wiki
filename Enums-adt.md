@@ -134,6 +134,7 @@ When every payload field is a primitive, a pointer, or a plain enum, the tag sit
 An enum with exactly one variant that carries a payload, that payload a single field, and at least one variant without a payload, may need no tag at all. If the field has bit patterns it never holds, each payload-free variant is stored as one of them:
 
 - a pointer is never null, so `null` stands for the variant: `(*Foo)?` is the size of a pointer, and is passed and returned like one;
+- a `bool` holds only 0 and 1: `bool?` is one byte, with `null` stored as 2, and so is `enum Tri { Known { v: bool }, Unknown, Never }`, with `Unknown` stored as 2 and `Never` as 3;
 - a [closed](https://www.kairolang.org/docs/language/enums-plain/#closed-and-open-enums) plain enum whose values are `0` to `N-1` never holds a value past its last variant: `Color?` is one byte for an `enum Color derives u8 { Red, Green, Blue }`, with `null` stored as 3;
 - an enum with payloads never holds a tag past its last variant: `Inst?` is the size of `Inst`.
 
